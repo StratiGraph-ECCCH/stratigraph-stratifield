@@ -355,6 +355,10 @@ def _process_node(kind: str, author: Optional[str], about: str,
         "node_type": DTC_PROCESS,
         "name": kind,
         "description": detail or f"{kind} · {about}",
+        # `source` keeps the nickname (un nome solo, 30 November 2026): it is
+        # PROVENANCE DATA written into every D7 in people's graphs and into the
+        # room's oplog, not a label of this process. Changing it would split one
+        # producer's history in two; it moves, if ever, with the namespace.
         "data": {"created_by": author, "created_at": _now(),
                  "tool": kind, "source": "stratigraph-chatbot",
                  # s3Dgraphy dev28 (decision 12): the language a node is born in
@@ -1689,7 +1693,7 @@ def make_translate_text(graph_writer, translator=None) -> ToolDescriptor:
             return ToolResult(
                 ok=False,
                 message=("Questo nodo non ha un modello che traduca "
-                         "(EM_CHATBOT_INTENT_MODEL, EM_CHATBOT_INTENT_ENDPOINT): "
+                         "(EM_STRATIFIELD_INTENT_MODEL, EM_STRATIFIELD_INTENT_ENDPOINT): "
                          "una traduzione la puoi scrivere tu, in EMStudio."),
                 data={"reason": "no-model"})
         if not (number or node_id):

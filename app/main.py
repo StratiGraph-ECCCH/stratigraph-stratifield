@@ -1,4 +1,4 @@
-"""stratigraph-chatbot — the field assistant, as a service.
+"""StratiField — the field assistant, as a service.
 
 *An orchestrator.* Voice or text comes in, an intent comes out, a tool acts, and
 what changes is a **DTC-attributed write on the shared graph**. It does not
@@ -48,6 +48,7 @@ from pydantic import BaseModel, Field
 from . import assets, handoff
 from .assets import describe as asset_describe
 from .bridge import bridge_for, queues_beside
+from .nomi import container_path, stratifield, warn_old_names
 from .spool import describe as larder_describe
 from .spool import shared_name, spool_from_env
 from .auth import _TOKEN_SUFFIX as TOKEN_SUFFIX
@@ -91,7 +92,7 @@ except ImportError as exc:  # pragma: no cover
 # happens» is information, «on the latest version» is not.
 __version__ = "1.6.0.dev3"
 
-log = logging.getLogger("stratigraph.chatbot")
+log = logging.getLogger("stratifield")
 
 
 @contextlib.asynccontextmanager
@@ -157,14 +158,17 @@ app = FastAPI(
 #: dispensa — e un nodo senza stanza è esattamente il nodo di campo, cioè
 #: quello che ne ha più bisogno. La prima versione la prendeva dal writer e
 #: `/health` diceva «nessuna» con la variabile impostata.
+#: UN NOME SOLO (30 novembre 2026): un nodo acceso con soli `EM_CHATBOT_*` lo
+#: dice in una riga, una volta, e continua — i nomi vecchi sono alias.
+warn_old_names()
+
 LARDER = spool_from_env()
 
 #: IL CONTAINER LOCALE, costruito qui e passato: dal 2 ottobre lo scrivano si
 #: può sostituire a caldo (`POST /v1/room`), e ogni scrivano nuovo deve ricevere
 #: **questo** container e non costruirsene un secondo sullo stesso file.
-LOCAL = LocalWriter(os.environ.get("EM_CHATBOT_CONTAINER")
-                    or "data/scavo.em.json",
-                    study=os.environ.get("EM_CHATBOT_STUDY") or "Scavo")
+LOCAL = LocalWriter(container_path(),
+                    study=stratifield("STUDY") or "Scavo")
 WRITER = writer_from_env(spool=LARDER, local=LOCAL)
 
 STT = stt_from_env()
@@ -197,7 +201,7 @@ INTENT_MODEL = intent_model_from_env()
 
 #: «TRADUCI» (2026-10-31) — the node's model, asked the second thing it can be
 #: asked. Not a second configuration: one model on the node, the one
-#: `EM_CHATBOT_INTENT_MODEL` names. What it translates becomes a TranslationNode
+#: `EM_STRATIFIELD_INTENT_MODEL` names. What it translates becomes a TranslationNode
 #: `method: ai` beside the original (`tools.translate_text`), never the original.
 TRANSLATOR = (INTENT_MODEL if callable(getattr(INTENT_MODEL, "translate", None))
               else None)
@@ -211,7 +215,11 @@ public = APIRouter()
 
 class Health(BaseModel):
     ok: bool = True
-    service: str = "stratigraph-chatbot"
+    service: str = "stratifield"
+    #: The name this service answered with until 30 November 2026. Kept beside
+    #: the new one while the server half of the rename (stratigraph-server, part
+    #: B) is not up everywhere: somebody out there compares this field.
+    service_was: str = "stratigraph-chatbot"
     version: str
     #: WHICH graph language this process is actually running. The other two
     #: services of the stack publish it already; this one did not, and that is
@@ -313,7 +321,7 @@ def _capabilities() -> List[Capability]:
             name="speech",
             state="active" if on_node else "absent",
             engine=speech_engine,
-            missing=[] if on_node else ["EM_CHATBOT_WHISPER_MODEL"],
+            missing=[] if on_node else ["EM_STRATIFIELD_WHISPER_MODEL"],
         ),
         Capability(
             name="intent",
@@ -368,7 +376,7 @@ def _identity_gaps() -> List[str]:
     if getattr(settings, "anon_declared", False):
         # Not a missing variable — a declared one, and it is still in the way:
         # an anonymous dictation has nobody to attribute.
-        gaps.append("EM_CHATBOT_ALLOW_ANON is on, and an anonymous dictation "
+        gaps.append("EM_STRATIFIELD_ALLOW_ANON is on, and an anonymous dictation "
                     "has no author")
     return gaps
 
@@ -479,7 +487,7 @@ class AuthConfig(BaseModel):
 def auth_config() -> AuthConfig:
     """How a browser signs in to THIS node. No secret, by construction.
 
-    `EM_CHATBOT_CLIENT_ID` names the public client. It defaults to `em-console`,
+    `EM_STRATIFIELD_CLIENT_ID` names the public client. It defaults to `em-console`,
     which is the stack's existing PUBLIC browser client, rather than inventing a
     second one: a realm object that does not exist yet produces a Sign in that
     fails at the last step, and this stack already argues (in `auth.py`, about
@@ -492,23 +500,20 @@ def auth_config() -> AuthConfig:
     redirect URIs — bare at `:8020/` in development, `…/chat/` behind the node's
     Caddy. That is configuration, not code.
     """
-    import os
-
     settings = authenticator.settings
     issuer = str(getattr(settings, "issuer", "") or "")
-    client_id = os.environ.get("EM_CHATBOT_CLIENT_ID", "em-console").strip()
+    client_id = stratifield("CLIENT_ID", default="em-console")
     return AuthConfig(
         issuer=issuer,
         client_id=client_id if issuer else "",
-        redirect_uri=os.environ.get("EM_CHATBOT_REDIRECT_URI", "").strip(),
+        redirect_uri=stratifield("REDIRECT_URI"),
         authorization_endpoint=(f"{issuer}/protocol/openid-connect/auth"
                                 if issuer else ""),
         token_endpoint=(f"{issuer}/protocol/openid-connect/token"
                         if issuer else ""),
         end_session_endpoint=(f"{issuer}/protocol/openid-connect/logout"
                               if issuer else ""),
-        scope=os.environ.get("EM_CHATBOT_SCOPE",
-                             "openid profile email").strip(),
+        scope=stratifield("SCOPE", default="openid profile email"),
         enforcing=bool(getattr(settings, "enforcing", False)),
         missing=_identity_gaps(),
     )

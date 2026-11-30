@@ -10,7 +10,7 @@ for us*), and `principal_orcid` below answers the one the tools care about:
 **who is speaking**. It is read from the TOKEN and never from a field the client
 filled in.
 
-stratigraph-chatbot is a **resource server**: it never logs anybody in. A client obtains an
+StratiField is a **resource server**: it never logs anybody in. A client obtains an
 access token from Keycloak (Heriverse-Server already does the authorization-code
 dance for its own users) and presents it here as ``Authorization: Bearer <jwt>``.
 This module answers one question per request — *is this token good, and is it for
@@ -18,7 +18,7 @@ us* — by checking the signature against the realm's published JWKS.
 
 **Why a resource server and not a login flow.** Two services validating the same
 realm's tokens share their users, groups and revocations for free, with no session
-store on either side. The moment stratigraph-chatbot kept a session it would stop being
+store on either side. The moment StratiField kept a session it would stop being
 horizontally scalable, which is the 12-factor property `main.py` exists to defend.
 
 **Configuration reuses what 3DR already deploys.** Heriverse-Docker sets
@@ -26,7 +26,7 @@ horizontally scalable, which is the 12-factor property `main.py` exists to defen
 ``CLIENT_ID_<app>``. Rather than asking for a second spelling of the same realm
 URL — the classic way two configs drift until one is wrong — the issuer and the
 JWKS URI are DERIVED from that endpoint when they are not given explicitly. A
-deployment that already runs Heriverse can point stratigraph-chatbot at the same realm
+deployment that already runs Heriverse can point StratiField at the same realm
 without inventing a variable.
 
 **Three states, and the middle one is the point:**
@@ -54,7 +54,9 @@ from typing import Any, Dict, Optional
 
 from fastapi import Depends, HTTPException, Request
 
-log = logging.getLogger("stratigraph-chatbot.auth")
+from .nomi import _env, stratifield
+
+log = logging.getLogger("stratifield.auth")
 
 #: How long a fetched JWKS is trusted before it is fetched again. Keycloak key
 #: rotation is rare, so this is generous; an UNKNOWN `kid` also forces an
@@ -68,17 +70,6 @@ JWKS_TTL_SECONDS = 3600
 ALLOWED_ALGORITHMS = ("RS256", "RS384", "RS512", "ES256", "ES384")
 
 _TOKEN_SUFFIX = "/protocol/openid-connect/token"
-
-
-def _env(*names: str) -> str:
-    """First non-empty value among *names*. The order is the precedence: an
-    explicit stratigraph-chatbot variable wins over one inherited from Heriverse's realm
-    configuration."""
-    for name in names:
-        value = (os.environ.get(name) or "").strip()
-        if value:
-            return value
-    return ""
 
 
 @dataclass
@@ -146,7 +137,7 @@ def load_settings(environ: Optional[Dict[str, str]] = None) -> OidcSettings:
     # shared realm's env file gains one line rather than a new naming scheme.
     audience = _env("OIDC_AUDIENCE", "CLIENT_ID_em", "CLIENT_ID_emchatbot")
     required_scope = _env("OIDC_REQUIRED_SCOPE")
-    anon = _env("EM_CHATBOT_ALLOW_ANON") in ("1", "true", "yes", "on")
+    anon = stratifield("ALLOW_ANON") in ("1", "true", "yes", "on")
 
     settings = OidcSettings(issuer=issuer, jwks_uri=jwks_uri, audience=audience,
                             required_scope=required_scope, anon_declared=anon)
@@ -169,11 +160,11 @@ def load_settings(environ: Optional[Dict[str, str]] = None) -> OidcSettings:
         if anon:
             # Both set is a contradiction, and guessing which one the operator
             # meant is not this module's job. Enforcement wins; the log says so.
-            log.warning("auth: EM_CHATBOT_ALLOW_ANON is set but OIDC is "
+            log.warning("auth: EM_STRATIFIELD_ALLOW_ANON is set but OIDC is "
                         "configured — enforcing tokens and IGNORING the flag")
     elif anon:
         log.warning("auth: DEV MODE — anonymous access allowed by "
-                    "EM_CHATBOT_ALLOW_ANON. Every /v1 route is OPEN.")
+                    "EM_STRATIFIELD_ALLOW_ANON. Every /v1 route is OPEN.")
     else:
         log.warning(
             "auth: DEV MODE — no OIDC configuration found, so every /v1 route "

@@ -12,7 +12,7 @@ Called by `sync-schede.sh` after the schede of `stratigraph-templates`, with the
 python of that checkout (it needs `stratigraph_templates.packages`, which reads
 the package with `s3dgraphy.profiles`, the one reader of every EM tool):
 
-    sync_pacchetti.py <chatbot root> <previous schede/index.json or ''> [--from DIR]...
+    sync_pacchetti.py <stratifield root> <previous schede/index.json or ''> [--from DIR]...
 
 WHICH packages: those `pacchetti.json` DECLARES (id + version), never «whatever
 is in the folder». The folder is only WHERE to look: `--from DIR` (repeatable),
@@ -70,6 +70,10 @@ import zipfile
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 DECLARATION = "pacchetti.json"
+#: The FORMAT ID of `pacchetti.json` keeps the nickname (un nome solo, 30 November
+#: 2026): it is what every declaration already written says, and this script
+#: refuses a declaration whose format differs. A new id is a format change, made
+#: in its own round with both accepted — not a rename.
 DECLARATION_FORMAT = "stratigraph-chatbot/pacchetti"
 PATH_VARIABLE = "STRATIGRAPH_PACKAGES_PATH"
 
@@ -261,7 +265,7 @@ def _notice(r: Dict[str, Any]) -> str:
             f"Read from {r['folder'].name}{' at commit ' + r['commit'] if r['commit'] else ''}.\n"
             f"Copied as the package carries it (the scheda byte for byte, the vocabularies\n"
             f"resolved into StratiField's shape); only its data: a package's code never\n"
-            f"comes to a node. Written by stratigraph-chatbot/sync-schede.sh\n"
+            f"comes to a node. Written by stratigraph-stratifield/sync-schede.sh\n"
             f"(scripts/sync_pacchetti.py), never by hand.\n")
 
 

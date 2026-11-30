@@ -352,7 +352,7 @@ TAIL = ("\nThe DAI's labels are reproduced as published, not translated or chang
         "reading around them (which box lands where in the graph, the notes, the\n"
         "alignments) is StratiGraph's own work and carries its own licence.\n"
         "Upstream has no NOTICE file at that commit; this one is written by\n"
-        "stratigraph-chatbot/sync-schede.sh.\n")
+        "stratigraph-stratifield/sync-schede.sh.\n")
 
 def write(where, lines):
     (where / "LICENSE-Apache-2.0.txt").write_text(licence, encoding="utf-8")

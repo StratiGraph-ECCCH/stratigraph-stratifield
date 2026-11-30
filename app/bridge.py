@@ -27,7 +27,7 @@ caduta di rete?*
 Alla morte del processo. Non è prudenza generica, è osservato: il servizio viene
 riavviato di continuo — tre volte in una notte sola, il 26 settembre, e sono
 riavvii ordinari (`docker compose up -d`, un aggiornamento, un nodo che perde
-corrente). E il `docker-compose` mette `EM_CHATBOT_CONTAINER` sotto il volume
+corrente). E il `docker-compose` mette `EM_CHATBOT_CONTAINER` (oggi `EM_STRATIFIELD_CONTAINER`) sotto il volume
 dei dati con questa esatta motivazione: *«so a node that loses power keeps what
 was recorded»*.
 

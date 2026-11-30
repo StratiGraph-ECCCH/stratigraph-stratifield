@@ -1,7 +1,8 @@
 """The deep-link, consumed — a field node configured by a link instead of by env.
 
 Before this, pointing the assistant at a room meant three environment variables:
-`EM_SERVER_URL`, `EM_CHATBOT_ROOM`, `EM_CHATBOT_TOKEN`. The third one is a
+`EM_SERVER_URL`, `EM_STRATIFIELD_ROOM`, `EM_STRATIFIELD_TOKEN` (the old
+`EM_CHATBOT_*` spellings are still read, as aliases: `app/nomi.py`). The third one is a
 credential in a process environment, which is a credential in `ps`, in a crash
 dump, and in whatever wrote the unit file.
 
@@ -22,6 +23,17 @@ three copies are held together by the same strings in all three suites.
 **The environment still works**, and is now the fallback rather than the way in.
 A field node that boots headless into a known room has no browser to sign in
 with, and taking that away to make a point would be worse than the duplication.
+
+**Two names here are NOT renamed** (un nome solo, 30 November 2026), and the
+reason is that both are somebody else's public surface, not a nickname:
+
+* the OIDC audience **`em-chatbot`** lives in the Keycloak realms already
+  installed and in tokens already issued. A new audience is ADDED beside it, in
+  a round of its own — never put in its place;
+* the key **`chatbot`** in StratiGraph Server's `CONSUMERS` is the public API
+  of `/v1/handoff`: clients send `tool=chatbot`. The server will accept
+  `stratifield` as well (part B of the rename), but the published name stays
+  `chatbot` in this round.
 """
 
 from __future__ import annotations

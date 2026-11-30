@@ -13,9 +13,15 @@
 > layer** — and that is this.
 >
 > Design note: `StratiGraph-grp / WP 07 / stratigraph-chatbot_design-note.md`.
-> In the code and in the variables the historical nickname is `chatbot`
-> (`EM_CHATBOT_*`, the `stratigraph-chatbot` paths): it stays there until it can
-> be renamed without breaking anything.
+> **One name** (30 November 2026): the variables are `EM_STRATIFIELD_*` and the
+> image works in `/srv/stratifield`. The old spellings still work — every
+> `EM_CHATBOT_*` is read as an alias, after the new name, and a node that starts
+> with only old names says so in one line of the log; `/srv/stratigraph-chatbot`
+> is a link to the new path. Four names keep the nickname on purpose, because
+> they are other people's data or API, not labels: the id namespace
+> `https://w3id.org/stratigraph/chatbot/tool`, the OIDC audience `em-chatbot`,
+> the `chatbot` key of the server's `/v1/handoff`, and the `chatbot_data`
+> volume.
 
 <!-- documentation-map:start -->
 ## Where the documentation lives
@@ -96,7 +102,7 @@ voice commands, an accessibility artefact that doubles as the command spec.
 
 Two implementations of one seam, chosen by what the excavation has:
 
-* **room** (`EM_SERVER_URL` + `EM_CHATBOT_ROOM`) — the StratiGraph Server room on the
+* **room** (`EM_SERVER_URL` + `EM_STRATIFIELD_ROOM`) — the StratiGraph Server room on the
   node. EMStudio joins the same room and sees the unit appear. *Convergence on
   the graph, not coupling*: the assistant is another client, exactly like
   EMStudio and EMtools;
@@ -150,17 +156,21 @@ comunità …».
 
 ## Configuration
 
+Every `EM_STRATIFIELD_X` below is also read under its old name, `EM_CHATBOT_X`,
+as an alias: the new name wins when both are set, and a process that finds
+only old names logs one WARNING line at startup listing them.
+
 | variable | what it does |
 |---|---|
 | `OIDC_ISSUER` (or `TOKEN_ENDPOINT`), `OIDC_AUDIENCE` | Keycloak/ORCID. Half-configured → the process refuses to start |
-| `EM_SERVER_URL`, `EM_CHATBOT_ROOM`, `EM_CHATBOT_TOKEN` | the node's OWN room, and the token it sits with when nobody is signed (headless). A room without a token is a startup refusal |
+| `EM_SERVER_URL`, `EM_STRATIFIELD_ROOM`, `EM_STRATIFIELD_TOKEN` | the node's OWN room, and the token it sits with when nobody is signed (headless). A room without a token is a startup refusal |
 | `EM_ROOM_SERVERS` | the room servers this node may present a PERSON's token to — comma-separated, each `address` or `public=reachable` (in a container the public name is not reachable from inside). Since 25 October every write goes to the room with the token of whoever made it (`app/scrivani.py`: one writer per person and room); a server not listed here never sees a signature. `EM_SERVER_URL` is trusted by construction |
-| `EM_CHATBOT_CONTAINER`, `EM_CHATBOT_STUDY` | the node's own container, for the offline case |
+| `EM_STRATIFIELD_CONTAINER`, `EM_STRATIFIELD_STUDY` | the node's own container, for the offline case |
 | `EM_ASSET_S3_ENDPOINT` / `_ACCESS_KEY` / `_SECRET_KEY` / `_BUCKET` (and `_SECURE`) | the photos, in any S3-compatible object store (RustFS in the dev-stack), reached with `boto3` (`pip install stratifield[s3]`; the image has it). **The same variables StratiGraph Server reads**. `_SECURE` unset → the endpoint's scheme decides (`http://` → plain). Half of them set is a refusal, never a fallback; so is an old pre-RustFS name set without its `EM_ASSET_S3_*` replacement — the refusal names the variable to rename |
-| `EM_CHATBOT_INTENT_MODEL`, `EM_CHATBOT_INTENT_ENDPOINT` | an intent model ON THIS NODE — `<provider>:<model>` (or a bare model name) and an OpenAI-compatible base URL, which is what Ollama, llama.cpp, llamafile and vLLM all expose. **No default endpoint, deliberately:** a default would be somebody's cloud. One without the other refuses to start; an endpoint that is not loopback/LAN is allowed but SAID, loudly, in the log and in `/health`. Unset → the rules answer, exactly as before |
-| `EM_CHATBOT_INTENT_MODEL=node:` (or `node:<role>`), `EM_CHATBOT_INTENT_FALLBACK` | **the node instead of the endpoint** (30 November 2026): StratiField asks the node's switchboard (`POST /v1/ask` on `EM_SERVER_URL` or the person's room server, with the person's token) for a ROLE — `sheet_and_commands` to route a sentence, `translation` for «Traduci» — and the node picks the model, sovereign first. The answer carries `answered_by` (model, where it runs, sovereign) and `call_ref`, the node's receipt, which reaches the D7 of the act as `data.model_call` and the answer as `data.transformation.model_call`. A 409 from the node is the warning that the role is covered only by a third party's service: the phone shows the node's sentence and repeats with `accept_external: true` only on a yes. When the node does not answer, `EM_CHATBOT_INTENT_FALLBACK` (`openai:<model>`) at `EM_CHATBOT_INTENT_ENDPOINT` answers instead. It should be LOCAL; a non-local fallback is a caveat, not a refusal (30 November 2026): the node starts, the log and `/health` say it plainly, and every answer from there carries the external-model mark (`answered_by.runs_at: external`, `sovereign: false`). No service key ever lives here |
-| `EM_CHATBOT_INTENT_TIMEOUT` | seconds one intent call may take (default 8). Short on purpose: this sits between a person speaking and a card appearing |
-| `EM_CHATBOT_WHISPER_MODEL` | *(nickname kept: the variable predates the engine's role)* a LOCAL transcription engine, the **development fallback** — today a faster-whisper model on disk (`pip install stratifield[stt]`). The node's transcription is ARC's speech service, asked for by role (`transcription`), not this. Set → `/v1/listen` transcribes here and the field page sends audio. Unset → the page transcribes in the browser, or the text arrives already transcribed (ARC's tools), and goes to `/say`. Half-configured (a path with no model) refuses, it does not fall back |
+| `EM_STRATIFIELD_INTENT_MODEL`, `EM_STRATIFIELD_INTENT_ENDPOINT` | an intent model ON THIS NODE — `<provider>:<model>` (or a bare model name) and an OpenAI-compatible base URL, which is what Ollama, llama.cpp, llamafile and vLLM all expose. **No default endpoint, deliberately:** a default would be somebody's cloud. One without the other refuses to start; an endpoint that is not loopback/LAN is allowed but SAID, loudly, in the log and in `/health`. Unset → the rules answer, exactly as before |
+| `EM_STRATIFIELD_INTENT_MODEL=node:` (or `node:<role>`), `EM_STRATIFIELD_INTENT_FALLBACK` | **the node instead of the endpoint** (30 November 2026): StratiField asks the node's switchboard (`POST /v1/ask` on `EM_SERVER_URL` or the person's room server, with the person's token) for a ROLE — `sheet_and_commands` to route a sentence, `translation` for «Traduci» — and the node picks the model, sovereign first. The answer carries `answered_by` (model, where it runs, sovereign) and `call_ref`, the node's receipt, which reaches the D7 of the act as `data.model_call` and the answer as `data.transformation.model_call`. A 409 from the node is the warning that the role is covered only by a third party's service: the phone shows the node's sentence and repeats with `accept_external: true` only on a yes. When the node does not answer, `EM_STRATIFIELD_INTENT_FALLBACK` (`openai:<model>`) at `EM_STRATIFIELD_INTENT_ENDPOINT` answers instead. It should be LOCAL; a non-local fallback is a caveat, not a refusal (30 November 2026): the node starts, the log and `/health` say it plainly, and every answer from there carries the external-model mark (`answered_by.runs_at: external`, `sovereign: false`). No service key ever lives here |
+| `EM_STRATIFIELD_INTENT_TIMEOUT` | seconds one intent call may take (default 8). Short on purpose: this sits between a person speaking and a card appearing |
+| `EM_STRATIFIELD_WHISPER_MODEL` | a LOCAL transcription engine, the **development fallback** — today a faster-whisper model on disk (`pip install stratifield[stt]`). The node's transcription is ARC's speech service, asked for by role (`transcription`), not this. Set → `/v1/listen` transcribes here and the field page sends audio. Unset → the page transcribes in the browser, or the text arrives already transcribed (ARC's tools), and goes to `/say`. Half-configured (a path with no model) refuses, it does not fall back |
 
 ## Hearing: the transcription engine, and the node says which
 
@@ -178,7 +188,7 @@ timings out) is being agreed with ARC, and until it is wired the call by role
 for `transcription` is the next step, not a road this code already takes.
 
 **A local engine stays in the code as a development fallback**:
-`EM_CHATBOT_WHISPER_MODEL` (the nickname of the variable) names a model on disk
+`EM_STRATIFIELD_WHISPER_MODEL` names a model on disk
 and `POST /v1/listen` transcribes with it. It exists so that the flow can be
 tested on a laptop; it is not the node's engine. The seam is `app/speech.py`,
 and `/health` declares which engine is answering.
@@ -189,7 +199,7 @@ tablet is not.
 
 | road | what chooses it | what it needs | with no network |
 |---|---|---|---|
-| **the node transcribes** | `/health` says `speech: "whisper (…)"` (the value the node publishes for the local engine) | today the local development engine, `EM_CHATBOT_WHISPER_MODEL`; on a node, ARC's speech service by role; a microphone on the device | **works** — the engine is a LAN away, and the LAN is the node's own wifi |
+| **the node transcribes** | `/health` says `speech: "whisper (…)"` (the value the node publishes for the local engine) | today the local development engine, `EM_STRATIFIELD_WHISPER_MODEL`; on a node, ARC's speech service by role; a microphone on the device | **works** — the engine is a LAN away, and the LAN is the node's own wifi |
 | **the browser transcribes** | `/health` says `speech: "passthrough"` and the browser has `SpeechRecognition` | nothing on the node | **does not work.** On Chrome the recording goes to a REMOTE recogniser. The page says so instead of «I did not hear anything» |
 | **you type** | neither of the above | nothing | works |
 

@@ -114,7 +114,7 @@ def test_the_translator_is_the_node_s_ai_and_no_other_configuration():
     configuration of its own was added by dev27 part F, so none is removed."""
     main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
     assert "TRANSLATOR = " in main and "INTENT_MODEL" in main
-    for name in ("EM_CHATBOT_TRANSLATE", "TRANSLATOR_MODEL", "TRANSLATE_ENDPOINT"):
+    for name in ("EM_CHATBOT_TRANSLATE", "EM_STRATIFIELD_TRANSLATE", "TRANSLATOR_MODEL", "TRANSLATE_ENDPOINT"):
         assert name not in main
 
 

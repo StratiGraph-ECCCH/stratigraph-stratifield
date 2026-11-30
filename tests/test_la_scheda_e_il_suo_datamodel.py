@@ -59,7 +59,7 @@ def here(monkeypatch):
 
 def test_the_same_fingerprint_says_nothing(here, caplog):
     same = dict(HERE["versions"], digest=HERE["digest"])
-    with caplog.at_level(logging.INFO, logger="stratigraph-chatbot.scheda"):
+    with caplog.at_level(logging.INFO, logger="stratifield.scheda"):
         scheda = S.Scheda(_compiled(same))
     check = scheda.datamodel_check()
     assert check["state"] == "aligned" and check["differences"] == []
@@ -68,7 +68,7 @@ def test_the_same_fingerprint_says_nothing(here, caplog):
 
 def test_another_fingerprint_is_named_in_the_log_and_does_not_block(here, caplog):
     older = dict(HERE["versions"], nodes="1.6.12", digest="sha256:" + "b" * 64)
-    with caplog.at_level(logging.INFO, logger="stratigraph-chatbot.scheda"):
+    with caplog.at_level(logging.INFO, logger="stratifield.scheda"):
         scheda = S.Scheda(_compiled(older))      # it LOADS: nothing refused
     check = scheda.datamodel_check()
     assert check["state"] == "differs"
@@ -87,7 +87,7 @@ def test_same_versions_different_content_is_said_too(here):
 
 def test_a_scheda_without_a_fingerprint_gets_the_softer_warning(here, caplog):
     old = {"nodes": "1.6.9", "connections": "1.6.20", "qualia": "1.6.2", "em_ttl": "1.6.5"}
-    with caplog.at_level(logging.INFO, logger="stratigraph-chatbot.scheda"):
+    with caplog.at_level(logging.INFO, logger="stratifield.scheda"):
         check = S.Scheda(_compiled(old)).datamodel_check()
     assert check["state"] == "no_digest"
     assert {d["name"] for d in check["differences"]} == {"nodes", "connections"}

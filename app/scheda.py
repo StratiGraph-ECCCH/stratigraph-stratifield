@@ -518,7 +518,7 @@ VENDORED_DIR = pathlib.Path(__file__).resolve().parent.parent / "schede"
 #: Beside `schede/` and not inside: every `*.json` there is read as a scheda.
 VOCABULARY_DIR = pathlib.Path(__file__).resolve().parent.parent / "vocabolari"
 
-_log = logging.getLogger("stratigraph-chatbot.scheda")
+_log = logging.getLogger("stratifield.scheda")
 _said_override: set = set()
 
 

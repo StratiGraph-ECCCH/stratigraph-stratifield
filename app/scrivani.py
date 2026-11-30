@@ -45,7 +45,7 @@ mapper di pubblico): è fatto per quella stanza, non è preso in prestito.
 * **il ruolo** è quello della persona (`RoomWriter.role`): un viewer si siede e
   legge, e la frase del rifiuto arriva quando prova a scrivere.
 
-Il nodo senza persona — un servizio headless con `EM_CHATBOT_TOKEN` — resta
+Il nodo senza persona — un servizio headless con `EM_STRATIFIELD_TOKEN` — resta
 com'era: `main.WRITER`, seduto all'avvio. Lo usa chi non ha identità (il modo
 sviluppo) e nessun altro.
 """

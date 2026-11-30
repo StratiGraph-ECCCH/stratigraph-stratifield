@@ -1,4 +1,4 @@
-"""THE TOOL CONTRACT — the chatbot's BINDING to the shared one.
+"""THE TOOL CONTRACT — StratiField's BINDING to the shared one.
 
 This file used to hold the contract itself (design note §10). It no longer does,
 and the reason is the whole point of that note: *a tool declares what it answers,
@@ -13,14 +13,14 @@ on the first refusal somebody adds to one of them.
 So what remains here is a **binding**, and it is deliberately three things and
 nothing else:
 
-* the chatbot's **names** for the one shape (`ToolDescriptor`, `ToolRegistry`,
+* StratiField's **names** for the one shape (`ToolDescriptor`, `ToolRegistry`,
   `ToolResult`, `GraphDelta`, `ToolHandler`, `Slot`) — they are the same objects,
   not subclasses, which is what makes the fork gone rather than hidden;
-* the chatbot's **words**. The four refusals are the contract's; the sentences are
+* StratiField's **words**. The four refusals are the contract's; the sentences are
   the consumer's, and this consumer answers an archaeologist out loud, in Italian,
   with their hands in the soil. They are passed to the shared `invoke` as a
   `Refusals` instance — never re-hardcoded in a second copy of the function;
-* the chatbot's **id namespace**. `stable_id` keeps minting under
+* StratiField's **id namespace**. `stable_id` keeps minting under
   `TOOL_NAMESPACE`, so nothing already coined changes.
 
 Offline-first, on the Field Computing Node: nothing here calls out, and nothing
@@ -49,7 +49,7 @@ except ImportError as exc:                                 # pragma: no cover
     ) from exc
 
 
-# ── the chatbot's names for the one shape ────────────────────────────────────
+# ── StratiField's names for the one shape ────────────────────────────────────
 #
 # Aliases, not subclasses. `ToolDescriptor is Descriptor` — a test asserts it,
 # because a subclass would be a fork that had learnt to look like a binding.
@@ -63,13 +63,19 @@ ToolHandler = Handler
 # from a field-assistant call site.
 
 
-# ── the chatbot's ids ────────────────────────────────────────────────────────
+# ── StratiField's ids ────────────────────────────────────────────────────────
 
 #: The namespace for deterministic ids minted by a tool invocation. Shared with
 #: the command channel's `cmd_id` reasoning: the same act asked twice is the same
 #: act, and a random id would make idempotence impossible to even define. It stays
 #: the CHATBOT's namespace — the core has its own, and switching would silently
 #: re-mint every id this assistant has ever produced.
+#:
+#: NOT RENAMED, ON PURPOSE (un nome solo, 30 November 2026). `chatbot` in this URL
+#: is not a nickname left behind: it is the namespace stable ids are minted in,
+#: and those ids are already written in people's graphs. Changing it changes the
+#: identity of things that exist. It moves only with a migration decided by E.D.,
+#: never inside a rename.
 TOOL_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL,
                             "https://w3id.org/stratigraph/chatbot/tool")
 
@@ -79,7 +85,7 @@ def stable_id(*parts: str) -> str:
     return _core_stable_id(*parts, namespace=TOOL_NAMESPACE)
 
 
-# ── the chatbot's words ──────────────────────────────────────────────────────
+# ── StratiField's words ──────────────────────────────────────────────────────
 
 #: The message an assistant gives when it did not understand. One sentence,
 #: honest, and it names what it CAN do — because "I don't know" with no way
@@ -111,7 +117,7 @@ def invoke(descriptor: Optional[ToolDescriptor], slots: Dict[str, Any],
     author stamped on the way out and the handler's exception caught all live in
     `s3dgraphy.contract.core.invoke` — one place that sees every act.
 
-    The only thing added here is the chatbot's own word for a fact the core
+    The only thing added here is StratiField's own word for a fact the core
     records under its own: the core files the acting op under `data["op"]`, this
     assistant has always called it `data["tool"]`, and `/say` hands `data`
     verbatim to a device somebody is holding. Both keys, so no client outside

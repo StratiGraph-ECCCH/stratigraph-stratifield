@@ -1,4 +1,4 @@
-# immagine · costruisce e pubblica stratigraph-chatbot su GHCR
+# immagine · costruisce e pubblica StratiField su GHCR
 #
 # ── SU TAG, NON SU OGNI PUSH ─────────────────────────────────────────────────
 #
@@ -167,7 +167,7 @@ jobs:
             type=sha,format=long
           labels: |
             org.opencontainers.image.licenses=GPL-3.0-or-later
-            org.opencontainers.image.title=stratigraph-chatbot
+            org.opencontainers.image.title=stratifield
             org.opencontainers.image.description=StratiField — l'assistente di campo del nodo.
 
       - uses: docker/build-push-action@v6

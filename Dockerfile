@@ -1,5 +1,7 @@
-# StratiField — the field assistant, containerised for the node (in the image
-# name and the paths below, its historical nickname: `stratigraph-chatbot`).
+# StratiField — the field assistant, containerised for the node. Its historical
+# nickname, `stratigraph-chatbot`, survives below only where removing it would
+# break somebody: the alias path of the WORKDIR, and the data volume's mount
+# point (see the notes there).
 #
 # The Field Computing Node must be trivial to stand up: `docker compose` on an
 # always-on laptop or a mini-PC that boots and offers every service. So this
@@ -23,7 +25,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 # argument REFUSES, the way `auth.py` refuses a half-configured realm, instead of
 # falling back to a pin nobody chose.
 #
-#   docker build --build-arg S3DGRAPHY_VERSION=<version> -t stratigraph-chatbot .
+#   docker build --build-arg S3DGRAPHY_VERSION=<version> -t stratifield .
 #
 # The EXTRAS stay here because they are legitimately this service's own — here,
 # NONE: the field assistant reads and writes containers and has no use for pyproj
@@ -32,7 +34,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 ARG S3DGRAPHY_VERSION
 ARG S3DGRAPHY_EXTRAS=""
 
-WORKDIR /srv/stratigraph-chatbot
+WORKDIR /srv/stratifield
+
+# THE OLD PATH, AS A LINK TO THE NEW ONE (30 November 2026). The compose files
+# out there (stratigraph-server's dev stack, the nodes being installed at the CNR
+# and in Poznań) bind-mount `app` and `web` under `/srv/stratigraph-chatbot`; with
+# this link they keep landing in the right place whichever half of the rename —
+# this image or the compose — arrives first. It goes away when no compose
+# anywhere mounts the old path any more.
+RUN ln -s /srv/stratifield /srv/stratigraph-chatbot
 
 COPY pyproject.toml README.md ./
 # PyJWT and boto3 are not behind a build arg, for StratiGraph Server's reason: an image
@@ -136,15 +146,27 @@ LABEL org.stratigraph.s3dgraphy.version="${S3DGRAPHY_VERSION}"
 # why the empty directory is created at all:
 # Not root, and the node's own container lives on a volume: a field node is
 # switched off by unplugging it, and what was recorded must survive that.
+# The account keeps the name `chatbot` (and `/home/chatbot`): nothing reads the
+# name — what runs is a NUMBER, see above — so renaming it buys nothing and
+# moves a HOME somebody may have mounted. It goes with the data volume.
 ARG APP_UID=10001
 RUN useradd --uid ${APP_UID} --gid 0 --create-home --shell /usr/sbin/nologin chatbot && \
     mkdir -p /srv/chatbot-data && \
-    chown -R ${APP_UID}:0 /srv/stratigraph-chatbot /srv/chatbot-data /home/chatbot && \
-    chmod -R g=u /srv/stratigraph-chatbot /srv/chatbot-data /home/chatbot
+    chown -R ${APP_UID}:0 /srv/stratifield /srv/chatbot-data /home/chatbot && \
+    chmod -R g=u /srv/stratifield /srv/chatbot-data /home/chatbot
 ENV HOME=/home/chatbot
 USER ${APP_UID}
 
-ENV EM_CHATBOT_CONTAINER=/srv/chatbot-data/scavo.em.json
+# WHERE THE CONTAINER LIVES, as the IMAGE's default — beneath both names, not
+# under either. Under `EM_STRATIFIELD_CONTAINER` it would beat the
+# `EM_CHATBOT_CONTAINER` an operator wrote in a `.env` this morning (the new name
+# wins); under the old name every node would warn about a name nobody wrote.
+#
+# `/srv/chatbot-data` keeps its nickname on purpose: it is where the compose
+# mounts the `chatbot_data` volume, and renaming the volume is not a rename —
+# Docker would create a new, empty one and the field recordings would stay in
+# the old one without anybody saying so. It moves with a data migration.
+ENV EM_STRATIFIELD_CONTAINER_DEFAULT=/srv/chatbot-data/scavo.em.json
 
 EXPOSE 8000
 

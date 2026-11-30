@@ -24,6 +24,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Optional, Protocol
 
+from .nomi import stratifield
+
 
 class SpeechToText(Protocol):
     """Audio in, text out. That is the entire contract."""
@@ -53,7 +55,7 @@ class PassthroughSTT:
             raise ValueError(
                 "the passthrough engine expects a TRANSCRIPT, and these bytes "
                 "are not text. Send the transcription, or — for development — "
-                "configure a local engine (EM_CHATBOT_WHISPER_MODEL)."
+                "configure a local engine (EM_STRATIFIELD_WHISPER_MODEL)."
             ) from exc
 
 
@@ -83,7 +85,7 @@ class WhisperSTT:
         if not os.path.exists(model_path):
             raise NotImplementedError(
                 f"no speech model at {model_path!r}. Download one onto the "
-                f"field node, or unset EM_CHATBOT_WHISPER_MODEL to use the "
+                f"field node, or unset EM_STRATIFIELD_WHISPER_MODEL to use the "
                 f"transcript the client sends.")
         self._model = WhisperModel(model_path, compute_type=compute_type)
 
@@ -107,7 +109,7 @@ def stt_from_env(environ: Optional[Dict[str, str]] = None) -> SpeechToText:
     model on a node believes recordings are being transcribed on it.
     """
     env = dict(environ if environ is not None else os.environ)
-    model_path = (env.get("EM_CHATBOT_WHISPER_MODEL") or "").strip()
+    model_path = stratifield("WHISPER_MODEL", env)
     if model_path:
         return WhisperSTT(model_path)
     return PassthroughSTT()

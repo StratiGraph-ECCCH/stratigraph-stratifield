@@ -32,9 +32,10 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol
 
 from .contract import ToolRegistry
+from .nomi import read as _read
 
 
-log = logging.getLogger("stratigraph-chatbot.intent")
+log = logging.getLogger("stratifield.intent")
 
 
 @dataclass
@@ -862,14 +863,14 @@ def understand(transcript: str, registry: ToolRegistry, *,
 #: and means `openai:`. `node:` (or `node:<role>`) asks the node's switchboard
 #: instead, with the person's token, and names no model at all — the node
 #: chooses it, sovereign first; the local endpoint then becomes the FALLBACK,
-#: named by `EM_CHATBOT_INTENT_FALLBACK`.
-INTENT_MODEL_VAR = "EM_CHATBOT_INTENT_MODEL"
+#: named by `EM_STRATIFIELD_INTENT_FALLBACK`.
+INTENT_MODEL_VAR = "EM_STRATIFIELD_INTENT_MODEL"
 #: Where that model answers. Required, and deliberately without a default.
-INTENT_ENDPOINT_VAR = "EM_CHATBOT_INTENT_ENDPOINT"
+INTENT_ENDPOINT_VAR = "EM_STRATIFIELD_INTENT_ENDPOINT"
 #: How long one intent call may take. Short: this sits between a person speaking
 #: and a card appearing, and the rules have already had their turn — a model that
 #: needs longer than this has effectively not answered.
-INTENT_TIMEOUT_VAR = "EM_CHATBOT_INTENT_TIMEOUT"
+INTENT_TIMEOUT_VAR = "EM_STRATIFIELD_INTENT_TIMEOUT"
 
 #: The providers this build can actually speak. Two, and neither is a vendor:
 #: an OpenAI-compatible endpoint (a family), and — since 30 November 2026 — the
@@ -1114,9 +1115,9 @@ PARSE_ROLE = "sheet_and_commands"
 TRANSLATE_ROLE = "translation"
 
 #: Il modello LOCALE di ripiego, quando il fornitore è `node:` — `openai:<m>`
-#: o `<m>`, all'indirizzo di `EM_CHATBOT_INTENT_ENDPOINT`. Facoltativo: senza,
+#: o `<m>`, all'indirizzo di `EM_STRATIFIELD_INTENT_ENDPOINT`. Facoltativo: senza,
 #: un telefono staccato dal nodo si affida alle regole sole.
-INTENT_FALLBACK_VAR = "EM_CHATBOT_INTENT_FALLBACK"
+INTENT_FALLBACK_VAR = "EM_STRATIFIELD_INTENT_FALLBACK"
 
 
 class ExternalModelWarning(Exception):
@@ -1360,8 +1361,8 @@ def intent_model_from_env(environ: Optional[Dict[str, str]] = None
     their node when it is not. Same refusal `speech.py` makes, and same reason.
     """
     env = dict(environ if environ is not None else os.environ)
-    spec = (env.get(INTENT_MODEL_VAR) or "").strip()
-    endpoint = (env.get(INTENT_ENDPOINT_VAR) or "").strip()
+    spec = _read(INTENT_MODEL_VAR, env)
+    endpoint = _read(INTENT_ENDPOINT_VAR, env)
 
     if not spec:
         if endpoint:
@@ -1378,7 +1379,7 @@ def intent_model_from_env(environ: Optional[Dict[str, str]] = None
     head = spec.split(":", 1)[0].strip().lower()
     if head == "node":
         return _node_from(env, spec, endpoint, timeout)
-    if (env.get(INTENT_FALLBACK_VAR) or "").strip():
+    if _read(INTENT_FALLBACK_VAR, env):
         raise IntentModelError(
             f"{INTENT_FALLBACK_VAR} is set but {INTENT_MODEL_VAR}={spec!r} does "
             f"not ask the node: a fallback is the local model used when the node "
@@ -1400,7 +1401,7 @@ def intent_model_from_env(environ: Optional[Dict[str, str]] = None
 
 
 def _timeout_from(env: Dict[str, str]) -> float:
-    raw_timeout = (env.get(INTENT_TIMEOUT_VAR) or "").strip()
+    raw_timeout = _read(INTENT_TIMEOUT_VAR, env)
     if not raw_timeout:
         return 8.0
     try:
@@ -1442,7 +1443,7 @@ def _node_from(env: Dict[str, str], spec: str, endpoint: str,
                timeout: float) -> NodeFirst:
     """`node:` — o `node:<ruolo>` per instradare le frasi con un altro ruolo.
 
-    Il ripiego è `EM_CHATBOT_INTENT_FALLBACK` + `EM_CHATBOT_INTENT_ENDPOINT`.
+    Il ripiego è `EM_STRATIFIELD_INTENT_FALLBACK` + `EM_STRATIFIELD_INTENT_ENDPOINT`.
     Un ripiego NON LOCALE non si rifiuta all'avvio (decisione di E.D. del 30
     novembre 2026, che rovescia quella della mattina): è un CAVEAT. Il nodo si
     avvia, il log lo dice forte (WARNING), `/health` lo pubblica
@@ -1460,7 +1461,7 @@ def _node_from(env: Dict[str, str], spec: str, endpoint: str,
             f"which the node's switchboard does not know. Roles: "
             f"{', '.join(ROLES)}. A model is never named here: the node chooses "
             f"it.")
-    fallback_spec = (env.get(INTENT_FALLBACK_VAR) or "").strip()
+    fallback_spec = _read(INTENT_FALLBACK_VAR, env)
     fallback: Optional[OpenAICompatibleIntentModel] = None
     if fallback_spec:
         fallback = _openai_from(fallback_spec, endpoint, timeout, INTENT_FALLBACK_VAR)

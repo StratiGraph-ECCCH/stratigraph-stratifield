@@ -11,4 +11,4 @@ The DAI's labels are reproduced as published, not translated or changed; the
 reading around them (which box lands where in the graph, the notes, the
 alignments) is StratiGraph's own work and carries its own licence.
 Upstream has no NOTICE file at that commit; this one is written by
-stratigraph-chatbot/sync-schede.sh.
+stratigraph-stratifield/sync-schede.sh.

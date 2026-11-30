@@ -40,13 +40,14 @@ from typing import Any, Dict, List, Optional, Protocol
 
 from .bridge import Bridge, bridge_for
 from .contract import GraphDelta
+from .nomi import container_path, stratifield
 from .spool import Spool, spool_from_env
 from .session import RoomSession, SessionClosed, SessionRefused
 
 log = logging.getLogger("stratigraph.writer")
 
 #: The wire version this client speaks (ADR-002 / WIRE 2). Stated here rather
-#: than imported: the chatbot does not depend on StratiGraph Server's package, and
+#: than imported: StratiField does not depend on StratiGraph Server's package, and
 #: a mismatch is answered by the relay with a sentence naming both numbers.
 WIRE = 2
 
@@ -1863,23 +1864,22 @@ def writer_from_env(environ: Optional[Dict[str, str]] = None, *,
     # lucchetto fra loro, che è il difetto che `bridge.py` ha già pagato una
     # volta.
     if local is None:
-        local = LocalWriter(env.get("EM_CHATBOT_CONTAINER")
-                            or "data/scavo.em.json",
-                            study=env.get("EM_CHATBOT_STUDY") or "Scavo")
+        local = LocalWriter(container_path(env),
+                            study=stratifield("STUDY", env) or "Scavo")
 
     # A HANDOFF LINK is the way in now (`app/handoff.py`): one string, no
     # credential, and the node signs in for itself. It wins over the split
     # variables because it is the thing a person was HANDED — if both are set,
     # the link is the more recent intention.
-    link = (env.get("EM_CHATBOT_HANDOFF") or "").strip()
+    link = stratifield("HANDOFF", env)
     if link:
         from .handoff import HandoffError, parse as parse_handoff
         try:
             where = parse_handoff(link)
         except HandoffError as exc:
             raise RuntimeError(
-                f"EM_CHATBOT_HANDOFF is not a handoff link: {exc}") from None
-        token = (env.get("EM_CHATBOT_TOKEN") or "").strip()
+                f"EM_STRATIFIELD_HANDOFF is not a handoff link: {exc}") from None
+        token = stratifield("TOKEN", env)
         if not token:
             # Deliberately NOT signing in from here: `writer_from_env` is called
             # at import on a node that may be headless, and opening a browser as
@@ -1889,19 +1889,19 @@ def writer_from_env(environ: Optional[Dict[str, str]] = None, *,
             raise RuntimeError(
                 "a handoff link is configured but no token: run the assistant's "
                 "sign-in (it follows the link and gets one), or set "
-                "EM_CHATBOT_TOKEN for a headless node.")
+                "EM_STRATIFIELD_TOKEN for a headless node.")
         return RoomWriter(where["server"], where["room"], token, fallback=local,
                           bridge=bridge_for(local.path, where["room"]),
                           spool=spool)
 
     base = (env.get("EM_SERVER_URL") or "").strip()
-    room = (env.get("EM_CHATBOT_ROOM") or "").strip()
-    token = (env.get("EM_CHATBOT_TOKEN") or "").strip()
+    room = stratifield("ROOM", env)
+    token = stratifield("TOKEN", env)
     if base and room:
         if not token:
             raise RuntimeError(
                 "a room is configured but no token: the assistant writes as a "
-                "verified person or it does not write. Set EM_CHATBOT_TOKEN, "
+                "verified person or it does not write. Set EM_STRATIFIELD_TOKEN, "
                 "or unset EM_SERVER_URL to work on the local container.")
         # IL PONTE ACCANTO AL CONTAINER: le due cose vivono la stessa vita, e
         # un nodo di cui si salva il volume si porta dietro sia la copia sia

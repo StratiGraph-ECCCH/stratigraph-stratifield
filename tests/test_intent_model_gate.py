@@ -250,7 +250,7 @@ def test_speech_is_declared_the_same_way(client):
     health = client.get("/health").json()
     speech = next(c for c in health["capabilities"] if c["name"] == "speech")
     assert speech["engine"] == health["speech"]
-    assert speech["missing"] == ["EM_CHATBOT_WHISPER_MODEL"]
+    assert speech["missing"] == ["EM_STRATIFIELD_WHISPER_MODEL"]
 
 
 def test_describe_never_returns_an_empty_string():

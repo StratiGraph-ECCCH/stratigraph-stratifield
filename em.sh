@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# StratiField (stratigraph-chatbot) — a small entry point, the same ergonomics as
+# StratiField — a small entry point, the same ergonomics as
 # the `em.sh` of s3Dgraphy, stratigraph-templates and EMStudio. It CALLS what the
 # repository has — `./sync-schede.sh`, pytest — and replaces neither.
 #
