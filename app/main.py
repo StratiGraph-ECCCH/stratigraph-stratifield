@@ -335,9 +335,15 @@ def _capabilities() -> List[Capability]:
     # what makes it an incident.
     local = getattr(INTENT_MODEL, "local", True)
     if INTENT_MODEL is not None and not local:
-        next(c for c in capabilities if c.name == "intent").missing.append(
-            "WARNING: the intent endpoint is NOT local — every dictated "
-            "sentence leaves this node")
+        if getattr(INTENT_MODEL, "fallback", None) is not None:
+            # `node:` with a non-local fallback (E.D., 30 Nov 2026): a caveat
+            said = ("WARNING: the intent FALLBACK endpoint is NOT local — when "
+                    "the node does not answer, every dictated sentence leaves "
+                    "this node, and its answers are marked as an external model")
+        else:
+            said = ("WARNING: the intent endpoint is NOT local — every dictated "
+                    "sentence leaves this node")
+        next(c for c in capabilities if c.name == "intent").missing.append(said)
     return capabilities
 
 
@@ -603,6 +609,29 @@ def get_scheda(scheda_id: str, lang: str = "it") -> Dict[str, Any]:
         return found.for_browser(lang)
     except schede.SchedaError as problem:
         raise HTTPException(status_code=400, detail=str(problem)) from problem
+
+
+@public.get("/v1/schede/{scheda_id}/vicini", tags=["scheda"])
+def near_terms_of(scheda_id: str, campo: str, testo: str = "",
+                  lang: str = "it", version: str = "") -> Dict[str, Any]:
+    """I TERMINI VICINI a ciò che è stato scritto o detto in una casella
+    (decisione di E.D. del 30 novembre 2026): quelli del vocabolario della
+    casella (schema e provvisorio) che hanno parole in comune, la stessa radice
+    o un sinonimo dichiarato. Si SUGGERISCONO e basta: sceglierne uno è un
+    tocco della persona, che scrive il termine col suo concetto; altrimenti
+    resta il suo testo. Pubblica come i vocabolari: non è il dato di nessuno."""
+    from . import scheda as schede
+
+    found = schede.find(scheda_id, version=version or None)
+    if found is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"questo nodo non serve una scheda «{scheda_id}»")
+    if campo not in found._by_id:
+        raise HTTPException(status_code=400,
+                            detail=f"«{scheda_id}» non ha la casella «{campo}»")
+    return {"campo": campo, "testo": testo, "lang": lang,
+            "terms": schede.near_terms_for(found, campo, testo, lang)}
 
 
 @public.get("/v1/schede/{scheda_id}/numero", tags=["scheda"])

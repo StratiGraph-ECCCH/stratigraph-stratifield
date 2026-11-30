@@ -179,14 +179,47 @@ def test_a_half_node_configuration_refuses_with_a_sentence(env, says):
     assert says in str(refusal.value)
 
 
-def test_a_NON_LOCAL_fallback_is_refused_at_startup():
-    """«Non locale = incidente, non ripiego»: un servizio altrove usato quando
-    il nodo tace sarebbe l'avviso del nodo aggirato."""
-    with pytest.raises(IntentModelError) as refusal:
-        intent_model_from_env({INTENT_MODEL_VAR: "node:",
-                               INTENT_FALLBACK_VAR: "openai:gpt-4o",
-                               INTENT_ENDPOINT_VAR: "https://api.example.com/v1"})
-    assert "NOT local" in str(refusal.value)
+def test_a_NON_LOCAL_fallback_is_a_CAVEAT_not_a_refusal(monkeypatch, caplog):
+    """Decisione di E.D. del 30 novembre 2026 (rovescia la mattina): un ripiego
+    non locale accanto a `node:` non rifiuta l'avvio. Si avvia, il log e
+    `/health` lo dicono chiaramente, e `local` è falso."""
+    import logging
+    with caplog.at_level(logging.WARNING, logger=I.log.name):
+        model = intent_model_from_env({INTENT_MODEL_VAR: "node:",
+                                       INTENT_FALLBACK_VAR: "openai:gpt-4o",
+                                       INTENT_ENDPOINT_VAR: "https://api.example.com/v1"})
+    assert model.local is False
+    assert model.fallback is not None and model.fallback.local is False
+    assert any("FALLBACK" in r.getMessage() and "NOT local" in r.getMessage()
+               for r in caplog.records), [r.getMessage() for r in caplog.records]
+    assert "NOT LOCAL" in I.describe(model)
+    monkeypatch.setattr(main_module, "INTENT_MODEL", model)
+    said = next(c for c in main_module._capabilities() if c.name == "intent")
+    assert any("FALLBACK" in m and "NOT local" in m for m in said.missing), said.missing
+
+
+def test_a_LOCAL_fallback_beside_the_node_says_nothing(monkeypatch):
+    model = intent_model_from_env({INTENT_MODEL_VAR: "node:",
+                                   INTENT_FALLBACK_VAR: "openai:llama3.2",
+                                   INTENT_ENDPOINT_VAR: "http://127.0.0.1:11434/v1"})
+    assert model.local is True
+    monkeypatch.setattr(main_module, "INTENT_MODEL", model)
+    said = next(c for c in main_module._capabilities() if c.name == "intent")
+    assert not any("NOT local" in m for m in said.missing)
+
+
+def test_an_answer_from_the_NON_LOCAL_fallback_carries_the_external_mark():
+    """Ogni risposta che arriva dal ripiego esterno porta il segno: `runs_at`
+    «external» e `sovereign` falso — che il telefono mostra come «servizio
+    ESTERNO» (`answeredBy`)."""
+    model = intent_model_from_env({INTENT_MODEL_VAR: "node:",
+                                   INTENT_FALLBACK_VAR: "openai:gpt-4o",
+                                   INTENT_ENDPOINT_VAR: "https://api.example.com/v1"})
+    by = model.fallback._answered_by()
+    assert by["runs_at"] == "external" and by["sovereign"] is False
+    page = (pathlib.Path(__file__).resolve().parent.parent / "web" / "index.html"
+            ).read_text(encoding="utf-8")
+    assert 'if (by.runs_at === "external") return t("ask.by.external"' in page
 
 
 def test_the_old_openai_seam_is_untouched(local):

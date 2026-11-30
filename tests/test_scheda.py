@@ -487,11 +487,12 @@ def test_the_compiled_visual_half_draws_the_same_module_as_the_yaml():
         for lang in compiled.languages:
             a, b = compiled.for_browser(lang), source.for_browser(lang)
             for fa in a.get("fields") or []:
-                if fa.get("vocabulary_norm"):
-                    fb = next(f for f in b["fields"] if f["id"] == fa["id"])
-                    assert fa.pop("vocabulary_norm") == fb["vocabulary"], (compiled.id, fa["id"])
-                    fa["vocabulary"] = fb["vocabulary"]
-                    bridged += 1
+                for key in ("vocabulary", "concept_vocabulary"):
+                    if fa.get(key + "_norm"):
+                        fb = next(f for f in b["fields"] if f["id"] == fa["id"])
+                        assert fa.pop(key + "_norm") == fb[key], (compiled.id, fa["id"])
+                        fa[key] = fb[key]
+                        bridged += 1
             for key in set(a) | set(b):
                 # `datamodel_check`: only a COMPILED form was checked against a
                 # datamodel, so only it can say how that compares with this
@@ -500,7 +501,9 @@ def test_the_compiled_visual_half_draws_the_same_module_as_the_yaml():
                     continue
                 assert a.get(key) == b.get(key), (compiled.id, lang, key)
     assert compared >= 3, "il confronto si è fatto su troppe poche schede"
-    assert bridged == 5 * 2, "le cinque caselle a vocabolario della US, in it ed en"
+    # ICCD 4.0.0: quattro caselle a vocabolario, e la DEFINIZIONE che è testo
+    # e che un vocabolario può classificare (`concept_vocabulary`), in it ed en
+    assert bridged == (4 + 1) * 2, "le cinque caselle col vocabolario della US, in it ed en"
 
 
 # ── 7 · LE DEFINIZIONI VERE, quando ci sono ─────────────────────────────────

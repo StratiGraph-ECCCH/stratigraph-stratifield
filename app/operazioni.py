@@ -799,6 +799,11 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
             out.silent[fid] = ("la definizione non dice ancora che cosa sia nel "
                                "grafo: " + str(entry.get("open") or "open"))
             continue
+        if isinstance(raw, dict) and concept_vocabulary_of(scheda, fid):
+            # una casella di TESTO che un vocabolario può classificare (ICCD
+            # 4.0.0, `definizione`): la parola scelta dal suggerimento arriva
+            # come termine {concept, label}, il testo detto come stringa
+            ftype = "term"
         try:
             value = _EMPTY if _is_empty(raw) else _normalise(ftype, raw)
         except OperazioniError as wrong:
@@ -935,7 +940,29 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
     native = [s for s in steps if s["emit"]["op"] == "update_field"]
     if native and len(steps) == 1:
         emit = native[0]["emit"]
+        # il nodo che la ricetta nomina: l'unità, o la proprietà coniata da
+        # un'altra casella (`$field.definizione.prop`: l'INTERPRETAZIONE è la
+        # descrizione della PropertyNode `definition`, ICCD 4.0.0)
+        try:
+            target = _resolve(emit.get("node_id") or "$unit",
+                              {"unit": unit_id, "field_props": field_props})
+        except _Missing:
+            if value is _EMPTY:
+                return            # niente da svuotare dove niente c'è
+            needs = str(emit.get("node_id") or "").split(".")[1:2]
+            raise OperazioniError(
+                f"va scritta sulla casella «{needs[0] if needs else '?'}», che "
+                f"non c'è ancora: compila prima quella") from None
         if value is _EMPTY:
+            if target != unit_id:
+                # la descrizione della proprietà torna il suo valore: senza
+                # interpretazione, non vuota (s3dgraphy.definition)
+                host = ctx.nodes.get(str(target)) or {}
+                back = ((host.get("data") or {}).get("value"))
+                if back not in (None, ""):
+                    op("update_field", node_id=target, field=emit["field"],
+                       value=str(back))
+                return
             op("update_field", node_id=unit_id, field=emit["field"], remove=True)
         else:
             said = _resolve(emit["value"], {"unit": unit_id, "value": value})
@@ -944,7 +971,7 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
                         if isinstance(said, dict) else said)
             else:
                 said = _text(said)
-            op("update_field", node_id=unit_id, field=emit["field"], value=said)
+            op("update_field", node_id=target, field=emit["field"], value=said)
         return
 
     minted_key = "$prop" if "$prop" in resolve else (
@@ -964,6 +991,14 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             env: Dict[str, Any] = {"unit": unit_id, "value": item, "item": item,
                                    "field_props": field_props,
                                    minted_key[1:]: minted}
+            concept_spec = prop_info.get("concept") or {}
+            chosen = _concept_of(item) if concept_spec else {}
+            if concept_spec and not ftype_is_term(scheda, fid):
+                # una casella di TESTO classificabile: il valore è il testo
+                # (la parola del termine, se è stato scelto un termine)
+                env["value"] = chosen.get("label") or _text(item)
+                if chosen.get("concept"):
+                    mark["concept_chosen"] = True
             if isinstance(item, dict) and ftype_is_term(scheda, fid):
                 if not item.get("concept"):
                     # una parola senza concetto (SPEC §3 `uncontrolled_string`)
@@ -991,7 +1026,54 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             for step, emitted in resolved:
                 if emitted["op"] == "add_node":
                     node = dict(emitted["node"])
-                    node["data"] = {**(node.get("data") or {}), MARK: mark}
+                    data = dict(node.get("data") or {})
+                    if concept_spec:
+                        # `data.concept`: il termine come è arrivato — mai la
+                        # parola promossa a concetto (`uncontrolled` sopra
+                        # serve alla descrizione di una qualia, non qui)
+                        data.pop("concept", None)
+                        if chosen.get("concept"):
+                            data["concept"] = chosen
+                        elif ftype_is_term(scheda, fid) and chosen:
+                            data["concept"] = chosen
+                    before_node = ctx.nodes.get(minted) or {}
+                    before_data = before_node.get("data") or {}
+                    described_by = prop_info.get("described_by")
+                    if (described_by and described_by not in values
+                            and before_node.get("description") not in
+                            (None, "", before_data.get("value"))):
+                        # l'interpretazione già scritta resta: riscrivere la
+                        # definizione non la cancella
+                        node["description"] = before_node["description"]
+                    node["data"] = {**data, MARK: mark}
+                    if concept_spec and before_node:
+                        # la proprietà c'è già: si cambia CAMPO PER CAMPO, con
+                        # l'orologio al millisecondo di `update_field` — un
+                        # `add_node` che fonde decide allo stesso secondo per
+                        # valore, e il termine scelto con un tocco subito dopo
+                        # la dettatura poteva perdere contro il testo detto
+                        from s3dgraphy.crdt import get_field
+                        for name, said in (("description", node.get("description")),
+                                           ("data.value", data.get("value"))):
+                            if name == "description" and described_by in values:
+                                continue      # la scrive la sua casella, dopo
+                            if said not in (None, "") and said != get_field(before_node, name):
+                                op("update_field", node_id=minted, field=name, value=said)
+                        if data.get("concept"):
+                            if data["concept"] != before_data.get("concept"):
+                                op("update_field", node_id=minted,
+                                   field="data.concept", value=data["concept"])
+                        elif before_data.get("concept"):
+                            # il testo nuovo non porta il termine di prima
+                            op("update_field", node_id=minted, field="data.concept",
+                               remove=True)
+                        merged_node = dict(before_node)
+                        merged_node["description"] = node.get("description")
+                        merged_node["data"] = {**before_data, **node["data"]}
+                        if not data.get("concept"):
+                            merged_node["data"].pop("concept", None)
+                        ctx.add_node(merged_node)
+                        continue
                     op("add_node", id=minted, node=node)
                     ctx.add_node(node)
                 elif emitted["op"] == "add_edge":
@@ -1114,6 +1196,26 @@ def _is_noop(ctx: _Context, op: Dict[str, Any]) -> bool:
 
 def ftype_is_term(scheda: Scheda, fid: str) -> bool:
     return str(scheda.field(fid).get("type") or "") == "term"
+
+
+def concept_vocabulary_of(scheda: Scheda, fid: str) -> Dict[str, str]:
+    """Lo schema che PUÒ classificare una casella di testo (SPEC, `concept_scheme`
+    → `concept_vocabulary` del campo e `property.concept` della ricetta), o {}."""
+    try:
+        spec = scheda.field(fid)
+    except Exception:
+        return {}
+    found = spec.get("concept_vocabulary") or {}
+    return dict(found) if isinstance(found, dict) and found.get("scheme") else {}
+
+
+def _concept_of(item: Any) -> Dict[str, str]:
+    """Il termine così com'è arrivato, senza chiavi vuote e senza un concetto
+    inventato: una parola senza URI resta {label}."""
+    if not isinstance(item, dict):
+        return {}
+    return {k: str(item[k]).strip() for k in ("concept", "label")
+            if str(item.get(k) or "").strip()}
 
 
 def _belongs_to(node: Dict[str, Any], fid: str, template_id: str,
@@ -1354,7 +1456,19 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
         if native and len(steps) == 1:
             # `description` in cima al nodo, un elemento in `data.<nome>`: lo
             # stesso indirizzo del CRDT, letto come lo legge il CRDT
-            said = get_field(unit, native[0]["emit"]["field"])
+            host_ref = str(native[0]["emit"].get("node_id") or "$unit")
+            host = unit
+            if host_ref.startswith("$field."):
+                # la descrizione della proprietà di un'altra casella (ICCD
+                # 4.0.0: INTERPRETAZIONE sulla PropertyNode della DEFINIZIONE)
+                other = host_ref.split(".")[1]
+                hosts = own(entries.get(other) or {}, minted.get(other) or [])
+                if not hosts:
+                    continue
+                host = hosts[0]
+            said = get_field(host, native[0]["emit"]["field"])
+            if host is not unit and said == (host.get("data") or {}).get("value"):
+                continue          # la descrizione che ripete il valore: nessuna
             if said not in (None, ""):
                 values[fid] = _typed(ftype, said)
             continue
@@ -1366,6 +1480,21 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
                 mark = _mark(node)
                 data = node.get("data") or {}
                 said = node.get("description")
+                concept_spec = (entry.get("property") or {}).get("concept")
+                if concept_spec:
+                    # il VALORE della proprietà (la descrizione può essere
+                    # l'interpretazione) e il termine che la classifica
+                    text = data.get("value")
+                    text = said if text in (None, "") else text
+                    term = _concept_of(data.get("concept"))
+                    if ftype == "term":
+                        rows.append(term or {"label": text})
+                    elif term.get("concept"):
+                        rows.append({"concept": term["concept"],
+                                     "label": text or term.get("label", "")})
+                    else:
+                        rows.append(_typed(ftype, text))
+                    continue
                 if ftype in ("term", "term_list"):
                     # un TERMINE, anche in lista: il concetto (o la parola
                     # dichiarata tale), non una riga di misura — `each` lo ha

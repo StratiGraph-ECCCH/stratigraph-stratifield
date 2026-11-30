@@ -33,6 +33,11 @@ ALTRO = "0000-0001-5109-3700"
 def writer(tmp_path):
     w = LocalWriter(str(tmp_path / "scavo.em.json"), study="Saggio B")
     assert make_create_su(w).handler({"us": "12"}, ORCID).ok
+    # ICCD US 4.0.0: l'INTERPRETAZIONE è la descrizione della PropertyNode della
+    # DEFINIZIONE, e senza definizione non ha dove andare. Fino al 30 novembre
+    # questi test la scrivevano per errore sulla descrizione dell'unità.
+    assert make_update_su(w).handler({"us": "12", "fields": {"definizione": "strato"}},
+                                     ORCID).ok
     return w
 
 

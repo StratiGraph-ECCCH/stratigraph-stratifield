@@ -436,7 +436,7 @@ def units_of(document: Dict[str, Any]) -> List[Dict[str, Any]]:
                 #: la DEFINIZIONE, che è ciò che si cerca insieme al numero: un
                 #: elemento del nodo (`data.definition`, ricetta ICCD 1.0.1),
                 #: letto all'indirizzo del CRDT
-                "definition": _definition_of(node),
+                "definition": _definition_of(node, section),
                 #: le aree dal puntatore per ruolo, per i gettoni dei filtri
                 #: …e se l'unità non le dice per ruolo (un grafo importato), i
                 #: luoghi di livello AREA in cui sta (14 novembre, la colonna
@@ -492,10 +492,24 @@ def _links(data: Dict[str, Any], role: str) -> List[str]:
     return [str(x) for x in said] if isinstance(said, list) else []
 
 
-def _definition_of(node: Dict[str, Any]) -> str:
-    """L'etichetta della definizione di un'unità, o `""`."""
+def _definition_of(node: Dict[str, Any],
+                   section: Optional[Dict[str, Any]] = None) -> str:
+    """La definizione di un'unità, o `""`: il VALORE della sua PropertyNode
+    `definition` (s3Dgraphy nodi 1.6.48, ICCD US 4.0.0), e per le unità
+    scritte prima l'elemento deprecato `data.definition` — lo stesso lettore
+    di s3Dgraphy (`s3dgraphy.definition.of_unit_emjson`)."""
     from s3dgraphy.crdt import get_field
 
+    if section is not None:
+        try:
+            from s3dgraphy.definition import of_unit_emjson
+        except ImportError:                       # s3Dgraphy prima della 1.6.48
+            of_unit_emjson = None
+        if of_unit_emjson is not None:
+            said = of_unit_emjson(section, str(node.get("id")))
+            text = said.get("value") or said.get("concept_label") or said.get("concept")
+            if text:
+                return str(text)
     said = get_field(node, "data.definition")
     if isinstance(said, dict):
         return str(said.get("label") or said.get("concept") or "")

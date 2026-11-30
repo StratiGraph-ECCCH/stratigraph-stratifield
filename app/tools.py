@@ -530,9 +530,17 @@ def _box_for_slot(scheda, slot: str) -> str:
         for fid, entry in entries.items():
             steps = entry.get("steps") or []
             if (len(steps) == 1 and steps[0]["emit"]["op"] == "update_field"
+                    and steps[0]["emit"].get("node_id", "$unit") == "$unit"
                     and steps[0]["emit"].get("field") == "description"):
                 return fid
         return ""
+    if slot == "interpretation":
+        # ICCD 4.0.0: l'INTERPRETAZIONE è la descrizione della PropertyNode
+        # della definizione (`property.described_by`), non una qualia sua
+        for entry in entries.values():
+            said = (entry.get("property") or {}).get("described_by")
+            if said:
+                return str(said)
     if slot == "sito":
         context = [f for f in scheda.human_key if f != scheda.unit_field]
         return context[0] if context else ""
@@ -619,8 +627,25 @@ def make_create_su(graph_writer) -> ToolDescriptor:
         # reader can always tell what this service UNDERSTOOD from what it
         # merely carried. NOT a scheda field — which is why it is the one
         # `update_field data.…` this tool still writes by name.
+        # ── una casella che va scritta SU un'altra che non c'è ──────────────
+        #
+        # ICCD 4.0.0: l'interpretazione è la descrizione della proprietà della
+        # definizione. Un'unità nuova senza definizione non ha dove metterla:
+        # il generatore la rifiuterebbe, e un import la perderebbe. Si PORTA
+        # con il resto di ciò che nessuno ha mappato, e si dice.
+        carried_aside: Dict[str, Any] = {}
+        entries = (scheda.recipe or {}).get("fields") or {}
+        for box in list(values):
+            for step in (entries.get(box) or {}).get("steps") or []:
+                host = str((step.get("emit") or {}).get("node_id") or "")
+                if host.startswith("$field."):
+                    needs = host.split(".")[1]
+                    if needs not in values:
+                        carried_aside[box] = values.pop(box)
         extra_ops: List[Dict[str, Any]] = []
-        extra = slots.get("extra")
+        extra = dict(slots.get("extra") or {}) if isinstance(slots.get("extra"), dict) else slots.get("extra")
+        if carried_aside:
+            extra = {**(extra or {}), **carried_aside}
         if isinstance(extra, dict) and extra:
             from s3dgraphy import api
             extra_ops.append(api.make_op("update_field", node_id=unit_id,
@@ -638,6 +663,10 @@ def make_create_su(graph_writer) -> ToolDescriptor:
         unit_node = next((o["node"] for o in made.ops
                           if o["op"] == "add_node" and o.get("id") == unit_id), None)
         message = f"Ho creato la US {number}."
+        if carried_aside:
+            message += (" " + ", ".join(sorted(carried_aside)) + ": la scheda "
+                        "la scrive sulla definizione, che manca; l'ho tenuta da "
+                        "parte con i dati portati (source_fields).")
         if made.refused or made.stubs:
             message += " " + _what_happened(made, landed, already, held,
                                             number).split(": ", 1)[1]
@@ -804,6 +833,25 @@ def make_update_su(graph_writer) -> ToolDescriptor:
         data["name"] = made.name
         data["number"] = made.number
         data["scheda"] = {**scheda.ref, "why": why}
+        # ── I TERMINI VICINI, suggeriti e non scritti (30 novembre 2026) ─────
+        #
+        # Una casella di TESTO che un vocabolario può classificare (ICCD 4.0.0
+        # `definizione`) scritta col testo detto: accanto, i termini della
+        # scheda vicini a quelle parole. Il telefono li mostra; uno si sceglie
+        # con un tocco, e solo allora il termine col suo concetto si scrive.
+        from .operazioni import concept_vocabulary_of
+        from .scheda import near_terms_for
+        from .intent import COMMAND_LANGUAGE
+        near: Dict[str, Any] = {}
+        for fid, said in fields.items():
+            if (fid in landed and isinstance(said, str) and said.strip()
+                    and concept_vocabulary_of(scheda, fid)):
+                terms = near_terms_for(scheda, fid, said,
+                                       str(slots.get("lang") or COMMAND_LANGUAGE))
+                if terms:
+                    near[fid] = {"said": said, "terms": terms}
+        if near:
+            data["suggerimenti"] = near
         return ToolResult(
             ok=True,
             message=_what_happened(made, landed, already, held, made.number),

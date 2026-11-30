@@ -112,8 +112,11 @@ def test_a_value_that_is_not_a_number_is_refused_not_minted(client):
     assert "non è il numero di un'unità" in answer["message"], answer["message"]
     assert overlies_from(writer, "US43") == []
     assert ghosts(writer) == []
+    # le UNITÀ (dalla ICCD 4.0.0 anche la definizione di BASE è un nodo,
+    # `US43::definizione`, una PropertyNode e non uno stub)
     assert {n["id"] for n in graph_of(writer)["nodes"]
-            if str(n["id"]).startswith("US")} == {"US43"}, "nessuno stub nuovo"
+            if str(n["id"]).startswith("US")
+            and n.get("node_type") != "property"} == {"US43"}, "nessuno stub nuovo"
 
 
 # ── 3 · la voce ─────────────────────────────────────────────────────────────

@@ -456,6 +456,18 @@ const STRINGS = {
     "ask.by.sovereign": "answered by {id} · sovereign",
     "ask.by.unvalidated": "answered by {id} · inside the ecosystem, not validated",
     "ask.by.external": "answered by {id} · EXTERNAL service: it left the ecosystem",
+    "prop.title": "Check what I understood, piece by piece",
+    "prop.unit": "US {us}",
+    "prop.which_unit": "Which unit?",
+    "prop.unit_number": "Unit number",
+    "prop.confirm": "Confirm",
+    "prop.cancel": "Cancel",
+    "prop.none": "No piece is ticked: nothing to write.",
+    "prop.need_unit": "Which unit? A ticked piece has no unit number yet.",
+    "prop.cancelled": "Cancelled: nothing was written.",
+    "near.title": "Standard terms near «{said}»",
+    "near.keep": "Keep my text",
+    "near.chosen": "{field} of US {us}: «{label}», the term of the vocabulary.",
     "photos.waiting.one": "1 photo waiting to be linked.",
     "photos.waiting.many": "{n} photos waiting to be linked.",
     "photos.ready.one": "1 photo linked, waiting for the node.",
@@ -867,6 +879,18 @@ const STRINGS = {
     "ask.by.sovereign": "ha risposto {id} · sovrano",
     "ask.by.unvalidated": "ha risposto {id} · dentro l'ecosistema, non validato",
     "ask.by.external": "ha risposto {id} · servizio ESTERNO: è uscita dall'ecosistema",
+    "prop.title": "Controlla che cosa ho capito, pezzo per pezzo",
+    "prop.unit": "US {us}",
+    "prop.which_unit": "A quale unità?",
+    "prop.unit_number": "Numero dell'unità",
+    "prop.confirm": "Conferma",
+    "prop.cancel": "Annulla",
+    "prop.none": "Nessun pezzo spuntato: non c'è niente da scrivere.",
+    "prop.need_unit": "A quale unità? Un pezzo spuntato non ha ancora il numero.",
+    "prop.cancelled": "Annullato: non ho scritto niente.",
+    "near.title": "Termini standard vicini a «{said}»",
+    "near.keep": "Tieni il mio testo",
+    "near.chosen": "{field} della US {us}: «{label}», il termine del vocabolario.",
     "photos.waiting.one": "1 foto aspetta di essere collegata.",
     "photos.waiting.many": "{n} foto aspettano di essere collegate.",
     "photos.ready.one": "1 foto collegata, aspetta il nodo.",
@@ -1502,6 +1526,33 @@ const STRINGS = {
     "f.delivered": "{n} נמסרו: החדר קיבל אותם.",
     "f.pull": "קח מהחדר",
     "f.pull_note": "לפני הירידה לשטח: היחידות והגיליונות של החדר, כדי לעבוד בלי רשת.",
+    "f.pulling": "לוקח מהחדר…",
+    "f.pulled": "נלקחו: {s} גיליונות ו-{u} יחידות, לעבודה בלי רשת.",
+    "f.nothing": "שום דבר לא ממתין במכשיר הזה.",
+    "nav.by_number": "לפי מספר",
+    "unit.left": "{n} תיבות ריקות",
+    "unit.open_sheet": "פתח את הגיליון",
+    "f.more": "עוד",
+    "nav.unnumbered": "עוד {n} ללא מספר",
+    "nav.conflict": "המספר {n} שייך ל-{count} יחידות בחדר הזה: התנגשות. פתח אותן לפי השם ({names}), לקריאה בלבד.",
+    "unit.conflict": "אותו מספר כמו יחידה אחרת",
+    "unit.no_number": "ליחידה הזו עדיין אין מספר: הוסף אותו כשתוכל.",
+    "unit.add_number": "הוסף את המספר",
+    "num.title": "הוסף מספר ל«{name}»",
+    "num.choose": "אז היחידה נקראת:",
+    "num.move": "«{name}», ו«{word}» עובר לתיאור",
+    "num.append": "«{name}»",
+    "num.only": "«{name}», ו«{word}» לא עובר לתיאור",
+    "num.free": "שם אחר:",
+    "num.history": "השם הקודם נשאר בהיסטוריה של החדר.",
+    "num.need": "כתוב את המספר: 12, 12a, 1001.2.",
+    "num.free_need": "השם צריך לכלול את המספר, למשל «{code} 12 …».",
+    "num.taken": "{label} כבר קיים בשטח הזה ({names}): בחר מספר אחר.",
+    "num.save": "שמור את השם",
+    "num.cancel": "ביטול",
+    "unit.no_number.tag": "ללא מספר",
+    "unit.number_label": "מספר",
+    "flt.no_number": "ללא מספר",
   },
   de: {
     "app.subtitle": "Feldassistent",
@@ -1798,6 +1849,33 @@ const STRINGS = {
     "f.delivered": "{n} übergeben: der Raum hat sie.",
     "f.pull": "Aus dem Raum holen",
     "f.pull_note": "Bevor du in den Schnitt gehst: Einheiten und Blätter des Raums, um ohne Netz zu arbeiten.",
+    "f.pulling": "Hole aus dem Raum…",
+    "f.pulled": "Geholt: {s} Blätter und {u} Einheiten, um ohne Netz zu arbeiten.",
+    "f.nothing": "Auf diesem Gerät wartet nichts.",
+    "nav.by_number": "nach Nummer",
+    "unit.left": "{n} leere Felder",
+    "unit.open_sheet": "das Blatt öffnen",
+    "f.more": "Mehr",
+    "nav.unnumbered": "{n} weitere ohne Nummer",
+    "nav.conflict": "Die Nummer {n} gehört {count} Einheiten in diesem Raum: ein Konflikt. Öffne sie über ihren Namen ({names}), nur zum Lesen.",
+    "unit.conflict": "dieselbe Nummer wie eine andere Einheit",
+    "unit.no_number": "Diese Einheit hat noch keine Nummer: ergänze sie, wenn du kannst.",
+    "unit.add_number": "Nummer ergänzen",
+    "num.title": "Nummer zu «{name}» ergänzen",
+    "num.choose": "Dann heißt die Einheit:",
+    "num.move": "«{name}», und «{word}» kommt in die Beschreibung",
+    "num.append": "«{name}»",
+    "num.only": "«{name}», und «{word}» kommt nicht in die Beschreibung",
+    "num.free": "Ein anderer Name:",
+    "num.history": "Der vorherige Name bleibt im Verlauf des Raums.",
+    "num.need": "Schreibe die Nummer: 12, 12a, 1001.2.",
+    "num.free_need": "Der Name muss die Nummer enthalten, zum Beispiel «{code} 12 …».",
+    "num.taken": "{label} gibt es in dieser Fläche schon ({names}): wähle eine andere Nummer.",
+    "num.save": "Namen speichern",
+    "num.cancel": "Abbrechen",
+    "unit.no_number.tag": "ohne Nummer",
+    "unit.number_label": "Nummer",
+    "flt.no_number": "Ohne Nummer",
   },
   ro: {
     "app.subtitle": "asistent de teren",
@@ -2094,6 +2172,33 @@ const STRINGS = {
     "f.delivered": "{n} predate: camera le are.",
     "f.pull": "Ia din cameră",
     "f.pull_note": "Înainte de a coborî în șanț: unitățile și fișele camerei, ca să lucrezi fără rețea.",
+    "f.pulling": "Preiau din cameră…",
+    "f.pulled": "Preluate: {s} fișe și {u} unități, pentru a lucra fără rețea.",
+    "f.nothing": "Nimic nu așteaptă pe acest dispozitiv.",
+    "nav.by_number": "după număr",
+    "unit.left": "{n} câmpuri goale",
+    "unit.open_sheet": "deschide Fișa",
+    "f.more": "Mai mult",
+    "nav.unnumbered": "Încă {n} fără număr",
+    "nav.conflict": "Numărul {n} aparține la {count} unități din această cameră: un conflict. Deschide-le după nume ({names}), doar pentru citire.",
+    "unit.conflict": "același număr ca altă unitate",
+    "unit.no_number": "Această unitate nu are încă un număr: adaugă-l când poți.",
+    "unit.add_number": "Adaugă numărul",
+    "num.title": "Adaugă numărul la «{name}»",
+    "num.choose": "Apoi unitatea se numește:",
+    "num.move": "«{name}», iar «{word}» trece în descriere",
+    "num.append": "«{name}»",
+    "num.only": "«{name}», iar «{word}» nu trece în descriere",
+    "num.free": "Alt nume:",
+    "num.history": "Numele anterior rămâne în istoricul camerei.",
+    "num.need": "Scrie numărul: 12, 12a, 1001.2.",
+    "num.free_need": "Numele trebuie să conțină numărul, de exemplu «{code} 12 …».",
+    "num.taken": "{label} există deja în această zonă ({names}): alege alt număr.",
+    "num.save": "Salvează numele",
+    "num.cancel": "Anulează",
+    "unit.no_number.tag": "fără număr",
+    "unit.number_label": "Număr",
+    "flt.no_number": "Fără număr",
   },
   el: {
     "app.subtitle": "βοηθός πεδίου",
@@ -2390,6 +2495,33 @@ const STRINGS = {
     "f.delivered": "Παραδόθηκαν {n}: το δωμάτιο τα έχει.",
     "f.pull": "Λήψη από το δωμάτιο",
     "f.pull_note": "Πριν κατεβείτε στην τομή: οι μονάδες και τα δελτία του δωματίου, για εργασία χωρίς δίκτυο.",
+    "f.pulling": "Παίρνω από τον χώρο…",
+    "f.pulled": "Ελήφθησαν: {s} δελτία και {u} μονάδες, για εργασία χωρίς δίκτυο.",
+    "f.nothing": "Τίποτα δεν περιμένει σε αυτή τη συσκευή.",
+    "nav.by_number": "κατά αριθμό",
+    "unit.left": "{n} κενά πεδία",
+    "unit.open_sheet": "άνοιξε το Δελτίο",
+    "f.more": "Περισσότερα",
+    "nav.unnumbered": "Άλλες {n} χωρίς αριθμό",
+    "nav.conflict": "Ο αριθμός {n} ανήκει σε {count} μονάδες σε αυτόν τον χώρο: σύγκρουση. Άνοιξέ τες από το όνομά τους ({names}), μόνο για ανάγνωση.",
+    "unit.conflict": "ίδιος αριθμός με άλλη μονάδα",
+    "unit.no_number": "Αυτή η μονάδα δεν έχει ακόμη αριθμό: πρόσθεσέ τον όταν μπορείς.",
+    "unit.add_number": "Πρόσθεσε τον αριθμό",
+    "num.title": "Πρόσθεσε τον αριθμό στο «{name}»",
+    "num.choose": "Τότε η μονάδα λέγεται:",
+    "num.move": "«{name}», και το «{word}» μπαίνει στην περιγραφή",
+    "num.append": "«{name}»",
+    "num.only": "«{name}», και το «{word}» δεν μπαίνει στην περιγραφή",
+    "num.free": "Άλλο όνομα:",
+    "num.history": "Το προηγούμενο όνομα μένει στο ιστορικό του χώρου.",
+    "num.need": "Γράψε τον αριθμό: 12, 12a, 1001.2.",
+    "num.free_need": "Το όνομα πρέπει να περιέχει τον αριθμό, για παράδειγμα «{code} 12 …».",
+    "num.taken": "Το {label} υπάρχει ήδη σε αυτόν τον τομέα ({names}): διάλεξε άλλον αριθμό.",
+    "num.save": "Αποθήκευσε το όνομα",
+    "num.cancel": "Ακύρωση",
+    "unit.no_number.tag": "χωρίς αριθμό",
+    "unit.number_label": "Αριθμός",
+    "flt.no_number": "Χωρίς αριθμό",
   },
   es: {
     "app.subtitle": "asistente de campo",
@@ -2686,6 +2818,33 @@ const STRINGS = {
     "f.delivered": "{n} entregadas: la sala las tiene.",
     "f.pull": "Tomar de la sala",
     "f.pull_note": "Antes de bajar a la trinchera: las unidades y fichas de la sala, para trabajar sin red.",
+    "f.pulling": "Tomando de la sala…",
+    "f.pulled": "Tomadas: {s} fichas y {u} unidades, para trabajar sin red.",
+    "f.nothing": "Nada espera en este dispositivo.",
+    "nav.by_number": "por número",
+    "unit.left": "{n} casillas vacías",
+    "unit.open_sheet": "abre la Ficha",
+    "f.more": "Más",
+    "nav.unnumbered": "{n} más sin número",
+    "nav.conflict": "El número {n} pertenece a {count} unidades de esta sala: un conflicto. Ábrelas por su nombre ({names}), solo para lectura.",
+    "unit.conflict": "mismo número que otra unidad",
+    "unit.no_number": "Esta unidad todavía no tiene número: añádelo cuando puedas.",
+    "unit.add_number": "Añade el número",
+    "num.title": "Añade el número a «{name}»",
+    "num.choose": "Luego la unidad se llama:",
+    "num.move": "«{name}», y «{word}» pasa a la descripción",
+    "num.append": "«{name}»",
+    "num.only": "«{name}», y «{word}» no pasa a la descripción",
+    "num.free": "Otro nombre:",
+    "num.history": "El nombre anterior queda en el historial de la sala.",
+    "num.need": "Escribe el número: 12, 12a, 1001.2.",
+    "num.free_need": "El nombre tiene que llevar el número, por ejemplo «{code} 12 …».",
+    "num.taken": "{label} ya existe en esta área ({names}): elige otro número.",
+    "num.save": "Guarda el nombre",
+    "num.cancel": "Cancelar",
+    "unit.no_number.tag": "sin número",
+    "unit.number_label": "Número",
+    "flt.no_number": "Sin número",
   },
   pl: {
     "app.subtitle": "asystent terenowy",
@@ -2982,6 +3141,33 @@ const STRINGS = {
     "f.delivered": "Przekazano {n}: pokój je ma.",
     "f.pull": "Pobierz z pokoju",
     "f.pull_note": "Przed zejściem do wykopu: jednostki i karty pokoju, by pracować bez sieci.",
+    "f.pulling": "Pobieram z pokoju…",
+    "f.pulled": "Pobrano: {s} kart i {u} jednostek, do pracy bez sieci.",
+    "f.nothing": "Nic nie czeka na tym urządzeniu.",
+    "nav.by_number": "według numeru",
+    "unit.left": "{n} pustych pól",
+    "unit.open_sheet": "otwórz Kartę",
+    "f.more": "Więcej",
+    "nav.unnumbered": "Jeszcze {n} bez numeru",
+    "nav.conflict": "Numer {n} należy do {count} jednostek w tym pokoju: konflikt. Otwórz je po nazwie ({names}), tylko do odczytu.",
+    "unit.conflict": "ten sam numer co inna jednostka",
+    "unit.no_number": "Ta jednostka nie ma jeszcze numeru: dodaj go, kiedy możesz.",
+    "unit.add_number": "Dodaj numer",
+    "num.title": "Dodaj numer do «{name}»",
+    "num.choose": "Wtedy jednostka nazywa się:",
+    "num.move": "«{name}», a «{word}» trafia do opisu",
+    "num.append": "«{name}»",
+    "num.only": "«{name}», a «{word}» nie trafia do opisu",
+    "num.free": "Inna nazwa:",
+    "num.history": "Poprzednia nazwa zostaje w historii pokoju.",
+    "num.need": "Wpisz numer: 12, 12a, 1001.2.",
+    "num.free_need": "Nazwa musi zawierać numer, na przykład «{code} 12 …».",
+    "num.taken": "{label} już jest w tym obszarze ({names}): wybierz inny numer.",
+    "num.save": "Zapisz nazwę",
+    "num.cancel": "Anuluj",
+    "unit.no_number.tag": "bez numeru",
+    "unit.number_label": "Numer",
+    "flt.no_number": "Bez numeru",
   },
   // <<< ui_strings.py
 };
@@ -4072,6 +4258,221 @@ function askBeforeLeaving(path, body, answer) {
   return { again };
 }
 
+// ── LA CONFERMA A PEZZI (30 novembre 2026) ──────────────────────────────────
+//
+// Una dettatura lunga torna come PROPOSTA (`data.proposta`): niente è scritto.
+// Ogni pezzo è una riga — campo o rapporto, valore, unità — con la sua spunta;
+// «Conferma» rimanda la STESSA frase con `slots.conferma` = gli indici spuntati
+// (e il numero dell'unità dove la riga lo chiedeva), «Annulla» non manda niente.
+// Una riga senza unità chiede «A quale unità?» con il campo per il numero; righe
+// con numeri diversi partono come richieste separate, una per unità, perché il
+// nodo riempie con `slots.us` solo ciò che la frase non diceva.
+function proposalRows(pieces) {
+  return pieces.map((piece, index) => {
+    const slots = piece.slots || {};
+    let what = "", value = "";
+    if (piece.tool === "relate_su") {
+      what = String(slots.relation || "");
+      value = slots.other ? "US " + slots.other : "";
+    } else {
+      const fields = slots.fields || {};
+      const name = Object.keys(fields)[0] || piece.tool || "";
+      what = name;
+      const v = fields[name];
+      if (Array.isArray(v)) {
+        value = v.map((r) => (r && typeof r === "object")
+          ? (r.label && r.label !== r.value ? r.label + ": " + r.value : String(r.value ?? ""))
+          : String(r)).join("; ");
+      } else if (v && typeof v === "object") {
+        value = String(v.label || v.concept || "");
+      } else {
+        value = String(v ?? "");
+      }
+    }
+    return { index, what, value, us: String(slots.us || "") };
+  });
+}
+
+function renderProposal(answer, body, describe) {
+  const old = document.getElementById("proposal");
+  if (old) old.remove();
+  const data = (answer && answer.data) || {};
+  const pieces = Array.isArray(data.proposta) ? data.proposta : [];
+  if (answer.intent !== "proposta" || !pieces.length || data.scritto) return;
+  const transcript = String((body && body.transcript) || answer.said || "");
+  const box = document.createElement("form");
+  box.id = "proposal";
+  box.className = "proposal";
+  box.setAttribute("aria-label", t("prop.title"));
+  const title = document.createElement("p");
+  title.className = "proposal-title";
+  title.textContent = t("prop.title");
+  box.append(title);
+  const list = document.createElement("ol");
+  list.className = "proposal-rows";
+  for (const row of proposalRows(pieces)) {
+    const li = document.createElement("li");
+    li.className = "proposal-row";
+    li.dataset.index = String(row.index);
+    const label = document.createElement("label");
+    label.className = "proposal-tick";
+    const tick = document.createElement("input");
+    tick.type = "checkbox";
+    tick.checked = true;
+    tick.name = "piece";
+    tick.value = String(row.index);
+    const what = document.createElement("span");
+    what.className = "proposal-what";
+    what.textContent = row.what;
+    const value = document.createElement("span");
+    value.className = "proposal-value";
+    value.textContent = row.value;
+    label.append(tick, what, value);
+    li.append(label);
+    const unit = document.createElement("span");
+    unit.className = "proposal-unit";
+    if (row.us) {
+      unit.textContent = t("prop.unit", { us: row.us });
+    } else {
+      li.classList.add("needs-unit");
+      const ask = document.createElement("label");
+      ask.className = "proposal-ask";
+      const q = document.createElement("span");
+      q.textContent = t("prop.which_unit");
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.autocomplete = "off";
+      input.name = "us-" + row.index;
+      input.placeholder = t("prop.unit_number");
+      input.setAttribute("aria-label", t("prop.unit_number"));
+      // il numero scritto in una riga va anche nelle altre che lo chiedono e
+      // che nessuno ha ancora toccato: di solito l'unità è una sola, e si
+      // può sempre correggere riga per riga
+      input.addEventListener("input", () => {
+        input.dataset.touched = "1";
+        for (const other of box.querySelectorAll('input[name^="us-"]')) {
+          if (other !== input && other.dataset.touched !== "1") other.value = input.value;
+        }
+      });
+      ask.append(q, input);
+      unit.append(ask);
+    }
+    li.append(unit);
+    list.append(li);
+  }
+  box.append(list);
+  const actions = document.createElement("div");
+  actions.className = "proposal-actions";
+  const confirm = document.createElement("button");
+  confirm.type = "submit";
+  confirm.className = "primary";
+  confirm.textContent = t("prop.confirm");
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "quiet";
+  cancel.textContent = t("prop.cancel");
+  actions.append(cancel, confirm);
+  box.append(actions);
+  cancel.addEventListener("click", () => {
+    box.remove();
+    show(true, t("prop.cancelled"), "", LOCALE);   // nessuna richiesta parte
+  });
+  box.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const groups = new Map();       // numero dell'unità chiesto → indici
+    let missing = false;
+    for (const li of list.children) {
+      const tick = li.querySelector('input[name="piece"]');
+      if (!tick || !tick.checked) continue;
+      const index = Number(li.dataset.index);
+      const asked = li.querySelector('input[name^="us-"]');
+      const us = asked ? asked.value.trim() : "";
+      if (asked && !us) { missing = true; asked.focus(); continue; }
+      const key = asked ? us : "";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(index);
+    }
+    if (missing) { show(false, t("prop.need_unit"), "", LOCALE); return; }
+    if (!groups.size) { show(false, t("prop.none"), "", LOCALE); return; }
+    confirm.disabled = cancel.disabled = true;
+    box.remove();
+    for (const [us, indices] of groups) {
+      const slots = { conferma: indices };
+      if (us) slots.us = us;
+      await send("/v1/say", { transcript, slots }, describe || transcript);
+    }
+  });
+  answerBox.after(box);
+}
+
+// ── I TERMINI VICINI (decisione di E.D., 30 novembre 2026) ─────────────────
+//
+// La definizione detta si scrive come testo; il nodo dice quali termini del
+// vocabolario della scheda le stanno vicini (`data.suggerimenti`, con il
+// perché). Si sceglie con un tocco — e solo allora si scrive il termine col
+// suo concetto — o si tiene il proprio testo, che è già scritto.
+function nearTermsOf(answer) {
+  const data = (answer && answer.data) || {};
+  const out = [];
+  const take = (d) => {
+    if (!d || !d.suggerimenti) return;
+    for (const [field, near] of Object.entries(d.suggerimenti)) {
+      out.push({ field, near, us: String(d.us || d.number || ""),
+                 node: String(d.node_id || ""), scheda: d.scheda || {} });
+    }
+  };
+  take(data);
+  for (const done of data.scritto || []) take(done && done.data);
+  return out;
+}
+
+function renderNearTerms(answer) {
+  document.querySelectorAll(".nearterms").forEach((n) => n.remove());
+  let after = document.getElementById("proposal") || answerBox;
+  for (const item of nearTermsOf(answer)) {
+    const terms = (item.near && item.near.terms) || [];
+    if (!terms.length || !item.scheda.template) continue;
+    const box = document.createElement("div");
+    box.className = "nearterms";
+    box.setAttribute("role", "group");
+    const title = document.createElement("p");
+    title.className = "nearterms-title";
+    title.textContent = t("near.title", { said: item.near.said || "" });
+    box.append(title);
+    const chips = document.createElement("div");
+    chips.className = "nearterms-chips";
+    for (const term of terms) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "nearchip";
+      chip.textContent = term.label;
+      if (term.why) chip.title = term.why;
+      chip.addEventListener("click", async () => {
+        box.remove();
+        const values = {};
+        values[item.field] = { concept: term.concept, label: term.label };
+        const payload = { values, version: item.scheda.version || "" };
+        if (item.us) payload.us = item.us; else if (item.node) payload.node = item.node;
+        const ok = await send("/v1/scheda/" + encodeURIComponent(item.scheda.template),
+                              payload, term.label);
+        if (ok) show(true, t("near.chosen", { field: item.field, us: item.us,
+                                              label: term.label }), "", LOCALE);
+      });
+      chips.append(chip);
+    }
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.className = "nearchip quiet";
+    keep.textContent = t("near.keep");
+    keep.addEventListener("click", () => box.remove());   // il testo è già scritto
+    chips.append(keep);
+    box.append(chips);
+    after.after(box);
+    after = box;
+  }
+}
+
 async function send(path, body, describe) {
   const where = readWhere();
   try {
@@ -4088,6 +4489,10 @@ async function send(path, body, describe) {
     show(answer.ok, answer.message,
          [answer.tool || "", answeredBy(answer)].filter(Boolean).join(" · "));
     noteSaved(answer);
+    if (path === "/v1/say") {
+      renderProposal(answer, body, describe);
+      renderNearTerms(answer);
+    }
     return Boolean(answer.ok);
   } catch (err) {
     if (err.kind === "refused") {

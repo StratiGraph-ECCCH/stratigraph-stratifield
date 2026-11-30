@@ -54,8 +54,11 @@ def _row(v):
 # cosa, e la dà in quella forma (`operazioni.spoken_value`); il generatore
 # rifiuterebbe una stringa dove serve una lista.
 @pytest.mark.parametrize("said, field, value", [
-    ("la us 12 è uno strato di crollo", "definizione", {"label": "strato di crollo"}),
-    ("la definizione della us 12 è muro", "definizione", {"label": "muro"}),
+    # ICCD 4.0.0 (decisione di E.D. del 30 novembre): la DEFINIZIONE è testo,
+    # e il testo detto si scrive così com'è; il termine del vocabolario si
+    # sceglie poi, con un tocco, fra quelli che la scheda suggerisce
+    ("la us 12 è uno strato di crollo", "definizione", "strato di crollo"),
+    ("la definizione della us 12 è muro", "definizione", "muro"),
     ("us 12 quota 145,30", "quote", _row("145,30")),
     ("la quota della us 7 è -1,25", "quote", _row("-1,25")),
     ("la us 12 misura 2 per 1,5 metri", "misure", _row("2 per 1,5 metri")),
@@ -161,32 +164,35 @@ def test_the_sentence_becomes_a_field_in_the_graph(writer, registry):
                                   "definizione della us 12 strato di crollo"])
 def test_DEFINIZIONE_is_heard_AND_lands_on_the_unit_since_2026_10_21(
         writer, registry, said):
-    """ERA «capita e non scrive» (19 ottobre): la ricetta ICCD 1.0.0 teneva
-    `definizione` in `recipe.open`, e ogni posto sarebbe stato inventato.
+    """ERA «capita e non scrive» (19 ottobre), poi un elemento del nodo
+    (`data.definition`, 21 ottobre).
 
-    Decisione di E.D. (21 ottobre): la definizione è un ELEMENTO DEL NODO US,
-    dichiarato da s3Dgraphy (`StratigraphicNode.properties.definition`, nodi
-    1.6.9), e la ricetta 1.0.1 scrive `update_field data.definition`. La parola
-    detta è un termine senza concetto: `{label}`, nessun URI inventato. Niente
-    PropertyNode e niente `data.definizione` (il difetto dell'audit)."""
+    ICCD US 4.0.0 (E.D., 17 novembre, MICRO-K §A) e decisione del 30 novembre:
+    la definizione è il VALORE della PropertyNode `definition` dell'unità, una
+    frase; un termine del vocabolario la può classificare (`data.concept`) solo
+    se una persona lo SCEGLIE. Detta a voce, è il testo detto: nessun concetto
+    inventato, e niente `data.definition` (deprecato)."""
     from app.contract import invoke
     from app.operazioni import values_from_graph
     from app.scheda import find
 
     understood = understand(said, registry)
-    assert understood.slots["fields"] == {"definizione": {"label": "strato di crollo"}}
+    assert understood.slots["fields"] == {"definizione": "strato di crollo"}
     result = invoke(registry.get(understood.tool), understood.slots, ORCID,
                     registry=registry)
     assert result.ok, result.message
     assert result.data["updated"] == ["definizione"]
     assert "definizione" not in result.data["silent"]
     unit = writer.node("US12")
-    assert unit["data"]["definition"] == {"label": "strato di crollo"}
-    assert "definizione" not in unit["data"]
-    assert not [n for n in writer.section()["nodes"]
-                if n.get("node_type") == "property" and n.get("name") == "definition"]
+    assert "definition" not in unit["data"] and "definizione" not in unit["data"]
+    (prop,) = [n for n in writer.section()["nodes"]
+               if n.get("node_type") == "property" and n.get("name") == "definition"]
+    assert prop["data"]["value"] == "strato di crollo"
+    assert "concept" not in prop["data"], "il suggerimento non scrive da solo"
+    assert ("US12", "has_property", prop["id"]) in {
+        (e["source"], e["edge_type"], e["target"]) for e in writer.section()["edges"]}
     back = values_from_graph(find("iccd-us-2021", {}), writer.section(), "US12")
-    assert back["values"]["definizione"] == {"label": "strato di crollo"}
+    assert back["values"]["definizione"] == "strato di crollo"
 
 
 def test_a_spoken_field_is_authored_by_the_person_not_by_a_model(writer,

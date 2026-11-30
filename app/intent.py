@@ -430,6 +430,36 @@ def extract_spoken_fields(transcript: str) -> List[Dict[str, str]]:
             value = term
         out.append({"field": field, "value": value, "qualifier": qualifier,
                     "phrase": phrase})
+        # LA STESSA CASELLA, QUALIFICATA DUE VOLTE (A28, 30 novembre 2026):
+        # «il colore … allo stato umido è 7.5YR 4/3; allo stato asciutto è
+        # 10YR 6/3». La seconda proposizione non nomina il campo, ma dopo il
+        # punto e virgola ha la STESSA forma della prima — «<qualificazione> è
+        # <valore>» — e nessun altro campo in mezzo: continua quel campo. Solo
+        # se la prima era qualificata, solo dopo «;», e solo nella forma con
+        # «è»: altrimenti la proposizione resta di nessuno, come prima.
+        if qualifier:
+            rest = text[end:until]
+            while True:
+                semi = rest.find(";")
+                if semi < 0:
+                    break
+                rest = rest[semi + 1:]
+                clause = _VALUE_STOP.split(rest, maxsplit=1)[0]
+                link = _LINK.search(clause)
+                if not link or _UNIT_REF.search(clause[:link.start()]):
+                    break
+                more, more_qualifier = _cut_value(rest)
+                if not more or not more_qualifier or _normalise(more) in _CONNECTORS:
+                    break
+                out.append({"field": field, "value": more,
+                            "qualifier": more_qualifier, "phrase": phrase,
+                            "continues": True})
+    # una casella detta più volte con qualificazioni diverse: la qualificazione
+    # entra nel testo della riga, o le righe diventerebbero indistinguibili
+    repeated = {e["field"] for e in out if e.get("continues")}
+    for e in out:
+        if e["field"] in repeated:
+            e["qualified"] = True
     return out
 
 
@@ -519,6 +549,12 @@ def _field_slots(spoken: Dict[str, str]) -> Dict[str, Any]:
         if (spoken.get("qualifier") and isinstance(value, list) and value
                 and isinstance(value[0], dict) and "label" in value[0]):
             value = [{**value[0], "label": spoken["qualifier"]}]
+        elif spoken.get("qualified") and spoken.get("qualifier"):
+            # un termine o un testo: la qualificazione nel testo del valore
+            # («Munsell 7.5YR 4/3 (allo stato umido)»), perché la casella è
+            # una sola e non ha un posto per «umido / asciutto»
+            said = f"{spoken['value']} ({spoken['qualifier']})"
+            value = spoken_value(scheda, spoken["field"], said)
     return {spoken["field"]: value}
 
 
@@ -707,8 +743,18 @@ def confirmed_calls(intent: Intent, chosen: Any, given: Dict[str, Any]
             if key in merged:
                 fields = merged[key]["slots"]["fields"]
                 for name, value in slots["fields"].items():
-                    if isinstance(value, list) and isinstance(fields.get(name), list):
-                        fields[name] = fields[name] + value
+                    before = fields.get(name)
+                    if isinstance(value, list) and isinstance(before, list):
+                        fields[name] = before + value
+                    elif (isinstance(value, dict) and isinstance(before, dict)
+                          and not value.get("concept") and not before.get("concept")
+                          and value.get("label") and before.get("label")):
+                        # due parole per una casella che ne tiene una (A28,
+                        # i due colori): una sola, con entrambe — sostituire
+                        # perderebbe la prima
+                        fields[name] = {"label": f"{before['label']}; {value['label']}"}
+                    elif isinstance(value, str) and isinstance(before, str) and before:
+                        fields[name] = f"{before}; {value}"
                     else:
                         fields[name] = value
                 continue
@@ -1262,12 +1308,17 @@ class NodeFirst:
     """
 
     provider = "node"
-    local = True
 
     def __init__(self, node: NodeAskModel,
                  fallback: Optional["OpenAICompatibleIntentModel"] = None):
         self.node = node
         self.fallback = fallback
+
+    @property
+    def local(self) -> bool:
+        """Il nodo è il nodo; ciò che può uscire è il RIPIEGO, se non è locale
+        (decisione di E.D. del 30 novembre 2026: un caveat, non un rifiuto)."""
+        return self.fallback is None or self.fallback.local
 
     @property
     def model(self) -> str:
@@ -1391,11 +1442,15 @@ def _node_from(env: Dict[str, str], spec: str, endpoint: str,
                timeout: float) -> NodeFirst:
     """`node:` — o `node:<ruolo>` per instradare le frasi con un altro ruolo.
 
-    Il ripiego locale è `EM_CHATBOT_INTENT_FALLBACK` + `EM_CHATBOT_INTENT_ENDPOINT`
-    e deve essere LOCALE: «non locale = incidente, non ripiego» (design note
-    §5). Un endpoint non locale come ripiego girerebbe intorno all'avviso che il
-    nodo darebbe per lo stesso servizio — si rifiuta all'avvio, dove qualcuno
-    guarda.
+    Il ripiego è `EM_CHATBOT_INTENT_FALLBACK` + `EM_CHATBOT_INTENT_ENDPOINT`.
+    Un ripiego NON LOCALE non si rifiuta all'avvio (decisione di E.D. del 30
+    novembre 2026, che rovescia quella della mattina): è un CAVEAT. Il nodo si
+    avvia, il log lo dice forte (WARNING), `/health` lo pubblica
+    (`capabilities[intent].missing`, `engine` «NOT LOCAL»), e ogni risposta che
+    arriva da lì porta il segno di modello esterno (`answered_by.runs_at =
+    "external"`, `sovereign: false`), che il telefono mostra come «servizio
+    ESTERNO». Lo stesso trattamento di `openai:` da solo con un endpoint non
+    locale.
     """
     role = spec.split(":", 1)[1].strip() if ":" in spec else ""
     role = role or PARSE_ROLE
@@ -1410,13 +1465,15 @@ def _node_from(env: Dict[str, str], spec: str, endpoint: str,
     if fallback_spec:
         fallback = _openai_from(fallback_spec, endpoint, timeout, INTENT_FALLBACK_VAR)
         if not fallback.local:
-            raise IntentModelError(
-                f"{INTENT_FALLBACK_VAR} would fall back to {endpoint}, which is "
-                f"NOT local. When the node does not answer, a phone may use the "
-                f"model beside it — not a service somewhere else: that would be "
-                f"the node's warning walked around (design note §5: an incident, "
-                f"not a fallback). Point it at a model on this machine or its "
-                f"LAN, or unset it.")
+            # LOUD, and published (`/health`): a caveat, not a refusal
+            log.warning(
+                "intent: the FALLBACK %s at %s is NOT local (not loopback, not a "
+                "private address, not a .local name). When the node does not "
+                "answer, every sentence somebody dictates will leave this node, "
+                "and each answer from there is marked as an external model. "
+                "Design note §5 calls that an incident, not a fallback — if it "
+                "is deliberate, it is at least now on the record.",
+                fallback.model, endpoint)
     elif endpoint:
         raise IntentModelError(
             f"{INTENT_ENDPOINT_VAR} is set but {INTENT_FALLBACK_VAR} is not: with "

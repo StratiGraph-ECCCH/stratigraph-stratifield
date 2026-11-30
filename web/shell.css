@@ -188,6 +188,81 @@
   .answer.ok  { border-inline-start-color: var(--sg-ok); }
   .answer.bad { border-inline-start-color: var(--sg-warn); }
 
+  /* ── LA CONFERMA A PEZZI (30 nov 2026) ──────────────────────────────────
+     Sotto la risposta del nodo, la stessa carta: una riga per pezzo, con la
+     spunta a sinistra (bersaglio da guanti, 44px), il campo in mono come un
+     id, il valore in chiaro, l'unità a destra — o la domanda «A quale unità?»
+     col campo per il numero, nel colore di «serve una persona». Conferma è
+     l'azione (Burnt Orange), Annulla la quieta accanto. */
+  .proposal {
+    max-width: 86%; background: var(--sg-surface);
+    border: 1px solid var(--sg-line);
+    border-inline-start: 4px solid var(--sg-info);
+    border-radius: var(--sg-radius); border-top-left-radius: var(--sg-radius-sm);
+    padding: 12px 14px; margin-top: var(--sg-space-2); box-shadow: var(--sg-shadow);
+  }
+  .proposal-title {
+    margin: 0 0 var(--sg-space-2); font-size: var(--sg-text-sm);
+    color: var(--sg-muted);
+  }
+  .proposal-rows { list-style: none; margin: 0; padding: 0; }
+  .proposal-row {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: var(--sg-space-2); padding: 8px 0;
+    border-top: 1px solid var(--sg-line);
+  }
+  .proposal-row:first-child { border-top: 0; }
+  .proposal-tick {
+    display: flex; align-items: center; gap: var(--sg-space-2);
+    flex: 1 1 14rem; min-height: 44px; cursor: pointer;
+  }
+  .proposal-tick input[type=checkbox] {
+    width: 24px; height: 24px; flex: none; margin: 0;
+    accent-color: var(--sg-accent);
+  }
+  .proposal-what {
+    font-family: var(--sg-font-mono); font-size: var(--sg-text-xs);
+    color: var(--sg-info-ink); text-transform: uppercase; letter-spacing: .04em;
+    flex: none;
+  }
+  .proposal-value { font-size: var(--sg-text-base); color: var(--sg-text); }
+  .proposal-row:has(input[type=checkbox]:not(:checked)) .proposal-value {
+    color: var(--sg-muted); text-decoration: line-through;
+  }
+  .proposal-unit {
+    margin-inline-start: auto; font-family: var(--sg-font-mono);
+    font-size: var(--sg-text-xs); color: var(--sg-muted);
+  }
+  .proposal-ask { display: flex; align-items: center; gap: var(--sg-space-2);
+                  color: var(--sg-warn); font-family: var(--sg-font-sans);
+                  font-size: var(--sg-text-sm); font-weight: 600; }
+  .proposal-ask input[type=text] {
+    width: 7.5em; margin: 0; padding: 10px 12px; min-height: 44px;
+    border-color: var(--sg-warn); font-family: var(--sg-font-mono);
+  }
+  .proposal-actions { display: flex; gap: var(--sg-space-3); margin-top: var(--sg-space-3); }
+  .proposal-actions button { margin: 0; padding: 12px 16px; text-align: center; }
+  .proposal-actions button.quiet { flex: 0 0 auto; width: auto; box-shadow: none; }
+  .proposal-actions button.primary { flex: 1 1 auto; }
+
+  /* ── i termini vicini: suggeriti, mai scritti da soli ─────────────────── */
+  .nearterms {
+    max-width: 86%; margin-top: var(--sg-space-2);
+    padding: 10px 14px; border-radius: var(--sg-radius);
+    background: var(--sg-surface-sunk);
+  }
+  .nearterms-title { margin: 0 0 var(--sg-space-2); font-size: var(--sg-text-sm); color: var(--sg-muted); }
+  .nearterms-chips { display: flex; flex-wrap: wrap; gap: var(--sg-space-2); }
+  .nearchip {
+    width: auto; margin: 0; padding: 10px 14px; min-height: 44px;
+    border-radius: var(--sg-radius-pill); border: 1px solid var(--sg-accent);
+    background: var(--sg-surface); color: var(--sg-text); box-shadow: none;
+    font-size: var(--sg-text-sm);
+  }
+  .nearchip.quiet { border-color: var(--sg-line); color: var(--sg-muted); }
+  #surface[data-sg-mode="tablet"] .proposal,
+  #surface[data-sg-mode="tablet"] .nearterms { margin-inline: auto; max-width: 86%; width: fit-content; }
+
   .queue {
     font-family: var(--sg-font-mono); font-size: var(--sg-text-xs);
     color: var(--sg-muted); margin-top: var(--sg-space-4);

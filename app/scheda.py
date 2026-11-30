@@ -74,7 +74,8 @@ import json
 import logging
 import os
 import pathlib
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 #: Where a node keeps the definitions it serves. A DIRECTORY, so that adding a
 #: standard is dropping a file in — which is the format's own claim, and the
@@ -428,6 +429,20 @@ class Scheda:
             out["vocabulary"] = str(vocabulary.get("provisional") or vocabulary["scheme"])
             if vocabulary.get("provisional"):
                 out["vocabulary_norm"] = str(vocabulary["scheme"])
+        # A TEXT box a vocabulary MAY classify (SPEC `concept_scheme`, ICCD US
+        # 4.0.0 `definizione`): the value stays the words said or typed, and
+        # the form SUGGESTS the terms near them (`GET /v1/vocabolario/{scheme}/
+        # vicini`); choosing one is a tap, never automatic. Compiled forms
+        # carry `concept_vocabulary` with its stand-in; a YAML source only the
+        # norm's scheme, in its graph binding.
+        concept = f.get("concept_vocabulary") or {}
+        if not concept.get("scheme"):
+            said = (f.get("graph") or {}).get("concept_scheme")
+            concept = {"scheme": said} if said else {}
+        if concept.get("scheme"):
+            out["concept_vocabulary"] = str(concept.get("provisional") or concept["scheme"])
+            if concept.get("provisional"):
+                out["concept_vocabulary_norm"] = str(concept["scheme"])
         if out["type"] == "quantity_list":
             out["measures"] = self._measures_for_browser(fid, lang)
         return out
@@ -938,3 +953,154 @@ def description_field(scheda: Any) -> Optional[str]:
                     and emit.get("field") == "description"):
                 return str(fid)
     return None
+
+
+# ── I TERMINI VICINI a ciò che è stato detto (30 novembre 2026) ─────────────
+#
+# Decisione di E.D.: la DEFINIZIONE si detta come testo, e accanto la scheda
+# SUGGERISCE i termini del suo vocabolario (schema e provvisorio) vicini a
+# quelle parole; la persona ne sceglie uno con un tocco o tiene il suo testo.
+# Il suggerimento non scrive niente. La vicinanza è semplice e si spiega in
+# una riga: le PAROLE IN COMUNE (pesate: «strato» sta in metà dei termini e
+# conta poco, «crollo» in uno e conta molto), il PREFISSO comune di una parola
+# (crollato → crollo), un SINONIMO dichiarato nel vocabolario. Niente modello.
+
+#: parole che non distinguono un termine da un altro
+_STOP = frozenset("""di del della dello dei degli delle d da dal dalla dai
+dagli dalle in nel nella nei negli nelle a al alla ai agli alle con su sul sulla
+e ed o il lo la i gli le l un uno una per tra fra che è of the and a an in on
+with de la el los las y en""".split())
+
+#: quante lettere in comune all'inizio fanno «la stessa parola» (crollato/crollo)
+_PREFIX = 5
+
+
+def _fold_words(text: str) -> List[str]:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(text or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    words = [w for w in re.split(r"[^\w]+", t) if w]
+    return [w for w in words if w not in _STOP and not w.isdigit()]
+
+
+def _same_word(a: str, b: str) -> str:
+    """`"="` se uguali, `"prefix"` se condividono l'inizio, `""` altrimenti."""
+    if a == b:
+        return "="
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    if n >= _PREFIX or (n >= 4 and min(len(a), len(b)) == n):
+        return "prefix"
+    return ""
+
+
+def _synonyms(concept: Dict[str, Any], lang: str) -> List[str]:
+    """I sinonimi DICHIARATI di un concetto, in una lingua: `synonyms` (lista,
+    o `{lingua: [..]}`) o `altLabels`/`alt_labels` (`{lingua: [..]}`)."""
+    out: List[str] = []
+    for key in ("synonyms", "altLabels", "alt_labels"):
+        said = concept.get(key)
+        if isinstance(said, dict):
+            said = said.get(lang) or []
+        if isinstance(said, str):
+            said = [said]
+        out.extend(str(x) for x in (said or []) if str(x).strip())
+    return out
+
+
+def near_terms(schemes: Iterable[str], text: str, lang: str,
+               limit: int = 5) -> List[Dict[str, Any]]:
+    """I termini dei vocabolari `schemes` vicini a `text`, dal più vicino:
+    `[{concept, label, scheme, why, score}]`. `why` dice perché in parole
+    («parole in comune: crollo», «stessa radice: croll-», «sinonimo: …»).
+    Vuota se il testo è vuoto o nessun termine è vicino."""
+    said = _fold_words(text)
+    if not said:
+        return []
+    entries: List[Tuple[str, Dict[str, Any], List[str], List[str]]] = []
+    for scheme in schemes:
+        if not scheme:
+            continue
+        path = _vocabulary_path(scheme)
+        if path is None:
+            continue
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        for c in doc.get("concepts") or []:
+            label = ((c.get("labels") or {}).get(lang) or "").strip()
+            if not label:
+                continue
+            entries.append((str(doc.get("scheme") or scheme), c, [label],
+                            _synonyms(c, lang)))
+    if not entries:
+        return []
+    # quanto è comune ogni parola fra i termini: una parola che sta ovunque
+    # (strato) non avvicina niente da sola
+    df: Dict[str, int] = {}
+    for _scheme, _c, labels, _syn in entries:
+        for w in set(_fold_words(labels[0])):
+            df[w] = df.get(w, 0) + 1
+    total = len(entries)
+    folded_text = " ".join(said)
+    found: Dict[str, Dict[str, Any]] = {}
+    for scheme, concept, labels, synonyms in entries:
+        label = labels[0]
+        words = _fold_words(label)
+        if not words:
+            continue
+        score, why = 0.0, []
+        if " ".join(words) == folded_text:
+            score, why = 100.0, ["è già questo termine"]
+        else:
+            same, prefix = [], []
+            for w in words:
+                kinds = [_same_word(w, x) for x in said]
+                if "=" in kinds:
+                    same.append(w)
+                elif "prefix" in kinds:
+                    prefix.append(w)
+            for w in same:
+                score += 1.0 / df.get(w, 1)
+            for w in prefix:
+                score += 0.8 / df.get(w, 1)
+            covered = (len(same) + len(prefix)) / len(words)
+            if same or prefix:
+                score += covered        # un termine detto tutto è più vicino
+            if same:
+                why.append("parole in comune: " + ", ".join(same))
+            if prefix:
+                why.append("stessa radice: " + ", ".join(w[:_PREFIX] + "-" for w in prefix))
+            # da sole, le parole che stanno in molti termini non bastano
+            rare = [w for w in same + prefix if df.get(w, 1) <= max(2, total // 5)]
+            if not rare and covered < 1.0:
+                score = 0.0
+        for syn in synonyms:
+            sw = _fold_words(syn)
+            if sw and " ".join(sw) in folded_text:
+                score = max(score, 50.0 if " ".join(sw) == folded_text else 5.0)
+                why.append(f"sinonimo dichiarato: «{syn}»")
+        if score <= 0:
+            continue
+        key = str(concept.get("concept"))
+        if key not in found or found[key]["score"] < score:
+            found[key] = {"concept": key, "label": label, "scheme": scheme,
+                          "why": "; ".join(why), "score": round(score, 3)}
+    ranked = sorted(found.values(), key=lambda x: (-x["score"], x["label"]))
+    return ranked[:max(0, int(limit))]
+
+
+def near_terms_for(scheda: "Scheda", fid: str, text: str, lang: str,
+                   limit: int = 5) -> List[Dict[str, Any]]:
+    """`near_terms` con gli schemi della casella `fid` (`concept_vocabulary`, o
+    il `vocabulary` di un termine): il provvisorio prima, poi la norma."""
+    try:
+        spec = scheda.field(fid)
+    except SchedaError:
+        return []
+    schemes = spec.get("concept_vocabulary") or spec.get("vocabulary") or {}
+    if not isinstance(schemes, dict):
+        return []
+    return near_terms([schemes.get("provisional") or "", schemes.get("scheme") or ""],
+                      text, lang, limit)

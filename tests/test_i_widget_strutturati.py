@@ -257,20 +257,27 @@ def test_a_NEW_scheda_with_the_widgets_values_is_accepted_and_reads_back(client)
     assert ("US3014", "overlies", "US3018") in edges
     assert ("US3014", "overlies", "US3023") in edges
     assert nodes["US3023"]["data"]["scheda"]["stub"] is True, "creata minima e SEGNATA"
+    # le righe di MISURE (con la loro unità di misura); la DEFINIZIONE è una
+    # PropertyNode anche lei dalla ICCD 4.0.0, e si guarda sotto
     props = sorted((nodes[t]["name"], nodes[t]["description"], nodes[t]["data"]["units"])
-                   for s, k, t in edges if s == "US3014" and k == "has_property")
+                   for s, k, t in edges if s == "US3014" and k == "has_property"
+                   and nodes[t]["name"] != "definition")
     assert props == [("length", "4.80", "m"), ("thickness", "0.40", "m"),
                      ("width", "3.15", "m")]
 
     back = c.get("/v1/scheda/iccd-us-2021/unita?us=3014").json()["values"]
     assert back["copre"] == ["3018", "3023"]
     assert back["misure"] == values["misure"]
-    assert back["definizione"] == {"label": "strato di crollo"}
+    # ICCD 4.0.0: la definizione è testo; una parola sola arrivata come
+    # {label} (il widget di prima) torna il suo testo
+    assert back["definizione"] == "strato di crollo"
 
 
 def test_a_term_from_a_vocabulary_lands_as_its_concept(client):
     """Il termine scelto dal vocabolario (la fixture spagnola): nel grafo va il
-    CONCETTO, e l'etichetta lo accompagna (`data.definition`)."""
+    CONCETTO, e l'etichetta lo accompagna — dalla es-ue-demo 0.2.0 in
+    `data.concept` della PropertyNode `definition`, e la parola ne è il valore
+    (`data.definition` è deprecato, s3Dgraphy nodi 1.6.48)."""
     c, writer = client
     term = {"concept": "https://example.invalid/fixture/ue-definicion-es/derrumbe",
             "label": "strato di crollo"}
@@ -279,9 +286,14 @@ def test_a_term_from_a_vocabulary_lands_as_its_concept(client):
                           "values": {"yacimiento": "Tarraco", "definicion": term,
                                      "cubre": ["14"]}}).json()
     assert answer["ok"], answer["message"]
-    from s3dgraphy.crdt import get_field
-    unit = next(n for n in writer.section()["nodes"] if n["id"] == "US13")
-    assert get_field(unit, "data.definition") == term
+    section = writer.section()
+    nodes = {n["id"]: n for n in section["nodes"]}
+    assert "definition" not in nodes["US13"]["data"]
+    (prop,) = [nodes[e["target"]] for e in section["edges"]
+               if e["source"] == "US13" and e["edge_type"] == "has_property"
+               and nodes[e["target"]]["name"] == "definition"]
+    assert prop["data"]["concept"] == term
+    assert prop["data"]["value"] == "strato di crollo"
 
 
 def test_the_widgets_shapes_are_the_ones_the_generator_accepts():
