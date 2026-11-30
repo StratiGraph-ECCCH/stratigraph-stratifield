@@ -778,6 +778,8 @@ def _run(transcript: str, slots: Dict[str, Any], scope: "Scope") -> Answer:
     registry = scope.registry
     prima = (_refusals(scope), _queued(scope))
     understood = understand(transcript, registry, model=INTENT_MODEL)
+    if understood.stopped or understood.proposal:
+        return _held_or_proposed(understood, slots, scope, prima)
     descriptor = registry.route(understood.tool or "")
     merged = {**understood.slots, **{k: v for k, v in slots.items()
                                      if v is not None}}
@@ -797,6 +799,62 @@ def _run(transcript: str, slots: Dict[str, Any], scope: "Scope") -> Answer:
                          if not isinstance(v, (bytes, bytearray))},
                   via=understood.via, data=result.data,
                   **_told(result, scope, prima))
+
+
+def _held_or_proposed(understood, slots: Dict[str, Any], scope: "Scope",
+                      prima: tuple) -> Answer:
+    """LA FRASE CHE NON SCRIVE SUBITO (30 novembre 2026).
+
+    * FERMATA — una cancellazione («elimina il rapporto…») o una negazione
+      («non copre»): sentita, detta, e niente arriva nel grafo. Da voce non si
+      toglie: la rimozione si fa dalla scheda dell'unità.
+    * PROPOSTA — una dettatura lunga, o con più campi o più rapporti, spezzata
+      per campo (`data.proposta`). Non scrive finché la stessa frase non torna
+      con `slots.conferma`: `true` per tutti i pezzi, o la lista degli indici
+      confermati. Gli altri slot che il dispositivo manda (l'unità chiesta con
+      «A quale unità?») riempiono soltanto ciò che la frase non diceva.
+
+    Non è `validate_field` né «confermo»: quelli trasferiscono a una persona
+    l'autorialità di un campo COMPOSTO DA UN MODELLO, e qui nessun modello ha
+    composto niente — la persona conferma di aver detto ciò che il nodo ha
+    capito. Ogni pezzo confermato passa dallo stesso strumento (e dalle stesse
+    operazioni firmate) del comando breve.
+    """
+    from .intent import confirmed_calls
+
+    shown = {k: v for k, v in understood.slots.items()}
+    if understood.stopped:
+        return Answer(ok=False, message=understood.stopped,
+                      said=understood.transcript or "", intent="fermata",
+                      tool=None, slots=shown, via=understood.via,
+                      data={"fermata": True})
+    pieces = list(understood.proposal)
+    chosen = slots.get("conferma")
+    given = {k: v for k, v in slots.items() if k != "conferma"}
+    data: Dict[str, Any] = {"proposta": pieces, "non_scritto": list(understood.held)}
+    if not chosen:
+        return Answer(ok=True, message=understood.message,
+                      said=understood.transcript or "", intent="proposta",
+                      tool=None, slots={}, via=understood.via, data=data)
+    registry = scope.registry
+    results = []
+    for call in confirmed_calls(understood, chosen, given):
+        call["slots"].setdefault("lang", COMMAND_LANGUAGE)
+        result = invoke(registry.route(call["tool"]), call["slots"], scope.who,
+                        registry=registry)
+        results.append({"tool": call["tool"], "slots": call["slots"],
+                        "ok": result.ok, "message": result.message,
+                        "data": result.data})
+    if not results:
+        return Answer(ok=False, message="Non hai confermato nessun pezzo: non ho scritto niente.",
+                      said=understood.transcript or "", intent="proposta",
+                      tool=None, slots={}, via=understood.via, data=data)
+    data["scritto"] = results
+    ok = all(r["ok"] for r in results)
+    told = _told(ToolResult(ok, " ".join(r["message"] for r in results)),
+                 scope, prima)
+    return Answer(ok=ok, said=understood.transcript or "", intent="proposta",
+                  tool=None, slots={}, via=understood.via, data=data, **told)
 
 
 @v1.post("/say", response_model=Answer, tags=["assistant"])

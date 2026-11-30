@@ -18,5 +18,10 @@ oggi le frasi vivono in `app/tools.py` (`descriptor.intents`) e la lingua dei co
   Senza nomi di persona e senza audio (regola di E.D., 30 nov 2026): le fonti dicono il caso di
   studio e il documento, non chi ha parlato.
 
+  Le colonne `oggi_*` le scrive `scripts/misura_frasario.py` (rilanciabile), contro gli esiti
+  attesi di `tests/dati/frasi_t73_attese.csv`: `giusta` (scrive subito, strumento e slot attesi),
+  `proposta` (dettatura spezzata per campo, chiede conferma), `fermata` (cancellazione o
+  negazione, niente scritto), `non capita`, `sbagliata`.
+
 Regola: un frasario in una lingua si scrive con chi parla quella lingua e scava in quel cantiere.
 Una cella vuota vuol dire che il nodo non capisce quel comando in quella lingua.

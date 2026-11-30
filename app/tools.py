@@ -700,7 +700,10 @@ def make_update_su(graph_writer) -> ToolDescriptor:
         #: AGGIUNGE (`operazioni.plan`), mai uno che ne sostituisce un altro.
         node_id = str(slots.get("node") or "").strip()
         if not number and not node_id:
-            return ToolResult(ok=False, message="Mi manca il numero dell'unità.")
+            # «A quale unità?» (30 novembre 2026): senza un numero NOMINATO
+            # nella frase lo slot resta vuoto, e il nodo chiede invece di
+            # scegliere (`intent.unit_mentions`).
+            return ToolResult(ok=False, message="A quale unità? Mi manca il numero.")
         label = f"US {number}" if number else f"«{node_id}»"
 
         fields = slots.get("fields")
@@ -796,7 +799,7 @@ def make_update_su(graph_writer) -> ToolDescriptor:
         input_schema=[
             # NON RICHIESTO dal contratto (15 novembre 2026): un'unità senza
             # numero si scrive dal suo id (`node`). Senza né l'uno né l'altro
-            # lo dice il gestore («Mi manca il numero dell'unità»).
+            # lo dice il gestore («A quale unità?»).
             Slot("us", "string", False,
                  "il numero dell'unità da aggiornare — o, con `node`, il numero "
                  "da aggiungere a un'unità che non lo aveva"),

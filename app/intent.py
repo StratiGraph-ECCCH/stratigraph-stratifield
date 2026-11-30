@@ -48,10 +48,27 @@ class Intent:
     via: str = "none"
     #: What was heard, kept so a caller can show it and a person can correct it.
     transcript: str = ""
+    #: FERMATA (30 novembre 2026): una cancellazione o una negazione, sentita e
+    #: NON scritta — la frase per la persona. `tool` resta None: chi ignora
+    #: questo campo non scrive comunque.
+    stopped: str = ""
+    #: PROPOSTA: una dettatura lunga spezzata per campo, `[{tool, slots}]`, che
+    #: una persona conferma prima della scrittura. `tool` resta None anche qui.
+    proposal: List[Dict[str, Any]] = field(default_factory=list)
+    #: Ciò che la frase diceva e che non si scrive (un rapporto negato).
+    held: List[str] = field(default_factory=list)
+    #: La proposta detta a una persona.
+    message: str = ""
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"intent": self.intent, "tool": self.tool, "slots": self.slots,
-                "via": self.via, "transcript": self.transcript}
+        out = {"intent": self.intent, "tool": self.tool, "slots": self.slots,
+               "via": self.via, "transcript": self.transcript}
+        if self.stopped:
+            out["stopped"] = self.stopped
+        if self.proposal:
+            out["proposal"] = self.proposal
+            out["held"] = self.held
+        return out
 
 
 class IntentModel(Protocol):
@@ -65,94 +82,242 @@ class IntentModel(Protocol):
 
 # ── the rules ────────────────────────────────────────────────────────────────
 #
-# Slot extraction is deliberately narrow: a unit NUMBER, because that is the one
-# value the MVP commands carry. Widening it is adding a pattern, not rewriting a
-# parser — and a pattern that grabbed too much would put the wrong number in a
-# record.
+# Slot extraction is deliberately narrow, and since 30 November 2026 it is
+# narrow in the direction that matters: a rule that does not find something
+# leaves the slot EMPTY and the node asks; a rule that finds too much writes the
+# false in somebody's graph. The bench of 224 sentences from WP7/T7.3
+# (`frasario/frasi-t73.csv`, `tests/test_le_regole_che_non_scrivono_il_falso.py`)
+# measured four ways the second happened, and each guard below is one of them.
 
-#: "US 12", "unità 12", "la 12", "scheda numero 12" — and the bare digits at the
-#: end of a sentence, which is what people actually say.
-_US_PATTERNS = (
-    re.compile(r"\bu\.?\s*s\.?\s*(\d{1,5})\b", re.I),
-    re.compile(r"\bunit[aà]\s+(?:stratigrafica\s+)?(\d{1,5})\b", re.I),
-    re.compile(r"\bscheda\s+(?:numero\s+)?(\d{1,5})\b", re.I),
-    re.compile(r"\bnumero\s+(\d{1,5})\b", re.I),
-    re.compile(r"\b(\d{1,5})\s*$"),
-)
+#: LE PAROLE CHE NOMINANO UN'UNITÀ (30 novembre 2026, S4 del banco di prova).
+#:
+#: Fino a oggi l'ultimo pattern prendeva «le cifre a fine frase»: «colore
+#: Munsell: 10YR 3/2» scriveva sulla **US 2**. Regola EM di E.D. (12 novembre
+#: 2026): i numeri delle unità non si inventano. Un numero è un'unità solo dove
+#: la frase NOMINA l'unità — «US 105», «unità 105», «scheda 105», «numero 105»,
+#: «il taglio 105», «la 105» — e mai quando è un pezzo di un codice (Munsell
+#: `10YR 3/2`, `7.5YR`), una misura (`25 cm`, `42,35 m`), un'ora (`16:30`), una
+#: data (`il 13 ottobre`) o un codice di reperto (`F032`, `Ca152`).
+_UNIT_NOUN = (r"(?:u\.?\s?s\.?\s?[mnr]?|unit[aà](?:\s+(?:stratigrafic[ahe]|murari[ae]))?"
+              r"|scheda|taglio|muro|muri|pavimento|riempimento|strato"
+              r"|deposito(?:\s+di\s+crollo)?)")
+#: Il numero, intero e da solo: niente lettere attaccate, niente barra, niente
+#: decimali, niente ora.
+_NUM = r"(?<![\w/.,:'\-])(?P<n>\d{1,5})(?![\w/°%]|[.,:]\d)"
+_NAMED = re.compile(
+    r"(?:(?<!\w)" + _UNIT_NOUN + r"\s*(?:,\s*)?(?:(?:numero|n\.)\s*)?"
+    r"|(?<!\w)(?P<numero>numero)\s+"
+    r"|(?<!\w)(?:la|il|lo|alla|dalla|della|nella|sulla|al|dal|del|nel|sul)\s+"
+    r"|(?<!\w)(?:l|all|dall|dell|nell|sull)(?:'\s*|\s+))" + _NUM, re.I)
+#: Dopo il numero, ciò che lo fa diventare una misura o una data.
+_NOT_A_UNIT_AFTER = re.compile(
+    r"\s*(?:m|cm|mm|metri|metro|centimetri|millimetri|kg|g|grammi|ml|l|litri|"
+    r"ore|secolo|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|"
+    r"settembre|ottobre|novembre|dicembre)(?!\w)", re.I)
+#: «campione numero 7», «reperto numero 3»: il numero di qualcos'altro.
+_OTHER_NUMBERED = re.compile(
+    r"(?<!\w)(?:campione|campioni|reperto|reperti|sacchetto|foto|fotografia|"
+    r"immagine|img|cassa|cassetta|punto|quadrato|pianta|sezione|disegno|"
+    r"modello|prelievo|blocco)(?!\w)", re.I)
+
+
+def _prepared(transcript: str) -> str:
+    """La frase in minuscolo con un solo apostrofo — STESSA LUNGHEZZA, perché le
+    posizioni di numeri, verbi e confini si confrontano fra loro."""
+    return (transcript or "").replace("’", "'").replace("‘", "'").lower()
+
+
+def unit_mentions(transcript: str) -> List[tuple]:
+    """`(inizio, fine, numero)` di ogni unità NOMINATA nella frase."""
+    text = _prepared(transcript)
+    out = []
+    for found in _NAMED.finditer(text):
+        if _NOT_A_UNIT_AFTER.match(text, found.end()):
+            continue
+        if found.group("numero"):
+            before = " ".join(text[:found.start()].split()[-5:])
+            if _OTHER_NUMBERED.search(before):
+                continue
+        out.append((found.start("n"), found.end("n"), found.group("n")))
+    return out
 
 
 def extract_us(transcript: str) -> Optional[str]:
-    """The unit number in a sentence, or None. Never a guess."""
-    for pattern in _US_PATTERNS:
-        found = pattern.search(transcript or "")
-        if found:
-            return found.group(1)
-    return None
+    """The unit number in a sentence, or None. Never a guess — and never the
+    digits of something that is not a unit."""
+    found = unit_mentions(transcript)
+    return found[0][2] if found else None
 
 
 #: TWO units and the verb between them — «la 12 copre la 18».
 #:
-#: The slot extraction above is deliberately narrow (a unit NUMBER), and this is
-#: the widening the note there anticipated: *«widening it is adding a pattern,
-#: not rewriting a parser»*. It is added because a rapporto stratigrafico was
-#: the one thing a person says all day and this service could not hear — found
-#: by marking the ICCD sheet in `stratigraph-templates`, where the ten
-#: relationship boxes had to stay `unknown` for want of an intent here.
-#:
 #: The verb is looked up against `tools.RELATIONS`, which is the map measured
-#: against the connections datamodel. **The lookup is not done here**: this
-#: returns what was SAID, and the tool decides what it means. A parser that
-#: also decided the edge type would be a second place where a relationship's
-#: meaning lives.
-_RELATION_PATTERN = re.compile(r"(\d{1,5})\s+([^\d]+?)\s*(\d{1,5})")
+#: against the connections datamodel. **The lookup of the edge is not done
+#: here**: this returns what was SAID, and the tool decides what it means.
+#:
+#: PIÙ RAPPORTI IN UNA FRASE (30 novembre 2026, S2): «l'US 1024 copre l'US 1031,
+#: riempie il taglio 1035 ed è tagliata dall'US 1017» registrava il primo e
+#: taceva gli altri. Adesso la frase dà TUTTI i suoi rapporti; il soggetto
+#: sottinteso («riempie il taglio 1035» — chi? la 1024) si eredita dalla STESSA
+#: frase e mai da una precedente: un `;` o un punto lo azzerano.
+#:
+#: LE PAROLE INTERE (A54, S6): «taglia» non sta dentro «tagliata», e «a» alla
+#: fine del verbo regge le preposizioni articolate («al», «alla», «dall'»).
+_CLAUSE_END = re.compile(r";|[.?!](?=\s|$)")
+#: «non copre», «non sono ammorsati»: un rapporto NEGATO non è un'aggiunta.
+_NEGATED_BEFORE = re.compile(r"(?<!\w)non\s+(?:(?:è|e|sono|si|ancora|lo|la|gli)\s+)*$")
+#: Parole di rapporto che il frasario non scrive, ma che negate vanno sentite
+#: per fermare la scrittura invece di passarle sotto silenzio.
+_NEGATABLE_ONLY = re.compile(r"(?<!\w)non\s+(?:(?:è|e|sono|si|ancora)\s+)*"
+                             r"(?:ammorsat\w*|legat\w*|appoggiat\w*|in\s+rapporto)")
+_SUBJECT_GAP = re.compile(r"^\s*(?:(?:è|si|sono|non|gli)\s+)*$")
+_LIST_NEXT = re.compile(r"\s*(?:,|e|ed)\s+(?:(?:la|il|le|l')\s*)?" + _NUM)
+
+
+def _verb_pattern(verb: str) -> str:
+    words = verb.split()
+    parts = [re.escape(w) for w in words]
+    if words[-1] in ("a", "da"):
+        p = words[-1]
+        parts[-1] = (rf"(?:{p}(?:l|ll[aoe]?|gli|i)?(?![\w'])|{p}ll')")
+    else:
+        parts[-1] = parts[-1] + r"(?!\w)"
+    return r"(?<!\w)" + r"\s+".join(parts)
+
+
+_VERBS: Optional[List[tuple]] = None
+
+
+def _verbs() -> List[tuple]:
+    global _VERBS
+    if _VERBS is None:
+        from .tools import RELATIONS
+        _VERBS = [(verb, re.compile(_verb_pattern(verb)))
+                  for verb in sorted(RELATIONS, key=len, reverse=True)]
+    return _VERBS
+
+
+def extract_relations(transcript: str) -> Dict[str, List[Dict[str, str]]]:
+    """`{"said": [...], "negated": [...]}` — every relation in the sentence.
+
+    Each is `{us, relation, other}`. `negated` holds what was said with «non»
+    in front of the verb (and the negated words the phrasebook does not write,
+    `{relation: "non sono ammorsati"}`): heard, and never added.
+    """
+    text = _prepared(transcript)
+    taken: List[tuple] = []
+    verbs: List[tuple] = []
+    for verb, pattern in _verbs():
+        for found in pattern.finditer(text):
+            if any(found.start() < e and s < found.end() for s, e in taken):
+                continue
+            taken.append((found.start(), found.end()))
+            negated = bool(_NEGATED_BEFORE.search(text[:found.start()]))
+            verbs.append((found.start(), found.end(), verb, negated))
+    negated_only = [{"relation": found.group(0).strip()}
+                    for found in _NEGATABLE_ONLY.finditer(text)]
+
+    mentions = {s: (s, e, n) for s, e, n in unit_mentions(transcript)}
+    # il numero NUDO subito dopo un verbo è l'unità complemento: «copre 1031»
+    for start, end, _verb, _neg in verbs:
+        bare = re.compile(r"\s*" + _NUM).match(text, end)
+        if bare and bare.start("n") not in mentions:
+            mentions[bare.start("n")] = (bare.start("n"), bare.end("n"), bare.group("n"))
+    # …e la lista che continua: «taglia le unità 2301 e 2302»
+    grown = True
+    while grown:
+        grown = False
+        for s, e, _n in list(mentions.values()):
+            more = _LIST_NEXT.match(text, e)
+            if more and more.start("n") not in mentions:
+                mentions[more.start("n")] = (more.start("n"), more.end("n"), more.group("n"))
+                grown = True
+
+    events = ([(s, "unit", (s, e, n)) for s, e, n in mentions.values()]
+              + [(v[0], "verb", v) for v in verbs]
+              + [(m.start(), "end", None) for m in _CLAUSE_END.finditer(text)])
+    events.sort(key=lambda ev: (ev[0], ev[1] != "end"))
+
+    said: List[Dict[str, str]] = []
+    negated: List[Dict[str, str]] = []
+    subject: Optional[str] = None
+    verb: Optional[tuple] = None
+    for index, (_pos, kind, what) in enumerate(events):
+        if kind == "end":
+            subject, verb = None, None
+        elif kind == "verb":
+            verb = what
+        else:
+            _s, end, number = what
+            nxt = next((ev for ev in events[index + 1:] if ev[1] != "unit"), None)
+            leads = (nxt is not None and nxt[1] == "verb"
+                     and _SUBJECT_GAP.match(text[end:nxt[0]]))
+            if verb is None or leads:
+                subject, verb = number, None
+            elif subject and subject != number:
+                rel = {"us": subject, "relation": verb[2], "other": number}
+                bucket = negated if verb[3] else said
+                if rel not in bucket:
+                    bucket.append(rel)
+    return {"said": said, "negated": negated + negated_only}
 
 
 def extract_relation(transcript: str) -> Optional[Dict[str, str]]:
-    """`{us, relation, other}` from a sentence, or None. Never a guess.
+    """`{us, relation, other}` — the FIRST relation of a sentence, or None.
+    Never a guess, and never a negated one."""
+    found = extract_relations(transcript)["said"]
+    return found[0] if found else None
 
-    The middle of the sentence is matched against the KNOWN verbs, longest
-    first, so «si appoggia a» wins over «appoggia a» and a phrase that contains
-    no verb we know returns None rather than the first number and a shrug.
 
-    Longest-first matters for the inverses too: «coperta dalla 18» contains
-    «coperta da», and that must win over nothing at all — an inverse recorded
-    as a forward relation would put the arrow the wrong way round, which is the
-    one error in stratigraphy that changes the sequence.
-    """
-    from .tools import RELATIONS
-
-    said = _normalise(transcript)
-    found = _RELATION_PATTERN.search(said)
-    if not found:
-        return None
-    left, middle, right = found.group(1), found.group(2), found.group(3)
-    for verb in sorted(RELATIONS, key=len, reverse=True):
-        if verb in middle:
-            return {"us": left, "relation": verb, "other": right}
-    return None
+#: CANCELLARE NON È AGGIUNGERE (30 novembre 2026, A57). «Elimina il rapporto
+#: secondo cui la 2903 copre la 2904» AGGIUNGEVA quel rapporto. Un verbo di
+#: cancellazione ferma la frase: da voce non si toglie niente (si fa dalla
+#: scheda), e soprattutto non si scrive il contrario di ciò che è stato chiesto.
+_CANCEL = re.compile(
+    r"(?<!\w)(?:elimina|eliminare|elimini|eliminate|togli|togliere|toglila|"
+    r"toglilo|cancella|cancellare|cancellala|cancellalo|rimuovi|rimuovere|"
+    r"annulla|annullare)(?!\w)", re.I)
 
 
 #: UN CAMPO DETTO A VOCE — «la definizione è strato di crollo».
 #:
-#: La terza estensione dell'estrazione, dopo il numero di unità e la coppia di un
-#: rapporto, e l'ultima che il commento in cima prevedeva: *«widening it is
-#: adding a pattern, not rewriting a parser»*.
-#:
 #: Il VALORE è ciò che segue la frase, verbatim: non si normalizza, non si
-#: incolonna in un vocabolario, non si corregge. Una parola detta in trincea è
-#: quella che la persona ha detto — e se un giorno passerà da un modello, sarà
-#: quel modello a doverlo dichiarare (`authored_by`), non questo parser a
-#: deciderlo di nascosto.
-#: IL VALORE SI PRENDE DAL TRASCRITTO GREZZO, non da quello normalizzato.
+#: corregge. IL VALORE SI PRENDE DAL TRASCRITTO GREZZO, non da quello
+#: normalizzato: su una quota la virgola È il dato («145,30»).
 #:
-#: `_normalise` toglie la punteggiatura — serve a far combaciare le frasi — e su
-#: un valore la distrugge: «quota 145,30» diventava «145 30» e «2 per 1,5 metri»
-#: diventava «2 per 1 5 metri». Su una quota e su una misura la virgola È il
-#: dato, e questi sono precisamente i due campi che questa serata aggiunge.
-#:
-#: Quindi le frasi si cercano con una regex sul testo COME È STATO DETTO, e il
-#: valore è la coda, verbatim.
-_SPOKEN_JOIN = r"(?:\s+d\w+)?(?:\s+(?:la|il|lo))?(?:\s+u\.?\s*s\.?\s*\d{1,5})?(?:\s+(?:è|e|sono|:))?"
+#: E IL VALORE FINISCE DOVE FINISCE IL SUO CAMPO (30 novembre 2026, A55, A56,
+#: A26, A28). Prima si portava dietro il resto della frase: «38,62 m sul livello
+#: del mare, non 38,26» intero dentro la quota. Adesso si taglia dove comincia
+#: un altro campo, una negazione, una correzione («non», «invece di», «da
+#: mantenere», «scusa», «;»), una virgola seguita da spazio (la virgola
+#: decimale non ha spazio dopo) o la fine del periodo.
+_VALUE_STOP = re.compile(
+    r";|,\s|[.?!](?=\s|$)|\s+non\s|\s+invece\s+di\s|\s+da\s+(?:mantenere|correggere)(?!\w)"
+    r"|\s+mantieni(?!\w)|\s+ed?\s+(?:è|sono|ha|presenta|presentano)(?!\w)"
+    r"|\s+scusa(?!\w)|\s+anzi(?!\w)", re.I)
+#: «mantieni il colore bruno scuro»: un campo da TENERE non si riscrive.
+_KEPT_BEFORE = re.compile(
+    r"(?<!\w)(?:mantieni|mantenere|conserva|conservare|lascia|lasciare)"
+    r"(?:\s+\S+){0,2}\s*$", re.I)
+_UNIT_REF = re.compile(
+    r"(?<!\w)(?:(?:di|del|della|dello|dei|nella|nel|per)\s+|(?:dell|nell|all)'\s*)?"
+    r"(?:(?:la|il|lo|l')\s*)?" + _UNIT_NOUN + r"\s*\d{1,5}(?![\d,.]\d)"
+    r"|(?<!\w)(?:della|del|dell')\s*\d{1,5}(?![\d,.]\d)", re.I)
+_LINK = re.compile(r"(?:^|\s)(?:è\s+di|è|sono|pari\s+a|a|=)\s+|:\s+", re.I)
+_TRAILING_JOIN = re.compile(r"\s+(?:e|ed)(?:\s+(?:la|il|lo|le|i|l'))?\s*$|\s+(?:la|il|lo|le|i)\s*$",
+                            re.I)
+_LEADING_OF = re.compile(r"^(?:della|del|dello|dei|delle|di|nel|nella)\s+", re.I)
+
+#: Le parole che UNISCONO il nome del campo al suo valore. Da sole non sono un
+#: valore, e la prima versione le prendeva per tale.
+_CONNECTORS = frozenset({"e", "è", "sono", "la", "il", "lo", "di", "del",
+                         "della", "dello"})
+
+#: «è un / è una» apre la DEFINIZIONE — ma solo con un termine del suo
+#: vocabolario (A32, A18, S3).
+_DEFINITION_OPENERS = frozenset({"è un", "è uno", "è una"})
+
+_SPOKEN = None
 
 
 def _spoken_patterns():
@@ -162,47 +327,99 @@ def _spoken_patterns():
 
     out = []
     for field, phrases in SPOKEN_FIELDS.items():
-        for phrase in sorted(phrases, key=len, reverse=True):
+        for phrase in phrases:
             words = r"\s+".join(re.escape(w) for w in phrase.split())
-            out.append((len(phrase), field, re.compile(
-                words + _SPOKEN_JOIN + r"\s+(?P<value>\S.*?)\s*$", re.I)))
+            out.append((len(phrase), field, phrase,
+                        re.compile(r"(?<!\w)" + words + r"(?!\w)", re.I)))
     out.sort(key=lambda item: -item[0])
     return out
 
 
-#: Le parole che UNISCONO il nome del campo al suo valore. Da sole non sono un
-#: valore, e la prima versione le prendeva per tale.
-_CONNECTORS = frozenset({"e", "è", "sono", "la", "il", "lo", "di", "del",
-                         "della", "dello"})
+def _cut_value(region: str) -> tuple:
+    """`(valore, qualificazione)` dalla coda di un campo."""
+    stop = _VALUE_STOP.search(region)
+    if stop:
+        region = region[:stop.start()]
+    region = _TRAILING_JOIN.sub("", region)
+    region = _UNIT_REF.sub(" ", region)
+    region = re.sub(r"\s+", " ", region).strip(" .,;:")
+    link = _LINK.search(region)
+    if link:
+        qualifier = region[:link.start()].strip(" .,;:")
+        value = region[link.end():].strip(" .,;:")
+        if len(qualifier.split()) <= 6 and value:
+            return value, _LEADING_OF.sub("", qualifier)
+    # «quota sommitale 42,35 m», «colore Munsell 10YR 3/2»: le parole prima
+    # del primo numero dicono QUALE quota, non quanto vale
+    lead = re.match(r"^(\D{1,40}?)\s+(-?\d.*)$", region)
+    if lead and len(lead.group(1).split()) <= 3:
+        return lead.group(2), _LEADING_OF.sub("", lead.group(1).strip())
+    return region, ""
 
-_SPOKEN = None
+
+def _definition_terms(field: str) -> Dict[str, str]:
+    """I termini del vocabolario del campo, `{minuscolo: come è scritto}`."""
+    from .tools import reference_scheda
+    from .scheda import vocabulary
+
+    scheda = reference_scheda()
+    if scheda is None or field not in scheda._by_id:
+        return {}
+    spec = scheda.field(field)
+    schemes = spec.get("concept_vocabulary") or spec.get("vocabulary") or {}
+    terms: Dict[str, str] = {}
+    for key in ("scheme", "provisional"):
+        found = vocabulary(schemes.get(key) or "", COMMAND_LANGUAGE) if schemes.get(key) else None
+        for concept in (found or {}).get("concepts") or []:
+            for label in [concept.get("label")] + list(concept.get("synonyms") or []):
+                if label:
+                    terms[str(label).strip().lower()] = str(label).strip()
+    return terms
 
 
-def extract_spoken_field(transcript: str) -> Optional[Dict[str, str]]:
-    """`{field, value}` da una frase, o None. Mai un'invenzione.
+def extract_spoken_fields(transcript: str) -> List[Dict[str, str]]:
+    """Ogni `{field, value, qualifier, phrase}` detto nella frase, in ordine.
 
-    Le frasi si provano dalla PIÙ LUNGA: «la definizione è» deve battere
-    «definizione». E una frase riconosciuta senza niente dopo torna None —
-    «definizione» detto da solo è una domanda, non una scrittura.
+    Le frasi si provano dalla PIÙ LUNGA («la definizione è» batte
+    «definizione»), a PAROLE INTERE («misura» non sta dentro «misurato»). Una
+    frase riconosciuta senza niente dopo non dà niente — «definizione» detto da
+    solo è una domanda, non una scrittura.
     """
     global _SPOKEN
     if _SPOKEN is None:
         _SPOKEN = _spoken_patterns()
-    said = (transcript or "").strip()
-    if not said:
-        return None
-    for _length, field, pattern in _SPOKEN:
-        found = pattern.search(said)
-        if found:
-            value = found.group("value").strip(" .,;:")
-            # UNA CONGIUNZIONE NON È UN VALORE. «la quota è», detto e basta,
-            # faceva combaciare «quota» e prendeva «è» come valore — scriveva
-            # `data.quote = "è"` nel grafo di qualcuno. Una frase riconosciuta
-            # senza niente dopo è una domanda, non una scrittura.
-            if value and _normalise(value) not in _CONNECTORS:
-                return {"field": field, "value": value}
-    return None
+    text = (transcript or "").replace("’", "'").replace("‘", "'")
+    if not text.strip():
+        return []
+    taken: List[tuple] = []
+    for _length, field, phrase, pattern in _SPOKEN:
+        for found in pattern.finditer(text):
+            if any(found.start() < e and s < found.end() for s, e, *_ in taken):
+                continue
+            taken.append((found.start(), found.end(), field, phrase))
+    taken.sort()
+    out = []
+    for index, (start, end, field, phrase) in enumerate(taken):
+        if _KEPT_BEFORE.search(text[:start]):
+            continue
+        until = taken[index + 1][0] if index + 1 < len(taken) else len(text)
+        value, qualifier = _cut_value(text[end:until])
+        if not value or _normalise(value) in _CONNECTORS:
+            continue
+        if phrase in _DEFINITION_OPENERS:
+            term = _definition_terms(field).get(value.lower())
+            if term is None:
+                continue
+            value = term
+        out.append({"field": field, "value": value, "qualifier": qualifier,
+                    "phrase": phrase})
+    return out
 
+
+def extract_spoken_field(transcript: str) -> Optional[Dict[str, str]]:
+    """`{field, value}` — il primo campo detto, o None. Mai un'invenzione."""
+    found = extract_spoken_fields(transcript)
+    return {"field": found[0]["field"], "value": found[0]["value"]} if found else None
 
 #: The language the rules — and therefore this NODE — actually understand.
 #:
@@ -258,60 +475,232 @@ def canonical(transcript: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+#: LA DETTATURA LUNGA NON SCRIVE SUBITO (30 novembre 2026, punto 7).
+#:
+#: Il comando breve — «la 12 copre la 18», «il colore della us 12 è bruno» —
+#: scrive come prima. Una frase con più campi o più rapporti, o più lunga di
+#: questa soglia, diventa una PROPOSTA spezzata per campo: la persona la vede e
+#: la conferma prima che qualcosa arrivi nel grafo. Quindici parole: i comandi
+#: brevi dei test e del frasario stanno sotto le dodici («Crea una nuova unità
+#: stratigrafica, numero 2041, nell'Area B, Saggio 4.» ne ha dodici), le
+#: dettature del kit di 60 frasi sopra le quindici.
+LONG_DICTATION_WORDS = 15
+
+
+def _is_long(transcript: str) -> bool:
+    return len((transcript or "").split()) > LONG_DICTATION_WORDS
+
+
+def _field_slots(spoken: Dict[str, str]) -> Dict[str, Any]:
+    """Un campo detto, nella forma che la ricetta vuole."""
+    value: Any = spoken["value"]
+    from .operazioni import spoken_value
+    from .tools import reference_scheda
+    scheda = reference_scheda()
+    if scheda is not None and spoken["field"] in scheda._by_id:
+        value = spoken_value(scheda, spoken["field"], value)
+        if (spoken.get("qualifier") and isinstance(value, list) and value
+                and isinstance(value[0], dict) and "label" in value[0]):
+            value = [{**value[0], "label": spoken["qualifier"]}]
+    return {spoken["field"]: value}
+
+
+def describe_piece(piece: Dict[str, Any]) -> str:
+    """Un pezzo di proposta, detto a una persona."""
+    slots = piece.get("slots") or {}
+    unit = f"US {slots['us']}" if slots.get("us") else "a quale unità?"
+    if piece.get("tool") == "relate_su":
+        return f"US {slots.get('us')} {slots.get('relation')} US {slots.get('other')}"
+    if piece.get("tool") == "update_su":
+        parts = []
+        for name, value in (slots.get("fields") or {}).items():
+            if isinstance(value, list):
+                shown = "; ".join(
+                    (f"{v.get('label')}: {v.get('value')}" if v.get("label") != v.get("value")
+                     else str(v.get("value"))) if isinstance(v, dict) else str(v)
+                    for v in value)
+            elif isinstance(value, dict):
+                shown = str(value.get("label"))
+            else:
+                shown = str(value)
+            parts.append(f"{name} «{shown}»")
+        return f"{unit} · " + ", ".join(parts)
+    return f"{piece.get('tool')} " + ", ".join(f"{k}={v}" for k, v in slots.items())
+
+
+def _proposal_message(pieces: List[Dict[str, Any]], held: List[str]) -> str:
+    lines = "; ".join(f"{i + 1}) {describe_piece(p)}" for i, p in enumerate(pieces))
+    out = (f"Ho capito {len(pieces)} "
+           f"{'cosa' if len(pieces) == 1 else 'cose'} da scrivere: {lines}.")
+    if held:
+        out += " Non scrivo: " + "; ".join(held) + "."
+    if any(p.get("tool") == "update_su" and not (p.get("slots") or {}).get("us")
+           for p in pieces):
+        out += " A quale unità?"
+    return out + " Confermi?"
+
+
+def _stopped(transcript: str, why: str, slots: Dict[str, Any]) -> Intent:
+    return Intent(intent="fermata", tool=None, slots=slots, via="rules",
+                  transcript=transcript, stopped=why)
+
+
 def rules_parse(transcript: str, registry: ToolRegistry) -> Optional[Intent]:
     """Match the transcript against the intents the registry declares.
 
     Longest declared intent first, so "crea una nuova scheda" wins over "scheda"
-    — a shorter phrase contained in a longer one must not steal it.
+    — a shorter phrase contained in a longer one must not steal it — and as
+    WHOLE WORDS (30 November 2026, A54 and S6): «verifica» was found inside
+    «verificare» and inside the Romanian «verificăm».
+
+    Three answers besides a tool: `None` (nothing understood), a STOP
+    (`stopped`: a cancellation or a negation, heard and not written) and a
+    PROPOSAL (`proposal`: a long dictation, split by field, that a person
+    confirms before anything is written).
     """
     said = _normalise(canonical(transcript))
     if not said:
         return None
 
+    relations = extract_relations(transcript)
+    if _CANCEL.search(_prepared(transcript)):
+        found = relations["said"] + relations["negated"]
+        what = ("; ".join(f"US {r['us']} {r['relation']} US {r['other']}" for r in found
+                          if r.get("us")) or "")
+        return _stopped(
+            transcript,
+            ("Ho capito che vuoi togliere qualcosa"
+             + (f" ({what})" if what else "")
+             + ": a voce non tolgo e non scrivo niente. Una rimozione si fa "
+               "dalla scheda dell'unità."),
+            {"rapporti": found} if found else {})
+
     candidates: List[tuple] = []
     for descriptor in registry.list():
         for phrase in descriptor.intents:
             key = _normalise(phrase)
-            if key and key in said:
-                candidates.append((len(key), phrase, descriptor))
+            if not key or not re.search(_verb_pattern(key), said):
+                continue
+            # UNA PAROLA SOLA È UN COMANDO SOLO IN TESTA ALLA FRASE: «verifica»,
+            # «traduci», «valida» sono imperativi, e dentro una dettatura sono
+            # un'altra cosa («vom verifica secțiunea», S6 rumeno). I nomi dei
+            # campi e i verbi dei rapporti stanno invece in mezzo alla frase.
+            if (len(key.split()) == 1 and phrase not in _field_phrases()
+                    and phrase not in _relation_words()
+                    and not said.startswith(key + " ") and said != key):
+                continue
+            candidates.append((len(key), phrase, descriptor))
+    candidates.sort(key=lambda c: -c[0])
+
+    negated = relations["negated"]
+    if negated and not relations["said"]:
+        if not candidates or any({"other", "relation"} <= {s.name for s in c[2].input_schema}
+                                 for c in candidates):
+            return _stopped(
+                transcript,
+                "Ho sentito un rapporto negato ("
+                + "; ".join(_say_negated(r) for r in negated)
+                + "): un rapporto che non c'è non si scrive.",
+                {"negati": negated})
     if not candidates:
         return None
-    candidates.sort(key=lambda c: -c[0])
-    _, phrase, descriptor = candidates[0]
 
-    slots: Dict[str, Any] = {}
-    declared = {s.name for s in descriptor.input_schema}
-    # Dispatched on the slots the descriptor DECLARES, not on the tool's name:
-    # a tool that wants two units and a verb says so in its schema, and the
-    # parser never learns a name. Same shape as the `us` line below it, which
-    # has worked that way since the MVP.
-    if {"other", "relation"} <= declared:
-        pair = extract_relation(transcript)
-        if pair:
-            slots.update(pair)
-    # Un campo detto a voce riempie lo slot `fields`, che è quello che
-    # `update_su` prende — nessun tool nuovo per una cosa che un tool fa già.
-    if "fields" in declared and "fields" not in slots:
-        spoken = extract_spoken_field(transcript)
-        if spoken:
-            # NELLA FORMA DEL CAMPO (19 ottobre): la ricetta vuole una lista di
-            # righe per le quote e un termine per il colore, e il generatore
-            # rifiuta una stringa dove serve una lista. È qui che una frase
-            # diventa UNA riga, perché qui si sa che era una.
-            value = spoken["value"]
-            from .operazioni import spoken_value
-            from .tools import reference_scheda
-            scheda = reference_scheda()
-            if scheda is not None and spoken["field"] in scheda._by_id:
-                value = spoken_value(scheda, spoken["field"], value)
-            slots["fields"] = {spoken["field"]: value}
-    if "us" in declared and "us" not in slots:
-        number = extract_us(transcript) or extract_us(canonical(transcript))
-        if number:
-            slots["us"] = number
-    return Intent(intent=phrase, tool=descriptor.name, slots=slots,
-                  via="rules", transcript=transcript)
+    for _length, phrase, descriptor in candidates:
+        declared = {s.name for s in descriptor.input_schema}
+        slots: Dict[str, Any] = {}
+        pieces: List[Dict[str, Any]] = []
+        if {"other", "relation"} <= declared:
+            pieces = [{"tool": descriptor.name, "slots": dict(r)}
+                      for r in relations["said"]]
+            if len(pieces) == 1:
+                slots.update(pieces[0]["slots"])
+        elif "fields" in declared:
+            spoken = extract_spoken_fields(transcript)
+            if not spoken and phrase in _DEFINITION_OPENERS | _field_phrases():
+                # la frase era quella di un campo, e il campo non c'è (A18,
+                # A32): non è una scrittura, è una frase che non ho capito
+                continue
+            number = extract_us(transcript) or extract_us(canonical(transcript))
+            for one in spoken:
+                pieces.append({"tool": descriptor.name,
+                               "slots": {**({"us": number} if number else {}),
+                                         "fields": _field_slots(one)}})
+            if len(pieces) == 1:
+                slots.update(pieces[0]["slots"])
+        if "us" in declared and "us" not in slots:
+            number = extract_us(transcript) or extract_us(canonical(transcript))
+            if number:
+                slots["us"] = number
 
+        writes = getattr(descriptor, "writes", True) is not False
+        if writes and (len(pieces) > 1 or negated or _is_long(transcript)):
+            if not pieces:
+                pieces = [{"tool": descriptor.name, "slots": dict(slots)}]
+            held = [_say_negated(r) for r in negated]
+            return Intent(intent="proposta", tool=None,
+                          slots={}, via="rules", transcript=transcript,
+                          proposal=pieces, held=held,
+                          message=_proposal_message(pieces, held))
+        return Intent(intent=phrase, tool=descriptor.name, slots=slots,
+                      via="rules", transcript=transcript)
+    return None
+
+
+def _say_negated(relation: Dict[str, str]) -> str:
+    if relation.get("us"):
+        return f"US {relation['us']} non {relation['relation']} US {relation['other']}"
+    return str(relation.get("relation"))
+
+
+def _relation_words() -> frozenset:
+    from .tools import RELATIONS
+    return frozenset(RELATIONS)
+
+
+def _field_phrases() -> frozenset:
+    from .tools import SPOKEN_FIELDS
+    return frozenset(p for phrases in SPOKEN_FIELDS.values() for p in phrases)
+
+
+def confirmed_calls(intent: Intent, chosen: Any, given: Dict[str, Any]
+                    ) -> List[Dict[str, Any]]:
+    """I pezzi di una proposta che la persona ha confermato, pronti per gli
+    strumenti: `chosen` è `True` (tutti) o gli indici (da 0). Gli slot che il
+    dispositivo porta (`given`: l'unità chiesta con «A quale unità?») riempiono
+    solo ciò che manca — non sostituiscono mai ciò che la frase ha detto.
+
+    I campi di `update_su` sulla stessa unità diventano UNA chiamata: due quote
+    dette nella stessa frase sono due righe della stessa casella, e due
+    scritture separate della casella si sostituirebbero."""
+    pieces = list(intent.proposal or [])
+    if chosen is True:
+        picked = pieces
+    elif isinstance(chosen, (list, tuple)):
+        picked = [pieces[i] for i in chosen
+                  if isinstance(i, int) and 0 <= i < len(pieces)]
+    else:
+        picked = []
+    calls: List[Dict[str, Any]] = []
+    merged: Dict[str, Dict[str, Any]] = {}
+    for piece in picked:
+        slots = {**{k: v for k, v in given.items() if v is not None},
+                 **piece["slots"]}
+        if piece["tool"] == "update_su":
+            key = str(slots.get("us") or slots.get("node") or "")
+            if key in merged:
+                fields = merged[key]["slots"]["fields"]
+                for name, value in slots["fields"].items():
+                    if isinstance(value, list) and isinstance(fields.get(name), list):
+                        fields[name] = fields[name] + value
+                    else:
+                        fields[name] = value
+                continue
+            slots = {**slots, "fields": dict(slots["fields"])}
+            merged[key] = {"tool": "update_su", "slots": slots}
+            calls.append(merged[key])
+        else:
+            calls.append({"tool": piece["tool"], "slots": slots})
+    return calls
 
 # ── the seam ─────────────────────────────────────────────────────────────────
 
