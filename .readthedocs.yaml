@@ -1,8 +1,8 @@
 # .readthedocs.yaml — stratigraph-stratifield
 # Stessa forma di stratigraph-server (v2, ubuntu-22.04, python 3.11, pdf ed
 # epub), e per la stessa ragione il progetto NON si installa: il manuale è
-# markdown letto da MyST, senza autodoc, e installare StratiField (Whisper,
-# s3dgraphy…) servirebbe solo a rallentare il build. La versione la legge
+# markdown letto da MyST, senza autodoc, e installare StratiField (il motore
+# locale di trascrizione, s3dgraphy…) servirebbe solo a rallentare il build. La versione la legge
 # docs/conf.py da pyproject.toml.
 # https://docs.readthedocs.io/en/stable/config-file/v2.html
 #

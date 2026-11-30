@@ -1,15 +1,21 @@
-# stratigraph-chatbot — the StratiGraph field assistant
+# StratiField — the StratiGraph field assistant
 
 > **An orchestrator, not a re-implementation.** Voice or text comes in, an intent
 > comes out, a tool acts, and what changes is a **DTC-attributed write on the
-> shared graph**. It does not rebuild voice capture (ARC's **ATRIUM** does that),
-> nor speech-to-text (**Whisper** runs ON the field node — see below), nor the
-> structured US database (**PyArchInit**, **iDAI.field**), nor photos and 3D
-> (**Tropy**, the object store, **Heriverse**). What was missing is the
-> **convergence and orchestration layer** — and that is this.
+> shared graph**. It does not rebuild speech-to-text: it **asks the node for a
+> transcription, and the node hands it to ARC's speech service** (the role
+> `transcription` in the node's AI suite, reached through the switchboard). ARC's
+> work comes from **ATRIUM** — Atrium Voice Notetaking and the Justredi
+> Transcript Editor — and StratiField uses it and integrates with it rather than
+> rewriting it. Nor does it rebuild the structured recording sheet
+> (**PyArchInit**, **iDAI.field**), nor photos and 3D (**Tropy**, the object
+> store, **Heriverse**). What was missing is the **convergence and orchestration
+> layer** — and that is this.
 >
 > Design note: `StratiGraph-grp / WP 07 / stratigraph-chatbot_design-note.md`.
-> Working name; a nicer one to be chosen together (candidate: **Groma**).
+> In the code and in the variables the historical nickname is `chatbot`
+> (`EM_CHATBOT_*`, the `stratigraph-chatbot` paths): it stays there until it can
+> be renamed without breaking anything.
 
 <!-- documentation-map:start -->
 ## Where the documentation lives
@@ -111,7 +117,7 @@ curl -s localhost:8020/health | python3 -m json.tool
 ```
 
 Open <http://localhost:8020/> on a phone on the same network: that is the field
-client. A PWA rather than a native app (ATRIUM is a web app, the ecosystem is
+client. A PWA rather than a native app (ARC's ATRIUM tools are web apps, the ecosystem is
 web-first, one codebase reaches both platforms with camera, microphone and GPS)
 — the heavy AI stays on the node and the device stays thin.
 
@@ -150,21 +156,32 @@ comunità …».
 | `EM_SERVER_URL`, `EM_CHATBOT_ROOM`, `EM_CHATBOT_TOKEN` | the node's OWN room, and the token it sits with when nobody is signed (headless). A room without a token is a startup refusal |
 | `EM_ROOM_SERVERS` | the room servers this node may present a PERSON's token to — comma-separated, each `address` or `public=reachable` (in a container the public name is not reachable from inside). Since 25 October every write goes to the room with the token of whoever made it (`app/scrivani.py`: one writer per person and room); a server not listed here never sees a signature. `EM_SERVER_URL` is trusted by construction |
 | `EM_CHATBOT_CONTAINER`, `EM_CHATBOT_STUDY` | the node's own container, for the offline case |
-| `EM_ASSET_S3_ENDPOINT` / `_ACCESS_KEY` / `_SECRET_KEY` / `_BUCKET` (and `_SECURE`) | the photos, in any S3-compatible object store (RustFS in the dev-stack), reached with `boto3` (`pip install stratigraph-chatbot[s3]`; the image has it). **The same variables StratiGraph Server reads**. `_SECURE` unset → the endpoint's scheme decides (`http://` → plain). Half of them set is a refusal, never a fallback; so is an old pre-RustFS name set without its `EM_ASSET_S3_*` replacement — the refusal names the variable to rename |
+| `EM_ASSET_S3_ENDPOINT` / `_ACCESS_KEY` / `_SECRET_KEY` / `_BUCKET` (and `_SECURE`) | the photos, in any S3-compatible object store (RustFS in the dev-stack), reached with `boto3` (`pip install stratifield[s3]`; the image has it). **The same variables StratiGraph Server reads**. `_SECURE` unset → the endpoint's scheme decides (`http://` → plain). Half of them set is a refusal, never a fallback; so is an old pre-RustFS name set without its `EM_ASSET_S3_*` replacement — the refusal names the variable to rename |
 | `EM_CHATBOT_INTENT_MODEL`, `EM_CHATBOT_INTENT_ENDPOINT` | an intent model ON THIS NODE — `<provider>:<model>` (or a bare model name) and an OpenAI-compatible base URL, which is what Ollama, llama.cpp, llamafile and vLLM all expose. **No default endpoint, deliberately:** a default would be somebody's cloud. One without the other refuses to start; an endpoint that is not loopback/LAN is allowed but SAID, loudly, in the log and in `/health`. Unset → the rules answer, exactly as before |
 | `EM_CHATBOT_INTENT_MODEL=node:` (or `node:<role>`), `EM_CHATBOT_INTENT_FALLBACK` | **the node instead of the endpoint** (30 November 2026): StratiField asks the node's switchboard (`POST /v1/ask` on `EM_SERVER_URL` or the person's room server, with the person's token) for a ROLE — `sheet_and_commands` to route a sentence, `translation` for «Traduci» — and the node picks the model, sovereign first. The answer carries `answered_by` (model, where it runs, sovereign) and `call_ref`, the node's receipt, which reaches the D7 of the act as `data.model_call` and the answer as `data.transformation.model_call`. A 409 from the node is the warning that the role is covered only by a third party's service: the phone shows the node's sentence and repeats with `accept_external: true` only on a yes. When the node does not answer, `EM_CHATBOT_INTENT_FALLBACK` (`openai:<model>`) at `EM_CHATBOT_INTENT_ENDPOINT` answers instead — and it must be LOCAL: a non-local fallback refuses to start. No service key ever lives here |
 | `EM_CHATBOT_INTENT_TIMEOUT` | seconds one intent call may take (default 8). Short on purpose: this sits between a person speaking and a card appearing |
-| `EM_CHATBOT_WHISPER_MODEL` | a Whisper model ON THIS NODE. Set → `/v1/listen` transcribes here and the field page sends audio. Unset → the page transcribes in the browser (or ATRIUM does) and sends text to `/say`. Half-configured (a path with no model) refuses, it does not fall back |
+| `EM_CHATBOT_WHISPER_MODEL` | *(nickname kept: the variable predates the engine's role)* a LOCAL transcription engine, the **development fallback** — today a faster-whisper model on disk (`pip install stratifield[stt]`). The node's transcription is ARC's speech service, asked for by role (`transcription`), not this. Set → `/v1/listen` transcribes here and the field page sends audio. Unset → the page transcribes in the browser, or the text arrives already transcribed (ARC's tools), and goes to `/say`. Half-configured (a path with no model) refuses, it does not fall back |
 
-## Hearing: three roads, and the node says which
+## Hearing: the transcription engine, and the node says which
 
-`Whisper runs downstream on the field node` used to be the first line of this
-file, and **that word `downstream` was the whole misunderstanding**: it reads as
-*elsewhere, later, in the institutional node*, and it is the only reason we
-believed local transcription was still to come. It is not. The seam and both
-implementations are in `app/speech.py`, `POST /v1/listen` exists, and `/health`
-already declares which engine this node has. What was missing was a page that
-used it.
+**The node's transcription engine is ARC's speech service.** It is registered in
+the node's AI suite under the role `transcription` and StratiField asks the node
+for it through the switchboard, the same way it already asks for
+`sheet_and_commands` and `translation` with the `node:` provider: the node picks
+the engine, StratiField never holds its address or its key. ARC's work comes
+from ATRIUM — Atrium Voice Notetaking, where a context sheet is filled in by
+voice, and the Justredi Transcript Editor, where a recording and its transcript
+are replayed together and corrected — and StratiField uses those tools and
+integrates with them; it does not re-implement them. The REST contract (the
+address of the recording in the bucket in, text with confidence and word
+timings out) is being agreed with ARC, and until it is wired the call by role
+for `transcription` is the next step, not a road this code already takes.
+
+**A local engine stays in the code as a development fallback**:
+`EM_CHATBOT_WHISPER_MODEL` (the nickname of the variable) names a model on disk
+and `POST /v1/listen` transcribes with it. It exists so that the flow can be
+tested on a laptop; it is not the node's engine. The seam is `app/speech.py`,
+and `/health` declares which engine is answering.
 
 **The node may carry the models; the device stays thin.** An FCN is a mini-PC
 switched on at the dig: it is the right place for a frugal model. A borrowed
@@ -172,7 +189,7 @@ tablet is not.
 
 | road | what chooses it | what it needs | with no network |
 |---|---|---|---|
-| **the node transcribes** | `/health` says `speech: "whisper (…)"` | `EM_CHATBOT_WHISPER_MODEL` on the node; a microphone on the device | **works** — the model is a LAN away, and the LAN is the node's own wifi |
+| **the node transcribes** | `/health` says `speech: "whisper (…)"` (the value the node publishes for the local engine) | today the local development engine, `EM_CHATBOT_WHISPER_MODEL`; on a node, ARC's speech service by role; a microphone on the device | **works** — the engine is a LAN away, and the LAN is the node's own wifi |
 | **the browser transcribes** | `/health` says `speech: "passthrough"` and the browser has `SpeechRecognition` | nothing on the node | **does not work.** On Chrome the recording goes to a REMOTE recogniser. The page says so instead of «I did not hear anything» |
 | **you type** | neither of the above | nothing | works |
 
@@ -280,10 +297,12 @@ Il resto di questa sezione è misurato.)*
 
 ## What is deliberately not here
 
-The partners' adapters (ATRIUM voice-sheets, PyArchInit REST, ARC Document
-Analysis, FBK Shape Recognition) — those are later slices, and the contract is
-ready for them. The real LLM and Whisper models — those are a deployment on the
-node. The US sheet-window in EMStudio — a different repository. Discovery.
+The partners' live integrations — ARC's ATRIUM voice sheets (the adapter that
+reads their shape is `app/adapters/atrium.py`; the live call is agreed with ARC),
+PyArchInit REST, ARC Document Analysis, FBK Shape Recognition — those are later
+slices, and the contract is ready for them. The real models — ARC's speech
+service for transcription, the LLMs for the other roles — are registered in the
+node's AI suite and reached by role, not bundled here. The US sheet-window in EMStudio — a different repository. Discovery.
 
 `app/auth.py` and `app/assets.py` are **deliberate copies** of StratiGraph Server's, with
 the service name changed; at the third service they become a shared package.

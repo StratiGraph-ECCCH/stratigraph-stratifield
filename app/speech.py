@@ -52,8 +52,8 @@ class PassthroughSTT:
         except UnicodeDecodeError as exc:
             raise ValueError(
                 "the passthrough engine expects a TRANSCRIPT, and these bytes "
-                "are not text. Configure a speech engine on the node "
-                "(EM_CHATBOT_WHISPER_MODEL) or send the transcription."
+                "are not text. Send the transcription, or — for development — "
+                "configure a local engine (EM_CHATBOT_WHISPER_MODEL)."
             ) from exc
 
 
@@ -77,8 +77,8 @@ class WhisperSTT:
             from faster_whisper import WhisperModel  # type: ignore
         except ImportError as exc:
             raise NotImplementedError(
-                "speech-to-text on this node needs the `faster-whisper` extra "
-                "(pip install stratigraph-chatbot[stt]); until then send the "
+                "the local development engine needs the `faster-whisper` extra "
+                "(pip install stratifield[stt]); until then send the "
                 "transcript and the passthrough engine handles it") from exc
         if not os.path.exists(model_path):
             raise NotImplementedError(
@@ -117,4 +117,4 @@ def describe(engine: Any) -> str:
     """For `/health`: which engine is actually listening."""
     if isinstance(engine, WhisperSTT):
         return f"whisper ({engine.model_path})"
-    return "passthrough (the client sends the transcript — e.g. ATRIUM)"
+    return "passthrough (the client sends the transcript — e.g. from ARC's ATRIUM tools)"

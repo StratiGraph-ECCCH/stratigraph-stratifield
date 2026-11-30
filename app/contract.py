@@ -42,7 +42,7 @@ except ImportError as exc:                                 # pragma: no cover
     # line, so a wheel that satisfies the pin may still not carry it. Better a
     # sentence naming the fix than an AttributeError three frames deep.
     raise ImportError(
-        "this s3dgraphy has no `s3dgraphy.contract.core`: the chatbot's tool "
+        "this s3dgraphy has no `s3dgraphy.contract.core`: StratiField's tool "
         "contract is now a binding to the shared one. Install s3Dgraphy from a "
         "build that carries `s3dgraphy.contract` (the local checkout, or the "
         "first release after 1.6.0.dev14)."

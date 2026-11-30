@@ -1,10 +1,12 @@
-# stratigraph-chatbot — the field assistant, containerised for the node.
+# StratiField — the field assistant, containerised for the node (in the image
+# name and the paths below, its historical nickname: `stratigraph-chatbot`).
 #
 # The Field Computing Node must be trivial to stand up: `docker compose` on an
 # always-on laptop or a mini-PC that boots and offers every service. So this
 # image carries no model and no GPU assumption — the heavy AI is configured on
-# the node, and without it the assistant still works (the client sends the
-# transcript, which is the ATRIUM case).
+# the node — the transcription is ARC's speech service, asked of the node by
+# role — and without it the assistant still works (the client sends the
+# transcript, as ARC's ATRIUM tools do).
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1

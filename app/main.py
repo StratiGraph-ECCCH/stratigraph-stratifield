@@ -71,7 +71,7 @@ try:
     import s3dgraphy  # noqa: F401  — the domain; a clear failure beats a mystery
 except ImportError as exc:  # pragma: no cover
     raise RuntimeError(
-        "stratigraph-chatbot needs s3dgraphy importable: pip install s3dgraphy "
+        "StratiField needs s3dgraphy importable: pip install s3dgraphy "
         f"(or -e ../s3Dgraphy). {exc}") from exc
 
 # THE VERSION, and the convention is not this service's to invent.
@@ -138,7 +138,7 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(
     lifespan=_lifespan,
-    title="stratigraph-chatbot",
+    title="StratiField",
     version=__version__,
     summary="The StratiGraph field assistant: voice → intent → tool → a "
             "DTC-attributed write on the shared graph.",
@@ -2071,7 +2071,7 @@ def device(request: Request) -> Any:
     """
     page = _WEB / "index.html"
     if not page.is_file():
-        return HTMLResponse("<h1>stratigraph-chatbot</h1>"
+        return HTMLResponse("<h1>StratiField</h1>"
                             "<p>Il client di campo non è installato su questo "
                             "nodo.</p>", status_code=200)
     return _revalidated(request, page.read_bytes(), "text/html")

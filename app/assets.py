@@ -180,7 +180,7 @@ class S3AssetStore:
       that still points at it, because a different content is a different key;
     * **verifiability** — anybody can hash what they fetched and check.
 
-    The `boto3` client is an OPTIONAL dependency (`pip install stratigraph-chatbot[s3]`).
+    The `boto3` client is an OPTIONAL dependency (`pip install stratifield[s3]`).
     A build without it fails **here**, at construction, with a sentence — not at
     the first upload with a stack trace from inside a request.
     """
@@ -194,7 +194,7 @@ class S3AssetStore:
             raise RuntimeError(
                 "the S3 asset store needs the `boto3` client (an S3 client, "
                 "whatever the store behind it), which this build does not "
-                "have: install stratigraph-chatbot[s3] (or unset the S3 "
+                "have: install stratifield[s3] (or unset the S3 "
                 "environment and use EM_ASSET_DIR)") from exc
         self.bucket = bucket
         self.endpoint = endpoint

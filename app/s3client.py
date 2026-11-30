@@ -34,7 +34,7 @@ What a store that is not AWS needs from the client, each for a reason:
   `standard` mode — a store that blinks is retried, one that is gone is
   reported quickly enough for start-up to refuse with a sentence.
 
-`boto3` is an OPTIONAL dependency (`pip install stratigraph-chatbot[s3]`; the
+`boto3` is an OPTIONAL dependency (`pip install stratifield[s3]`; the
 image installs it). This module imports it inside `make_client`, so importing
 the module costs nothing on a node that keeps its bytes in a directory; the
 store catches the `ImportError` and turns it into its own sentence.

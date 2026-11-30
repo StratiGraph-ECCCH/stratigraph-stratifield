@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F5F1E9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1E1C18" media="(prefers-color-scheme: dark)">
-<title>StratiGraph · field assistant</title>
+<title>StratiField · field assistant</title>
 <link rel="icon" href="./brand/logo/favicon-deep-charcoal.svg" type="image/svg+xml">
 <!--
-  The field client (design note §6): a PWA, not a native app. ATRIUM is already
-  a web app, the ecosystem is web-first, and one codebase reaches phones and
+  StratiField's field client (design note §6): a PWA, not a native app. ARC's
+  tools from ATRIUM, with which StratiField integrates, are web apps too; the
+  ecosystem is web-first, and one codebase reaches phones and
   tablets on both platforms with camera, microphone and GPS through the browser.
   The heavy AI stays on the node; this stays thin.
 
@@ -57,7 +58,7 @@
   <header class="topbar">
     <span class="mark">
       <img src="./brand/logo/favicon-deep-charcoal.svg" alt="" width="26" height="26">
-      <b>StratiGraph</b>
+      <b>StratiField</b>
       <!-- Il sottotitolo lo dipinge lo script dalle sei lingue
            (`set("app-subtitle", t("app.subtitle"))`): l'elemento resta col suo
            id, perche' togliergli l'id non lo rinomina, lo rompe. -->
@@ -3077,7 +3078,7 @@ const NODE = HERE.replace(/\/+$/, "");
 //
 // The flow is Authorization Code + PKCE IN THE BROWSER, and deliberately not
 // the loopback dance the three native surfaces do (EMStudio, EMtools, the
-// chatbot process): those open a listener on 127.0.0.1 because they have no URL
+// StratiField process): those open a listener on 127.0.0.1 because they have no URL
 // of their own. A page has one, and it is its own. The shape below is the
 // node console's `app/node_admin/auth.js`, which does this already — read that
 // file for the long version of every comment here; it is not vendored because
@@ -3510,7 +3511,7 @@ function paintStrings() {
   }
   // senza i segni d'isolamento di `t()`: un titolo di finestra non è un
   // paragrafo, e la barra delle schede li mostrerebbe.
-  document.title = "StratiGraph · " + t("app.subtitle").replace(/[\u2066-\u2069]/g, "");
+  document.title = "StratiField · " + t("app.subtitle").replace(/[\u2066-\u2069]/g, "");
   paintCommandLanguage();
   // LA PASTIGLIA NELLA LINGUA NUOVA, subito e non al controllo dopo
   if (PILL_WHERE) { PILL_WHERE = t("pill.room"); paintSaveState(); }
@@ -4394,7 +4395,9 @@ boot();
 // `/v1/auth-config` and the front door's `/v1/node`: a capability is declared by
 // whoever has it, and a surface shows what is there and names what is missing.
 //
-//   1 · the node transcribes  (`speech: "whisper (…)"`)
+//   1 · the node transcribes  (`speech: "whisper (…)"`, the value the node
+//       publishes today for its local development engine; the node's engine is
+//       ARC's speech service, asked for by role, and this road stays the same)
 //       → record, and send AUDIO to `POST /v1/listen`. This is the road that
 //         works in a trench with no uplink, because the model is on the node, a
 //         LAN away. The node can carry models; the device stays thin.

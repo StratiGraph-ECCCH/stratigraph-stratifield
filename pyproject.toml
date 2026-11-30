@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "stratigraph-chatbot"
+name = "stratifield"
 # Kept in step with `app/main.py.__version__`; static metadata cannot
 # import, so this is the one unavoidable repetition and a test refuses a
 # disagreement. See that module for what the number means.
@@ -17,8 +17,9 @@ keywords = ["extended matrix", "archaeology", "assistant", "knowledge graph"]
 
 # Four lines, and the shape is the argument: this service orchestrates, it does
 # not own a domain. Everything it knows about stratigraphy comes from s3Dgraphy;
-# everything it knows about identity comes from the realm; the heavy AI (Whisper,
-# the LLM) runs on the Field Computing Node and is reached, not bundled.
+# everything it knows about identity comes from the realm; the heavy AI (the
+# transcription, which the node hands to ARC's speech service, and the LLM)
+# runs on the Field Computing Node and is reached, not bundled.
 dependencies = [
     # The floor is dev22 (2026-09-28), the first PUBLISHED release that carries
     # both things this app reads from the library: `s3dgraphy.contract.core`
@@ -66,8 +67,10 @@ dependencies = [
 # construction with a sentence rather than at the first upload. `boto3` speaks
 # plain S3 to any S3-compatible store (RustFS in the dev-stack).
 s3 = ["boto3>=1.34"]
-# Speech-to-text ON THE NODE. Never a hard dependency: the assistant must run
-# headless, in a test, and against ATRIUM (which already hands over the text).
+# A LOCAL speech-to-text engine, a development fallback only. The node's
+# transcription is ARC's speech service (role `transcription`, asked through the
+# node's switchboard), so this is never a hard dependency: the assistant must
+# run headless, in a test, and with the text handed over by ARC's tools.
 stt = ["faster-whisper>=1.0"]
 dev = [
     "pytest>=7",

@@ -42,9 +42,9 @@ You change StratiField's code, add a tool to it, or install it on a node.
 - [where a write lands](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#where-a-write-lands) in the room's graph;
 - [running it](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#running-it) and its
   [configuration](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#configuration);
-- [hearing](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#hearing-three-roads-and-the-node-says-which) and
+- [hearing](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#hearing-the-transcription-engine-and-the-node-says-which) and
   [interpreting](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#interpreting-the-rules-first-a-model-second): the
-  speech engine on the node, the rules before a model;
+  transcription engine (ARC's speech service, asked of the node by role), the rules before a model;
 - [the image](https://github.com/StratiGraph-ECCCH/stratigraph-stratifield/blob/main/README.md#limmagine-e-il-passo-che-nessun-workflow-può-fare)
   and the step no workflow can do.
 
