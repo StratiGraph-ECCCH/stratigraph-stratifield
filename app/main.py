@@ -56,7 +56,8 @@ from .contract import GraphDelta, ToolResult, invoke, stable_id
 from . import conversazione
 from .intent import COMMAND_LANGUAGE, understand
 from .intent import describe as intent_describe
-from .intent import intent_model_from_env
+from .intent import (accept_external as _accept_external, asking_as,
+                     intent_model_from_env, last_call)
 from .speech import describe as stt_describe
 from .speech import stt_from_env
 from .tools import build_registry
@@ -694,6 +695,50 @@ class Answer(BaseModel):
     #: È l'ora che la barra dice («salvato alle hh:mm»): mai un'ora inventata
     #: dal browser.
     saved_at: Optional[str] = None
+    #: CHI HA RISPOSTO, quando ha risposto un modello (30 novembre 2026): il
+    #: modello, dove gira, se è sovrano — come lo dice il nodo. Vuoto quando
+    #: hanno risposto le regole. `via` dice ancora `rules` o `llm`; questo dice
+    #: QUALE modello, perché una scheda compilata da un servizio esterno e una
+    #: compilata dal nodo non devono assomigliarsi sullo schermo.
+    answered_by: Dict[str, Any] = Field(default_factory=dict)
+    #: La ricevuta del nodo per quella chiamata: ciò che ne nasce e si deposita
+    #: la porta come `transformation.model_call`.
+    call_ref: str = ""
+
+
+def _model_said() -> Dict[str, Any]:
+    """`answered_by` e `call_ref` dell'ultima risposta di un modello in questa
+    richiesta, pronti per `Answer(**…)`."""
+    call = last_call() or {}
+    return {"answered_by": dict(call.get("answered_by") or {}),
+            "call_ref": str(call.get("call_ref") or "")}
+
+
+def _external_answer(transcript: str, external: Dict[str, Any]) -> Answer:
+    """L'AVVISO DI USCITA, detto e non ingoiato.
+
+    La frase del nodo così com'è (è scritta per essere letta), e i suoi pezzi
+    in `data.avviso_esterno` — il servizio, il fornitore, chi ha depositato
+    sotto embargo — perché il dispositivo chieda a chi lo tiene in mano. Un sì
+    è la stessa frase rimandata con `slots.accept_external: true`; un no non
+    chiama nessuno."""
+    return Answer(ok=False, message=str(external.get("message") or ""),
+                  said=transcript or "", intent="avviso_esterno", tool=None,
+                  via="llm", data={"avviso_esterno": external})
+
+
+def _accepting(slots: Dict[str, Any]) -> Optional[bool]:
+    """`slots.accept_external`, tolto dagli slot (non è un dato per uno
+    strumento) e detto al seam per questa richiesta."""
+    raw = slots.pop("accept_external", None)
+    if raw is None:
+        value = None
+    elif isinstance(raw, str):
+        value = raw.strip().lower() not in ("", "false", "0", "no")
+    else:
+        value = bool(raw)
+    _accept_external(value)
+    return value
 
 
 def _author(request: Request) -> Optional[str]:
@@ -777,9 +822,21 @@ def _run(transcript: str, slots: Dict[str, Any], scope: "Scope") -> Answer:
     dice, nel posto dove la dice (`_scope`)."""
     registry = scope.registry
     prima = (_refusals(scope), _queued(scope))
+    slots = dict(slots)
+    accepted = _accepting(slots)
     understood = understand(transcript, registry, model=INTENT_MODEL)
+    if understood.external:
+        return _external_answer(understood.transcript, understood.external)
     if understood.stopped or understood.proposal:
         return _held_or_proposed(understood, slots, scope, prima)
+    if accepted is False and understood.tool is None:
+        # LA PERSONA HA DETTO NO: nessuno è stato chiamato, e la frase resta
+        # non capita. È un esito onesto, e si dice per quello che è.
+        return Answer(ok=False, said=understood.transcript or "",
+                      message=("Non l'ho mandata fuori dall'ecosistema: nessun "
+                               "modello l'ha letta, e la frase resta non capita."),
+                      intent=None, tool=None, via="none",
+                      data={"avviso_esterno": {"declined": True}})
     descriptor = registry.route(understood.tool or "")
     merged = {**understood.slots, **{k: v for k, v in slots.items()
                                      if v is not None}}
@@ -797,8 +854,19 @@ def _run(transcript: str, slots: Dict[str, Any], scope: "Scope") -> Answer:
                   intent=understood.intent or None, tool=understood.tool,
                   slots={k: v for k, v in merged.items()
                          if not isinstance(v, (bytes, bytearray))},
-                  via=understood.via, data=result.data,
+                  via=understood.via,
+                  data=_with_receipt(result.data, understood.call_ref),
+                  answered_by=dict(understood.answered_by),
+                  call_ref=understood.call_ref,
                   **_told(result, scope, prima))
+
+
+def _with_receipt(data: Dict[str, Any], call_ref: str) -> Dict[str, Any]:
+    """I dati di un atto, con la ricevuta pronta per il deposito
+    (`transformation.model_call`) quando a rispondere è stato il nodo."""
+    if not call_ref:
+        return data
+    return {**(data or {}), "transformation": {"model_call": call_ref}}
 
 
 def _held_or_proposed(understood, slots: Dict[str, Any], scope: "Scope",
@@ -1230,6 +1298,9 @@ class TranslateIn(BaseModel):
     lang: str = ""
     scheda: str = ""
     version: str = ""
+    #: la risposta della persona all'avviso di uscita del nodo: `true` dopo
+    #: averlo visto, `false` se ha detto di no (allora non si chiama nessuno)
+    accept_external: Optional[bool] = None
 
 
 @v1.post("/translate", response_model=Answer, tags=["scheda"])
@@ -1238,11 +1309,15 @@ def translate(request: Request, body: TranslateIn = Body(...)) -> Answer:
     original, `method: ai`, waiting for a person (`api.to_review`)."""
     scope = _scope(request)
     prima = (_refusals(scope), _queued(scope))
-    slots = {k: v for k, v in body.model_dump().items() if v}
+    slots = {k: v for k, v in body.model_dump().items()
+             if v and k != "accept_external"}
+    _accept_external(body.accept_external)
     result: ToolResult = invoke(scope.registry.get("translate_text"), slots,
                                 scope.who, registry=scope.registry)
-    return Answer(ok=result.ok, tool="translate_text", data=result.data,
-                  **_told(result, scope, prima))
+    said = _model_said() if result.ok else {}
+    return Answer(ok=result.ok, tool="translate_text",
+                  data=_with_receipt(result.data, said.get("call_ref", "")),
+                  **said, **_told(result, scope, prima))
 
 
 class VerifyIn(BaseModel):
@@ -1495,10 +1570,17 @@ def _scope(request: Request) -> Scope:
     (`app/unita.py`)."""
     from .unita import HEADER as POSTURE_HEADER, posture_from, set_posture
 
-    scope = _scope_of(_author(request), _bearer(request),
+    bearer = _bearer(request)
+    scope = _scope_of(_author(request), bearer,
                       (request.headers.get(HEADER_SERVER) or "").strip(),
                       (request.headers.get(HEADER_ROOM) or "").strip())
     set_posture(posture_from(request.headers.get(POSTURE_HEADER), scope.writer))
+    # IL NODO AL POSTO DELL'ENDPOINT (30 novembre 2026): a nome di chi, e a
+    # quale nodo, si chiede un ruolo al centralino in questa richiesta. Il
+    # server è quello che il nodo stesso ha nominato (`Scrivani.where`, o il
+    # suo ambiente) — la firma non va a nessun altro, e non si scrive.
+    asking_as(server=(scope.server or _node_server()), bearer=bearer,
+              room=scope.room or "")
     return scope
 
 

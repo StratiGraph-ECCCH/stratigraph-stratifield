@@ -276,6 +276,18 @@ service with its state, and on top the card *What kind of node* with what is
 missing for a field node. A service *not configured* is not a failure; one that
 *did not answer* is.
 
+### When a model answers
+
+The phone asks the node, the node chooses the model, and when something is about
+to leave the ecosystem it tells you first. A sentence the phrasebook does not
+know goes to the node's switchboard (`POST /v1/ask`, a *role* and never a model
+name); under the answer the phone writes which model answered and whether it was
+sovereign. If the only model for that role is a third party's service, the phone
+shows the node's own sentence — the service, and under embargo who deposited the
+material — and sends nothing unless you say yes; a no leaves the sentence not
+understood, which is an honest outcome. With the node out of reach the phone uses
+the model beside it, if there is one and only if it is local, or the rules alone.
+
 ## Part 3 · Coming back
 
 1.  **The people.** On the field node, *Transfers → Prepare a package* with the

@@ -450,6 +450,11 @@ const STRINGS = {
     "queue.sent.one": "I sent 1 queued thing.",
     "queue.sent.many": "I sent {n} queued things.",
     "queue.kept": "Node unreachable: I put it in the queue.",
+    "ask.external.q": "Send it to {service} anyway?",
+    "ask.declined": "Not sent outside the ecosystem: no model read it, and the sentence stays not understood.",
+    "ask.by.sovereign": "answered by {id} · sovereign",
+    "ask.by.unvalidated": "answered by {id} · inside the ecosystem, not validated",
+    "ask.by.external": "answered by {id} · EXTERNAL service: it left the ecosystem",
     "photos.waiting.one": "1 photo waiting to be linked.",
     "photos.waiting.many": "{n} photos waiting to be linked.",
     "photos.ready.one": "1 photo linked, waiting for the node.",
@@ -856,6 +861,11 @@ const STRINGS = {
     "queue.sent.one": "Ho mandato 1 cosa in coda.",
     "queue.sent.many": "Ho mandato {n} cose in coda.",
     "queue.kept": "Nodo non raggiungibile: l'ho messo in coda.",
+    "ask.external.q": "La mando comunque a {service}?",
+    "ask.declined": "Non l'ho mandata fuori dall'ecosistema: nessun modello l'ha letta, e la frase resta non capita.",
+    "ask.by.sovereign": "ha risposto {id} · sovrano",
+    "ask.by.unvalidated": "ha risposto {id} · dentro l'ecosistema, non validato",
+    "ask.by.external": "ha risposto {id} · servizio ESTERNO: è uscita dall'ecosistema",
     "photos.waiting.one": "1 foto aspetta di essere collegata.",
     "photos.waiting.many": "{n} foto aspettano di essere collegate.",
     "photos.ready.one": "1 foto collegata, aspetta il nodo.",
@@ -4034,14 +4044,48 @@ async function post(path, body, where, posture) {
   return res.json();
 }
 
+// CHI HA RISPOSTO (30 novembre 2026): quando a capire è stato un modello, il
+// nodo dice quale, dove gira e se è sovrano. Una scheda compilata da un
+// servizio esterno e una compilata dal nodo non devono assomigliarsi.
+function answeredBy(answer) {
+  const by = answer && answer.answered_by;
+  if (!by || !by.id) return "";
+  if (by.sovereign) return t("ask.by.sovereign", { id: by.id });
+  if (by.runs_at === "external") return t("ask.by.external", { id: by.id });
+  return t("ask.by.unvalidated", { id: by.id });
+}
+
+// L'AVVISO DI USCITA SI MOSTRA, NON SI INGOIA: il nodo non ha chiamato un
+// servizio di terzi e ha scritto perché. La sua frase così com'è, e la domanda;
+// un sì rimanda la stessa richiesta con `accept_external: true`, un no non
+// chiama nessuno.
+function askBeforeLeaving(path, body, answer) {
+  const warned = (answer && answer.data && answer.data.avviso_esterno) || null;
+  if (!warned || !warned.message) return null;
+  const service = warned.service || warned.provider || "?";
+  const yes = window.confirm(warned.message + "\n\n" + t("ask.external.q", { service }));
+  if (!yes) return { declined: true };
+  const again = path === "/v1/translate"
+    ? { ...body, accept_external: true }
+    : { ...body, slots: { ...(body.slots || {}), accept_external: true } };
+  return { again };
+}
+
 async function send(path, body, describe) {
   const where = readWhere();
   try {
-    const answer = await post(path, body, where);
+    let answer = await post(path, body, where);
+    const asked = askBeforeLeaving(path, body, answer);
+    if (asked && asked.declined) {
+      show(false, t("ask.declined"), "", LOCALE);
+      return false;
+    }
+    if (asked && asked.again) answer = await post(path, asked.again, where);
     // …E UNA RISPOSTA `refused` NON È UNA CONSEGNA: la stanza ha detto di no a
     // chi scrive (ruolo, revoca). La si dice con la frase della stanza, e la
     // nota non va in coda come se mancasse la rete.
-    show(answer.ok, answer.message, answer.tool || "");
+    show(answer.ok, answer.message,
+         [answer.tool || "", answeredBy(answer)].filter(Boolean).join(" · "));
     noteSaved(answer);
     return Boolean(answer.ok);
   } catch (err) {
@@ -4080,9 +4124,16 @@ async function flush() {
     if (!isMine(item, subject) || stopped) { left.push(item); continue; }
     try {
       // …to the room it was DICTATED for, not the one this page is in now
-      const answer = await post(item.path, item.body,
-                                item.where === undefined ? null : item.where,
-                                item.posture === undefined ? "" : item.posture);
+      const itemWhere = item.where === undefined ? null : item.where;
+      const itemPosture = item.posture === undefined ? "" : item.posture;
+      let answer = await post(item.path, item.body, itemWhere, itemPosture);
+      // …e una nota partita dalla coda che incontra l'AVVISO DI USCITA lo
+      // incontra davanti a chi ha il telefono: la stessa domanda di `send`.
+      // Un no la toglie dalla coda senza chiamare nessuno (non c'è niente da
+      // ritentare: è una risposta), un sì la rimanda.
+      const asked = askBeforeLeaving(item.path, item.body, answer);
+      if (asked && asked.declined) { show(false, t("ask.declined"), item.describe || "", LOCALE); continue; }
+      if (asked && asked.again) answer = await post(item.path, asked.again, itemWhere, itemPosture);
       if (answer.refused && !answer.queued) {
         // IL RUOLO È STATO TOLTO nel frattempo: la nota RESTA su questo
         // dispositivo, con la frase della stanza accanto, e la riga sotto i

@@ -24,6 +24,7 @@ saying it cannot.
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import re
@@ -59,6 +60,16 @@ class Intent:
     held: List[str] = field(default_factory=list)
     #: La proposta detta a una persona.
     message: str = ""
+    #: CHI HA RISPOSTO, quando ha risposto un modello (30 novembre 2026):
+    #: `{id, runs_at, sovereign, provider}` come lo dice il nodo, o il modello
+    #: dell'endpoint locale di ripiego. Vuoto quando hanno risposto le regole.
+    answered_by: Dict[str, Any] = field(default_factory=dict)
+    #: La ricevuta del nodo (`call_ref`), da portare fino al deposito.
+    call_ref: str = ""
+    #: L'AVVISO DI USCITA: il ruolo è coperto solo da un servizio di terzi e il
+    #: nodo non l'ha chiamato. `{message, warning}` come l'ha scritto il nodo.
+    #: `tool` resta None: niente si scrive finché la persona non dice sì.
+    external: Dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> Dict[str, Any]:
         out = {"intent": self.intent, "tool": self.tool, "slots": self.slots,
@@ -68,6 +79,12 @@ class Intent:
         if self.proposal:
             out["proposal"] = self.proposal
             out["held"] = self.held
+        if self.answered_by:
+            out["answered_by"] = self.answered_by
+        if self.call_ref:
+            out["call_ref"] = self.call_ref
+        if self.external:
+            out["external"] = self.external
         return out
 
 
@@ -713,8 +730,17 @@ def llm_parse(transcript: str, registry: ToolRegistry,
     """
     if model is None:
         return None
+    asking = _ASKING.get()
+    if asking is not None and asking.accept_external is False:
+        # LA PERSONA HA DETTO NO all'avviso di uscita: non si chiama nessuno,
+        # né il nodo né il ripiego. La frase resta non capita, ed è onesto.
+        return None
+    _LAST.set(None)
     try:
         answer = model.parse(transcript, [d.as_dict() for d in registry.list()])
+    except ExternalModelWarning:
+        # NON SI INGOIA: è una domanda per chi sta usando il telefono.
+        raise
     except Exception:                              # noqa: BLE001
         # A model that fell over must not end the conversation: the rules
         # already had their turn, and "I did not understand" is a fine answer.
@@ -726,18 +752,33 @@ def llm_parse(transcript: str, registry: ToolRegistry,
     if descriptor is None:
         return None
     slots = answer.get("slots")
+    call = last_call() or {}
     return Intent(intent=name, tool=descriptor.name,
                   slots=dict(slots) if isinstance(slots, dict) else {},
-                  via="llm", transcript=transcript)
+                  via="llm", transcript=transcript,
+                  answered_by=dict(call.get("answered_by") or {}),
+                  call_ref=str(call.get("call_ref") or ""))
 
 
 def understand(transcript: str, registry: ToolRegistry, *,
                model: Optional[IntentModel] = None) -> Intent:
-    """Rules first, the model second, and an honest nothing third."""
+    """Rules first, the model second, and an honest nothing third.
+
+    …and, since 30 November 2026, a fourth answer that is not a nothing: the
+    node's WARNING that the only model covering the role is somebody else's
+    service. It comes back as `external`, with no tool, so that a person decides
+    — the node's sentence shown as it is, and a yes repeated with
+    `accept_external: true`."""
+    _LAST.set(None)
     found = rules_parse(transcript, registry)
     if found is not None:
         return found
-    found = llm_parse(transcript, registry, model)
+    try:
+        found = llm_parse(transcript, registry, model)
+    except ExternalModelWarning as warned:
+        return Intent(intent="avviso_esterno", tool=None, via="llm",
+                      transcript=transcript, message=warned.message,
+                      external=warned.as_dict())
     if found is not None:
         return found
     return Intent(via="none", transcript=transcript)
@@ -772,8 +813,10 @@ def understand(transcript: str, registry: ToolRegistry, *,
 # is an incident, not a fallback». A model with no endpoint refuses.
 
 #: `<provider>:<model>` — e.g. `openai:llama3.2`. The bare `<model>` is accepted
-#: and means `openai:`, because that is the only provider this build speaks and
-#: an operator should not have to write a word that has one value.
+#: and means `openai:`. `node:` (or `node:<role>`) asks the node's switchboard
+#: instead, with the person's token, and names no model at all — the node
+#: chooses it, sovereign first; the local endpoint then becomes the FALLBACK,
+#: named by `EM_CHATBOT_INTENT_FALLBACK`.
 INTENT_MODEL_VAR = "EM_CHATBOT_INTENT_MODEL"
 #: Where that model answers. Required, and deliberately without a default.
 INTENT_ENDPOINT_VAR = "EM_CHATBOT_INTENT_ENDPOINT"
@@ -782,9 +825,10 @@ INTENT_ENDPOINT_VAR = "EM_CHATBOT_INTENT_ENDPOINT"
 #: needs longer than this has effectively not answered.
 INTENT_TIMEOUT_VAR = "EM_CHATBOT_INTENT_TIMEOUT"
 
-#: The providers this build can actually speak. One, and it is a family rather
-#: than a vendor.
-PROVIDERS = ("openai",)
+#: The providers this build can actually speak. Two, and neither is a vendor:
+#: an OpenAI-compatible endpoint (a family), and — since 30 November 2026 — the
+#: node's own switchboard, `node:`, asked for a ROLE instead of a model.
+PROVIDERS = ("openai", "node")
 
 #: What the model is told. Short and closed on purpose: it must choose among the
 #: tools the registry declares and answer JSON, and `llm_parse` refuses anything
@@ -910,33 +954,11 @@ class OpenAICompatibleIntentModel:
         have had their turn. What must NOT happen here is an exception that ends
         somebody's dictation.
         """
-        import json
-
-        catalogue = [
-            {"name": tool.get("name"), "intents": tool.get("intents"),
-             "slots": tool.get("slots")}
-            for tool in tools
-        ]
-        content = self._complete([
-            {"role": "system",
-             "content": SYSTEM_PROMPT + "\n\nTools:\n"
-                        + json.dumps(catalogue, ensure_ascii=False)},
-            {"role": "user", "content": transcript},
-        ])
+        content = self._complete(_parse_messages(transcript, tools))
         if content is None:
             return None
-        # A local model often wraps its JSON in prose or a fence. Reading the
-        # first `{...}` is not sloppiness: refusing an otherwise good answer
-        # because it arrived inside a code fence would make the capability look
-        # broken on half the models an operator might install.
-        text = content.strip()
-        start, end = text.find("{"), text.rfind("}")
-        if start < 0 or end <= start:
-            return None
-        try:
-            return json.loads(text[start:end + 1])
-        except ValueError:
-            return None
+        _note_call(self._answered_by(), "")
+        return _read_json(content)
 
     def translate(self, text: str, *, source: str, target: str
                   ) -> Optional[str]:
@@ -944,18 +966,337 @@ class OpenAICompatibleIntentModel:
         model is asked (2026-10-31, «Traduci»). Same endpoint, same refusal
         to raise; what it answers becomes a TranslationNode `method: ai`, never
         the original (`app/traduzione.py`)."""
-        content = self._complete([
-            {"role": "system",
-             "content": TRANSLATE_PROMPT.format(source=source, target=target)},
-            {"role": "user", "content": text},
-        ])
+        content = self._complete(_translate_messages(text, source, target))
         if content is None:
             return None
-        said = content.strip()
-        # a fence around a plain text is the same habit as around JSON
-        if said.startswith("```") and said.endswith("```"):
-            said = said.strip("`").split("\n", 1)[-1].strip()
-        return said or None
+        _note_call(self._answered_by(), "")
+        return _clean_translation(content)
+
+    def _answered_by(self) -> Dict[str, Any]:
+        """Chi ha risposto, detto come lo dice il nodo. `sovereign` è falso: un
+        modello che nessuno ha validato, anche se gira qui, il nodo lo conta
+        come esterno (REST-API, «Which models this node offers») — e qui non
+        c'è nessuno che l'abbia validato."""
+        return {"id": self.model, "runs_at": "local" if self.local else "external",
+                "sovereign": False, "provider": "openai-compatible"}
+
+
+def _parse_messages(transcript: str, tools: List[Dict[str, Any]]
+                    ) -> List[Dict[str, str]]:
+    """What the model is told to ROUTE a sentence — the same words whether it
+    answers on this machine or behind the node's switchboard."""
+    import json
+
+    catalogue = [
+        {"name": tool.get("name"), "intents": tool.get("intents"),
+         "slots": tool.get("slots")}
+        for tool in tools
+    ]
+    return [
+        {"role": "system",
+         "content": SYSTEM_PROMPT + "\n\nTools:\n"
+                    + json.dumps(catalogue, ensure_ascii=False)},
+        {"role": "user", "content": transcript},
+    ]
+
+
+def _read_json(content: str) -> Optional[Dict[str, Any]]:
+    """The first `{...}` of an answer, or None.
+
+    A local model often wraps its JSON in prose or a fence. Reading the first
+    `{...}` is not sloppiness: refusing an otherwise good answer because it
+    arrived inside a code fence would make the capability look broken on half
+    the models an operator might install."""
+    import json
+
+    text = (content or "").strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        found = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def _translate_messages(text: str, source: str, target: str) -> List[Dict[str, str]]:
+    return [
+        {"role": "system",
+         "content": TRANSLATE_PROMPT.format(source=source, target=target)},
+        {"role": "user", "content": text},
+    ]
+
+
+def _clean_translation(content: str) -> Optional[str]:
+    said = (content or "").strip()
+    # a fence around a plain text is the same habit as around JSON
+    if said.startswith("```") and said.endswith("```"):
+        said = said.strip("`").split("\n", 1)[-1].strip()
+    return said or None
+
+
+# ── il nodo al posto dell'endpoint (30 novembre 2026) ───────────────────────
+#
+# Il nodo ha un CENTRALINO: un cliente chiede un RUOLO e il nodo sceglie il
+# modello che lo copre, i sovrani davanti (`stratigraph-server`, REST-API,
+# «Asking a model something»). Qui si aggiunge il fornitore che gli parla —
+# `node:` — senza toccare la forma del seam: un fornitore in più.
+#
+# TRE COSE CHE CAMBIANO PER CHI SCAVA, e ciascuna ha il suo pezzo qui sotto:
+#
+# 1. la risposta dice SEMPRE chi ha risposto (`answered_by`), e la si porta
+#    fino allo schermo e fino al processo scritto nel grafo;
+# 2. un ruolo coperto solo da un servizio di terzi risponde 409 con l'AVVISO:
+#    non è un errore da ingoiare, è `ExternalModelWarning`, che `understand`
+#    restituisce come domanda a chi ha il telefono in mano;
+# 3. ogni chiamata lascia una RICEVUTA (`call_ref`), che viaggia con ciò che
+#    ne nasce fino a `transformation.model_call`.
+#
+# E NESSUNA CHIAVE QUI. Le chiavi dei servizi sono del nodo; StratiField gli
+# presenta soltanto la firma della persona che parla — la stessa che presenta
+# alla stanza, mai scritta, mai registrata.
+
+#: I ruoli che il centralino conosce (REST-API, «Which models this node
+#: offers»). StratiField ne chiede due: l'instradamento di una frase e la
+#: traduzione. Gli altri si nominano solo per rifiutare un refuso all'avvio.
+ROLES = ("translation", "sheet_and_commands", "long_reasoning",
+         "transcription", "image_reading")
+#: Il ruolo che instrada una frase detta in trincea verso uno strumento.
+PARSE_ROLE = "sheet_and_commands"
+#: Il ruolo che traduce («Traduci»).
+TRANSLATE_ROLE = "translation"
+
+#: Il modello LOCALE di ripiego, quando il fornitore è `node:` — `openai:<m>`
+#: o `<m>`, all'indirizzo di `EM_CHATBOT_INTENT_ENDPOINT`. Facoltativo: senza,
+#: un telefono staccato dal nodo si affida alle regole sole.
+INTENT_FALLBACK_VAR = "EM_CHATBOT_INTENT_FALLBACK"
+
+
+class ExternalModelWarning(Exception):
+    """Il nodo NON ha chiamato: il ruolo è coperto solo da un servizio di terzi.
+
+    Porta la frase del nodo così com'è (è scritta per essere letta) e i suoi
+    pezzi (`warning`: il modello, il fornitore, la stanza, chi ha depositato
+    materiale sotto embargo). Non è un rifiuto: un sì è a un campo di distanza.
+    """
+
+    def __init__(self, message: str, warning: Optional[Dict[str, Any]] = None,
+                 role: str = ""):
+        super().__init__(message)
+        self.message = message
+        self.warning = dict(warning or {})
+        self.role = role
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {"message": self.message, "warning": self.warning,
+                "role": self.role,
+                "service": str(self.warning.get("model") or ""),
+                "provider": str(self.warning.get("provider") or "")}
+
+
+class NodeUnreachable(Exception):
+    """Il nodo non ha dato una risposta da usare. Per chi chiama è la
+    condizione normale di un telefono staccato: si ripiega, se si può."""
+
+
+@dataclass
+class Asking:
+    """A NOME DI CHI si chiede al nodo, e dove — per una richiesta sola.
+
+    Lo mette `main._scope` all'inizio di ogni richiesta. `bearer` è la firma
+    della persona: si presenta al nodo che il nodo stesso ha nominato e a
+    nessun altro, e non si scrive da nessuna parte."""
+
+    server: str = ""
+    bearer: str = ""
+    room: str = ""
+    #: `None` — nessuno ha ancora chiesto; `True` — la persona ha visto
+    #: l'avviso e dice di andare avanti; `False` — ha detto di no
+    accept_external: Optional[bool] = None
+
+    def __repr__(self) -> str:            # la firma non finisce in un log
+        return (f"Asking(server={self.server!r}, room={self.room!r}, "
+                f"accept_external={self.accept_external!r})")
+
+
+_ASKING: "contextvars.ContextVar[Optional[Asking]]" = contextvars.ContextVar(
+    "stratifield_asking", default=None)
+_LAST: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = contextvars.ContextVar(
+    "stratifield_last_call", default=None)
+
+
+def asking_as(server: str = "", bearer: str = "", room: str = "",
+              accept_external: Optional[bool] = None) -> Asking:
+    """Dichiara a nome di chi, per QUESTA richiesta, si chiede al nodo."""
+    asking = Asking(server=(server or "").rstrip("/"), bearer=bearer or "",
+                    room=room or "", accept_external=accept_external)
+    _ASKING.set(asking)
+    _LAST.set(None)
+    return asking
+
+
+def accept_external(value: Optional[bool]) -> None:
+    """La risposta della persona all'avviso di uscita, per questa richiesta."""
+    asking = _ASKING.get()
+    if asking is None:
+        asking = Asking()
+        _ASKING.set(asking)
+    asking.accept_external = value
+
+
+def _note_call(answered_by: Dict[str, Any], call_ref: str,
+               caveat: Any = None) -> None:
+    _LAST.set({"answered_by": dict(answered_by), "call_ref": call_ref or "",
+               **({"caveat": caveat} if caveat else {})})
+
+
+def last_call() -> Optional[Dict[str, Any]]:
+    """L'ultima risposta di un modello in questa richiesta: `{answered_by,
+    call_ref}`, o None. È ciò che lo schermo mostra e il grafo ricorda."""
+    found = _LAST.get()
+    return dict(found) if found else None
+
+
+def transformation() -> Dict[str, Any]:
+    """`{"model_call": <call_ref>}` per il deposito di un file nato da una
+    risposta del nodo — o `{}`, quando nessuna ricevuta c'è da portare."""
+    found = _LAST.get() or {}
+    ref = str(found.get("call_ref") or "")
+    return {"model_call": ref} if ref else {}
+
+
+class NodeAskModel:
+    """Il fornitore `node:` — chiede al CENTRALINO del nodo un ruolo.
+
+    `POST <server>/v1/ask` col token della persona, `{role, messages, room}`.
+    Nessun nome di modello: lo sceglie chi gestisce il nodo. `urllib` per la
+    stessa ragione di `OpenAICompatibleIntentModel`.
+    """
+
+    provider = "node"
+    #: il centralino è il nodo: niente lascia il telefono verso un indirizzo
+    #: che il nodo non abbia nominato
+    local = True
+
+    def __init__(self, timeout: float = 8.0, parse_role: str = PARSE_ROLE):
+        self.timeout = timeout
+        self.parse_role = parse_role
+        self.model = ""
+
+    def describe(self) -> str:
+        return (f"node (POST /v1/ask, ruolo {self.parse_role} e "
+                f"{TRANSLATE_ROLE}: il modello lo sceglie il nodo)")
+
+    def ask(self, role: str, messages: List[Dict[str, str]]) -> str:
+        """UNA domanda al centralino. Il testo della risposta, oppure:
+
+        * `ExternalModelWarning` — 409, l'avviso di uscita;
+        * `NodeUnreachable` — tutto il resto (nessun nodo, nessuna firma,
+          nessuna rete, un 5xx, un 4xx): chi chiama ripiega se può.
+        """
+        import json
+        import urllib.error
+        import urllib.request
+
+        asking = _ASKING.get()
+        if asking is None or not asking.server:
+            raise NodeUnreachable("nessun nodo nominato per questa richiesta")
+        if not asking.bearer:
+            raise NodeUnreachable("nessuna firma da presentare al nodo")
+        body: Dict[str, Any] = {"role": role, "messages": messages,
+                                "temperature": 0}
+        if asking.room:
+            body["room"] = asking.room
+        if asking.accept_external:
+            body["accept_external"] = True
+        request = urllib.request.Request(
+            f"{asking.server}/v1/ask",
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json",
+                     "Authorization": f"Bearer {asking.bearer}"},
+            method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as answer:
+                payload = json.loads(answer.read())
+        except urllib.error.HTTPError as refused:
+            status = refused.code
+            try:
+                said = json.loads(refused.read() or b"{}")
+            except ValueError:
+                said = {}
+            detail = said.get("detail") if isinstance(said, dict) else None
+            if status == 409 and isinstance(detail, dict) and detail.get("message"):
+                raise ExternalModelWarning(str(detail["message"]),
+                                           detail.get("warning"), role) from None
+            if status == 409 and isinstance(detail, str) and detail:
+                raise ExternalModelWarning(detail, {}, role) from None
+            log.warning("the node at %s did not answer the role %s (HTTP %s) — "
+                        "falling back where a local model exists",
+                        asking.server, role, status)
+            raise NodeUnreachable(f"HTTP {status}") from None
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            log.warning("the node at %s is not reachable (%s) — falling back "
+                        "where a local model exists", asking.server,
+                        type(exc).__name__)
+            raise NodeUnreachable(type(exc).__name__) from None
+        if not isinstance(payload, dict) or "answer" not in payload:
+            raise NodeUnreachable("a shape this build does not know")
+        answered_by = payload.get("answered_by") or {}
+        if not isinstance(answered_by, dict):
+            answered_by = {}
+        self.model = str(answered_by.get("id") or "")
+        _note_call(answered_by, str(payload.get("call_ref") or ""),
+                   payload.get("caveat"))
+        return str(payload.get("answer") or "")
+
+
+class NodeFirst:
+    """IL NODO PER PRIMO, L'ENDPOINT LOCALE COME RIPIEGO.
+
+    Dove il nodo risponde, risponde lui: così il conto esiste, la provenienza
+    esiste, e il modello lo sceglie chi gestisce il nodo. Quando non risponde —
+    la condizione normale di un telefono staccato — l'endpoint locale di oggi,
+    SE C'È. Un avviso di uscita NON fa ripiegare: è una domanda per la persona,
+    e girarle intorno con un altro modello sarebbe ingoiarla.
+    """
+
+    provider = "node"
+    local = True
+
+    def __init__(self, node: NodeAskModel,
+                 fallback: Optional["OpenAICompatibleIntentModel"] = None):
+        self.node = node
+        self.fallback = fallback
+
+    @property
+    def model(self) -> str:
+        found = last_call() or {}
+        return str((found.get("answered_by") or {}).get("id") or "")
+
+    def describe(self) -> str:
+        tail = (f"; ripiego locale {self.fallback.describe()}" if self.fallback
+                else "; nessun ripiego locale: senza nodo, le regole sole")
+        return self.node.describe() + tail
+
+    def parse(self, transcript: str, tools: List[Dict[str, Any]]
+              ) -> Optional[Dict[str, Any]]:
+        try:
+            content = self.node.ask(self.node.parse_role,
+                                    _parse_messages(transcript, tools))
+        except NodeUnreachable:
+            return self.fallback.parse(transcript, tools) if self.fallback else None
+        return _read_json(content)
+
+    def translate(self, text: str, *, source: str, target: str) -> Optional[str]:
+        try:
+            content = self.node.ask(TRANSLATE_ROLE,
+                                    _translate_messages(text, source, target))
+        except NodeUnreachable:
+            if self.fallback is None:
+                return None
+            return self.fallback.translate(text, source=source, target=target)
+        return _clean_translation(content)
 
 
 def intent_model_from_env(environ: Optional[Dict[str, str]] = None
@@ -981,39 +1322,18 @@ def intent_model_from_env(environ: Optional[Dict[str, str]] = None
                 f"(e.g. openai:llama3.2), or unset both.")
         return None
 
-    provider, _, model = spec.partition(":")
-    if not model:
-        provider, model = "openai", provider     # a bare model name
-    provider = provider.strip().lower()
-    model = model.strip()
-    if provider not in PROVIDERS:
-        raise IntentModelError(
-            f"{INTENT_MODEL_VAR}={spec!r} names the provider {provider!r}, which "
-            f"this build cannot speak. It speaks: {', '.join(PROVIDERS)} — an "
-            f"OpenAI-compatible endpoint, which is what Ollama, llama.cpp, "
-            f"llamafile and vLLM all expose. Saying so beats pretending.")
-    if not model:
-        raise IntentModelError(
-            f"{INTENT_MODEL_VAR}={spec!r} names no model.")
-    if not endpoint:
-        raise IntentModelError(
-            f"{INTENT_MODEL_VAR} names {model!r} but {INTENT_ENDPOINT_VAR} is "
-            f"not set, and there is NO DEFAULT — a default would be somebody's "
-            f"cloud, and an excavation's words must not leave it because a "
-            f"variable was missing (design note §5). Point it at the model on "
-            f"this node, e.g. http://127.0.0.1:11434/v1")
+    timeout = _timeout_from(env)
 
-    timeout = 8.0
-    raw_timeout = (env.get(INTENT_TIMEOUT_VAR) or "").strip()
-    if raw_timeout:
-        try:
-            timeout = float(raw_timeout)
-        except ValueError:
-            raise IntentModelError(
-                f"{INTENT_TIMEOUT_VAR}={raw_timeout!r} is not a number of "
-                f"seconds.") from None
-
-    engine = OpenAICompatibleIntentModel(model, endpoint, timeout)
+    head = spec.split(":", 1)[0].strip().lower()
+    if head == "node":
+        return _node_from(env, spec, endpoint, timeout)
+    if (env.get(INTENT_FALLBACK_VAR) or "").strip():
+        raise IntentModelError(
+            f"{INTENT_FALLBACK_VAR} is set but {INTENT_MODEL_VAR}={spec!r} does "
+            f"not ask the node: a fallback is the local model used when the node "
+            f"does not answer, and here there is no node to fall back from. Set "
+            f"{INTENT_MODEL_VAR}=node: or unset {INTENT_FALLBACK_VAR}.")
+    engine = _openai_from(spec, endpoint, timeout, INTENT_MODEL_VAR)
     if engine.local:
         log.info("intent: %s", engine.describe())
     else:
@@ -1025,6 +1345,86 @@ def intent_model_from_env(environ: Optional[Dict[str, str]] = None
             "dictates will leave this node. Design note §5 calls that an "
             "incident, not a fallback — if it is deliberate, it is at least now "
             "on the record.", endpoint)
+    return engine
+
+
+def _timeout_from(env: Dict[str, str]) -> float:
+    raw_timeout = (env.get(INTENT_TIMEOUT_VAR) or "").strip()
+    if not raw_timeout:
+        return 8.0
+    try:
+        return float(raw_timeout)
+    except ValueError:
+        raise IntentModelError(
+            f"{INTENT_TIMEOUT_VAR}={raw_timeout!r} is not a number of "
+            f"seconds.") from None
+
+
+def _openai_from(spec: str, endpoint: str, timeout: float,
+                 var: str) -> OpenAICompatibleIntentModel:
+    """`openai:<model>` (o `<model>`) all'indirizzo `endpoint`, o il rifiuto."""
+    provider, _, model = spec.partition(":")
+    if not model:
+        provider, model = "openai", provider     # a bare model name
+    provider = provider.strip().lower()
+    model = model.strip()
+    if provider not in PROVIDERS or provider == "node":
+        raise IntentModelError(
+            f"{var}={spec!r} names the provider {provider!r}, which "
+            f"this build cannot speak here. It speaks: {', '.join(PROVIDERS)} — "
+            f"the node's switchboard (`node:`), or an OpenAI-compatible "
+            f"endpoint, which is what Ollama, llama.cpp, llamafile and vLLM all "
+            f"expose. Saying so beats pretending.")
+    if not model:
+        raise IntentModelError(f"{var}={spec!r} names no model.")
+    if not endpoint:
+        raise IntentModelError(
+            f"{var} names {model!r} but {INTENT_ENDPOINT_VAR} is "
+            f"not set, and there is NO DEFAULT — a default would be somebody's "
+            f"cloud, and an excavation's words must not leave it because a "
+            f"variable was missing (design note §5). Point it at the model on "
+            f"this node, e.g. http://127.0.0.1:11434/v1")
+    return OpenAICompatibleIntentModel(model, endpoint, timeout)
+
+
+def _node_from(env: Dict[str, str], spec: str, endpoint: str,
+               timeout: float) -> NodeFirst:
+    """`node:` — o `node:<ruolo>` per instradare le frasi con un altro ruolo.
+
+    Il ripiego locale è `EM_CHATBOT_INTENT_FALLBACK` + `EM_CHATBOT_INTENT_ENDPOINT`
+    e deve essere LOCALE: «non locale = incidente, non ripiego» (design note
+    §5). Un endpoint non locale come ripiego girerebbe intorno all'avviso che il
+    nodo darebbe per lo stesso servizio — si rifiuta all'avvio, dove qualcuno
+    guarda.
+    """
+    role = spec.split(":", 1)[1].strip() if ":" in spec else ""
+    role = role or PARSE_ROLE
+    if role not in ROLES:
+        raise IntentModelError(
+            f"{INTENT_MODEL_VAR}={spec!r} asks the node for the role {role!r}, "
+            f"which the node's switchboard does not know. Roles: "
+            f"{', '.join(ROLES)}. A model is never named here: the node chooses "
+            f"it.")
+    fallback_spec = (env.get(INTENT_FALLBACK_VAR) or "").strip()
+    fallback: Optional[OpenAICompatibleIntentModel] = None
+    if fallback_spec:
+        fallback = _openai_from(fallback_spec, endpoint, timeout, INTENT_FALLBACK_VAR)
+        if not fallback.local:
+            raise IntentModelError(
+                f"{INTENT_FALLBACK_VAR} would fall back to {endpoint}, which is "
+                f"NOT local. When the node does not answer, a phone may use the "
+                f"model beside it — not a service somewhere else: that would be "
+                f"the node's warning walked around (design note §5: an incident, "
+                f"not a fallback). Point it at a model on this machine or its "
+                f"LAN, or unset it.")
+    elif endpoint:
+        raise IntentModelError(
+            f"{INTENT_ENDPOINT_VAR} is set but {INTENT_FALLBACK_VAR} is not: with "
+            f"{INTENT_MODEL_VAR}=node: the endpoint is the LOCAL FALLBACK, and it "
+            f"needs the model it serves (e.g. openai:llama3.2). Set it, or unset "
+            f"the endpoint.")
+    engine = NodeFirst(NodeAskModel(timeout=timeout, parse_role=role), fallback)
+    log.info("intent: %s", engine.describe())
     return engine
 
 

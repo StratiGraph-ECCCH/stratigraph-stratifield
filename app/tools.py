@@ -360,8 +360,33 @@ def _process_node(kind: str, author: Optional[str], about: str,
                  # s3Dgraphy dev28 (decision 12): the language a node is born in
                  # travels in the op, decided by its producer. This description is
                  # written by THIS code, in Italian: it is born `it`.
-                 "lang": PROCESS_TEXT_LANG},
+                 "lang": PROCESS_TEXT_LANG,
+                 **_model_provenance()},
     }
+
+
+def _model_provenance() -> Dict[str, Any]:
+    """CHI HA RISPOSTO, sull'atto (30 novembre 2026): se in questa richiesta
+    ha risposto un modello — il nodo, o il ripiego locale — il processo lo
+    porta, con la ricevuta del nodo (`model_call`) quando c'è. Gli stessi nomi
+    che il nodo scrive nei fatti del DTC di un file depositato con quella
+    ricevuta, così un atto e un file si leggono allo stesso modo."""
+    from .intent import last_call
+
+    call = last_call()
+    if not call:
+        return {}
+    by = call.get("answered_by") or {}
+    out: Dict[str, Any] = {}
+    if by.get("id"):
+        out["model"] = str(by["id"])
+    if by.get("runs_at"):
+        out["model_runs_at"] = str(by["runs_at"])
+    if "sovereign" in by:
+        out["model_sovereign"] = bool(by.get("sovereign"))
+    if call.get("call_ref"):
+        out["model_call"] = str(call["call_ref"])
+    return out
 
 
 #: the language of the sentences this service writes into its D7 (`_process_node`)
@@ -1648,8 +1673,26 @@ def make_translate_text(graph_writer, translator=None) -> ToolDescriptor:
         except T.TraduzioneError as wrong:
             return ToolResult(ok=False, message=str(wrong))
 
-        said = translator.translate(source["text"], source=source["from_lang"] or "und",
-                                    target=lang)
+        from .intent import ExternalModelWarning, _ASKING
+        asking = _ASKING.get()
+        if asking is not None and asking.accept_external is False:
+            return ToolResult(
+                ok=False,
+                message=("Non l'ho mandato fuori dall'ecosistema: nessun "
+                         "modello l'ha letto, e nessuna traduzione è scritta."),
+                data={"reason": "declined-external",
+                      "avviso_esterno": {"declined": True}})
+        try:
+            said = translator.translate(source["text"],
+                                        source=source["from_lang"] or "und",
+                                        target=lang)
+        except ExternalModelWarning as warned:
+            # L'AVVISO SI MOSTRA, NON SI INGOIA: il ruolo è coperto solo da un
+            # servizio di terzi e il nodo non l'ha chiamato. La frase del nodo
+            # così com'è; un sì rimanda con `accept_external: true`.
+            return ToolResult(ok=False, message=warned.message,
+                              data={"reason": "external-warning",
+                                    "avviso_esterno": warned.as_dict()})
         if not said or not str(said).strip():
             return ToolResult(
                 ok=False,
