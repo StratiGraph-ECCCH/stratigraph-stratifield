@@ -223,7 +223,8 @@
 :root:not([data-access]) .fieldtabs { display: none !important; }
 /* la scelta della stanza sul telefono: sotto la barra, che lì è su due righe */
 #surface[data-sg-mode="phone"] .roompop { inset-block-start: 5.9rem; inset-inline: 8px; width: auto; }
-#room-pop-host > .hint, #room-pop-host .room-other { margin-inline: var(--sg-space-3); }
+#room-pop-host > .hint, #room-pop-host .room-other,
+#room-pop-host .room-who { margin-inline: var(--sg-space-3); }
 
 /* il titolo lungo dello standard sopra il foglio, sul tablet: lo dice il menu
    «Scheda» (come alla scrivania, C.5); resta «Svuota la scheda» */
@@ -346,3 +347,14 @@
   color: var(--sg-muted); font-size: var(--sg-text-xs); line-height: 1.35;
 }
 .inroom-apart .navitem { color: var(--sg-muted); }
+
+/* IL TELEFONO E IL TABLET RESTANO A RAFFICHE (1 dicembre): niente interruttore
+   «seduto» e niente elenco dei presenti. Chi detta con le mani sporche non si
+   chiede «chi è collegato» ma «sto per pestare i piedi a qualcuno», e quella
+   risposta è un avviso nel momento in cui scrive — non questo pannello. */
+#surface[data-sg-mode="phone"] .room-seat,
+#surface[data-sg-mode="phone"] #room-seat-says,
+#surface[data-sg-mode="phone"] .room-who,
+#surface[data-sg-mode="tablet"] .room-seat,
+#surface[data-sg-mode="tablet"] #room-seat-says,
+#surface[data-sg-mode="tablet"] .room-who { display: none; }

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -43,6 +44,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import (APIRouter, Body, FastAPI, File, Form, HTTPException,
                      Request, UploadFile)
 from fastapi.responses import HTMLResponse, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from . import assets, handoff
@@ -64,6 +66,7 @@ from .speech import stt_from_env
 from .tools import build_registry
 from .scrivani import NotTrusted, Scrivani
 from .writer import AccessRefused, LocalWriter, RoomRefused, RoomWriter
+from .writer import BURSTS, SEATED
 from .writer import describe as writer_describe
 from .writer import rooms_listed
 from .writer import writer_from_env
@@ -110,8 +113,14 @@ async def _lifespan(_app: FastAPI):
     si siede alla prima occasione utile (`_seated`), e nel frattempo il servizio
     lavora sul container locale — che è il ponte già costruito.
     """
-    sit = getattr(WRITER, "_seated", None)
+    # SOLO SE IL NODO L'HA DICHIARATO (1 dicembre): `EM_STRATIFIELD_SEAT=seated`
+    # è il nodo headless che sta davvero nella stanza. Senza, consegna a
+    # raffiche come tutti quelli che non dichiarano niente — un nodo muto non
+    # occupa un posto nel roster degli altri.
+    sit = (getattr(WRITER, "_seated", None)
+           if getattr(WRITER, "seat_mode", None) == SEATED else None)
     if sit is not None:
+        WRITER.declare_seated(None)
         try:
             sit()
             log.info("seduti nella stanza")
@@ -122,10 +131,7 @@ async def _lifespan(_app: FastAPI):
         # rete. Senza, «seduto» durerebbe fino al primo singhiozzo.
         # Dal 12 ottobre col rientro dello SCRIVANO (`RoomWriter.keep_seated`),
         # che attraversa la coda: il socket da solo non la consegnava.
-        seat = (getattr(WRITER, "keep_seated", None)
-                or getattr(getattr(WRITER, "session", None), "keep_seated", None))
-        if seat is not None:
-            seat()
+        # (`declare_seated` qui sopra lo ha già messo, col battito)
     yield
     leave = getattr(WRITER, "close", None)
     if leave is not None:
@@ -145,6 +151,43 @@ app = FastAPI(
             "DTC-attributed write on the shared graph.",
     description=__doc__,
 )
+
+#: GLI SCRIVANI CHE QUESTA RICHIESTA HA USATO — riempita da `_scope_of`, letta
+#: da `_leave_the_room_after` quando la risposta è pronta. Una lista e non un
+#: valore: il contesto si copia nel thread della rotta, l'oggetto no.
+_TOUCHED: "contextvars.ContextVar[Optional[List[Any]]]" = contextvars.ContextVar(
+    "stratifield_touched", default=None)
+
+
+def _touch(writer: Any) -> None:
+    touched = _TOUCHED.get()
+    enter = getattr(writer, "enter_request", None)
+    if touched is None or enter is None:
+        return
+    enter()
+    touched.append(writer)
+
+
+@app.middleware("http")
+async def _leave_the_room_after(request: Request, call_next):
+    """A RAFFICHE, il socket si chiude quando finisce l'atto che l'ha aperto.
+
+    Il confine è la richiesta, e non l'operazione: una scheda è molte
+    operazioni, una dettatura legge e poi scrive, e chiudere in mezzo vorrebbe
+    dire rientrare (e ricomparire nel roster) tre volte per un gesto solo. Chi
+    ha dichiarato di sedere (`RoomWriter.declare_seated`) non passa di qui: il
+    suo posto lo decide la dichiarazione.
+    """
+    touched: List[Any] = []
+    token = _TOUCHED.set(touched)
+    try:
+        return await call_next(request)
+    finally:
+        _TOUCHED.reset(token)
+        for writer in touched:
+            if writer.leave_request() == 0 and writer.seat_mode != SEATED:
+                # chiudere aspetta il lettore (fino a un secondo): non nel loop
+                await run_in_threadpool(writer.pass_by)
 
 #: Built at import, so a misconfiguration fails at STARTUP rather than in a
 #: trench. The order matters: the writer may refuse (a room with no token).
@@ -1572,6 +1615,7 @@ def _scope_of(who: Optional[str], bearer: str, server: str, room: str) -> Scope:
         # NESSUNA PERSONA — il modo sviluppo, o un nodo headless: lo scrivano del
         # nodo, come è sempre stato. Senza un nome non si scrive niente nella
         # stanza (i tool rifiutano), quindi non c'è niente da attribuire.
+        _touch(WRITER)
         return Scope(who=None, writer=WRITER, registry=REGISTRY,
                      server=getattr(WRITER, "base_url", None),
                      room=getattr(WRITER, "room_id", None))
@@ -1591,6 +1635,7 @@ def _scope_of(who: Optional[str], bearer: str, server: str, room: str) -> Scope:
         # già quello del token (`created_by` dal `_author` di ogni richiesta)
         return Scope(who=who, writer=WRITER, registry=REGISTRY)
     writer, registry = SCRIVANI.writer(who, bearer, where)
+    _touch(writer)
     return Scope(who=who, writer=writer, registry=registry,
                  server=where.server, room=where.room)
 
@@ -1623,7 +1668,7 @@ def _refused(problem: Exception) -> HTTPException:
     return HTTPException(status_code=403, detail=str(problem))
 
 
-def _room_view(scope: Scope, *, enter: bool) -> Dict[str, Any]:
+def _room_view(scope: Scope, *, enter: bool, sit: bool = False) -> Dict[str, Any]:
     """Dove scrive questa persona, con quale ruolo, e cosa le è rimasto indietro.
 
     `enter` apre la sessione per SAPERE il ruolo: è la stanza che lo dice alla
@@ -1644,24 +1689,46 @@ def _room_view(scope: Scope, *, enter: bool) -> Dict[str, Any]:
     if not isinstance(writer, RoomWriter):
         stato["role"] = "local"
         return stato
-    if enter:
+    def by_rest(perche: str) -> bool:
+        # IN CAMPO il socket può mancare con la porta REST aperta: si chiede a
+        # lei il ruolo, e si resta corrispondenti (`seated` falso). Torna vero
+        # se la porta ha dato una risposta (un ruolo, o un rifiuto).
+        porta = writer.role_by_rest()
+        if porta["status"] == 200:
+            ruolo = porta["role"]
+            stato.update(role=ruolo, via="rest",
+                         can_write=ruolo in ("editor", "admin", "owner"))
+            return True
+        if porta["status"] in (401, 403):
+            stato.update(member=False, can_write=False,
+                         refused=writer.last_access_refusal)
+            return True
+        stato.update(reachable=False, refused=None, unreachable=perche)
+        return False
+
+    asked = tried = False
+    if enter and not sit and writer.seat_mode != SEATED:
+        # A RAFFICHE IL RUOLO SI CHIEDE PRIMA ALLA PORTA REST, non sedendosi.
+        # Questa rotta la chiama il battito della pagina ogni otto secondi:
+        # aprire il socket per saperlo vorrebbe dire entrare e uscire dalla
+        # stanza otto volte al minuto — una riga che lampeggia nel roster degli
+        # altri, che è peggio di nessuna riga. Solo se la porta REST non dà
+        # risposta si prova il socket, come atto (chiuso a fine richiesta).
+        # «Scrivi qui» invece si siede subito (`sit`): è un gesto raro.
+        asked = by_rest("la porta REST della stanza non risponde")
+        tried = True
+        if not asked:
+            stato.update(reachable=True, unreachable=None)
+    if enter and not asked:
         try:
             writer._seated(write=False)
         except RoomRefused as chiusa:
             stato.update(member=False, can_write=False, refused=str(chiusa))
         except Exception as lontana:   # noqa: BLE001 — rete, relay giù
-            # IN CAMPO il socket può mancare con la porta REST aperta: si
-            # chiede a lei il ruolo, e si resta corrispondenti (`seated` falso)
-            porta = writer.role_by_rest()
-            if porta["status"] == 200:
-                ruolo = porta["role"]
-                stato.update(role=ruolo, via="rest",
-                             can_write=ruolo in ("editor", "admin", "owner"))
-            elif porta["status"] in (401, 403):
-                stato.update(member=False, can_write=False,
-                             refused=writer.last_access_refusal)
+            if not tried:
+                by_rest(f"{type(lontana).__name__}: {lontana}")
             else:
-                stato.update(reachable=False, refused=None,
+                stato.update(reachable=False,
                              unreachable=f"{type(lontana).__name__}: {lontana}")
     if stato.get("via") != "rest":
         stato["role"] = writer.role
@@ -1684,6 +1751,8 @@ def _room_view(scope: Scope, *, enter: bool) -> Dict[str, Any]:
                              refused=writer.last_access_refusal)
                 writer.session.close(quiet=True)
     stato["seated"] = bool(writer.session.seated)
+    #: COME questa persona sta nella stanza da qui: `seated` o `bursts`
+    stato["seat"] = writer.seat_state()
     #: la coda DI QUESTA PERSONA per questa stanza, e perché non si svuota
     bridge = writer.bridge
     stato["pending"] = len(bridge) if bridge is not None else 0
@@ -1785,7 +1854,7 @@ def point_at(request: Request, body: PointAt = Body(...)) -> Dict[str, Any]:
             status_code=400,
             detail="serve un link di consegna, oppure un server e una stanza.")
     scope = _scope_of(who, _bearer(request), dove["server"], dove["room"])
-    stato = _room_view(scope, enter=True)
+    stato = _room_view(scope, enter=True, sit=True)
     if not stato["reachable"]:
         raise HTTPException(
             status_code=502,
@@ -1827,6 +1896,102 @@ def unpoint(request: Request) -> Dict[str, Any]:
            f"in coda: ripartono quando torni nella loro stanza."
            if stato["queues"] else ""))
     return stato
+
+
+#: QUANTO VALE UNA DICHIARAZIONE «SEDUTO», in secondi, se nessuno la rinnova.
+#: La pagina la rinnova a un terzo di questo (`refresh_every` nella risposta, e
+#: non un numero scritto nella pagina). Novanta perché un browser rallenta i
+#: timer di una scheda nascosta fino a uno al minuto — e chi lavora in EMStudio
+#: accanto è ancora seduto — mentre una pagina chiusa senza salutare deve
+#: uscire dal roster entro un minuto e mezzo, non venti.
+SEAT_LEASE = float(stratifield("SEAT_LEASE") or 90)
+
+
+class SeatAsk(BaseModel):
+    """Come chi chiama sta nella stanza: `seated` o `bursts`."""
+
+    mode: str = Field(default=BURSTS, description="seated | bursts")
+
+
+def _seat_answer(scope: Scope, writer: RoomWriter) -> Dict[str, Any]:
+    stato = writer.seat_state()
+    stato.update(ok=True, room=scope.room, lease_seconds=SEAT_LEASE,
+                 refresh_every=round(SEAT_LEASE / 3, 1))
+    return stato
+
+
+@v1.post("/room/seat", tags=["room"])
+def declare_seat(request: Request, body: SeatAsk = Body(...)) -> Dict[str, Any]:
+    """«Sono seduto a questo computer», oppure «consegno e me ne vado».
+
+    **Una dichiarazione, mai un'euristica.** La pagina la manda solo quando
+    chi la usa ha acceso l'interruttore, e la rinnova finché resta aperta: il
+    posto dura quanto la dichiarazione (`SEAT_LEASE`), non quanto la rete regge.
+    Prendere il posto può fallire — la stanza è giù — e non è un errore di
+    questa rotta: la dichiarazione resta, e il nodo rientra quando può, finché
+    vale.
+    """
+    mode = (body.mode or "").strip().lower()
+    if mode not in (SEATED, BURSTS):
+        raise HTTPException(status_code=400,
+                            detail="mode è «seated» oppure «bursts».")
+    scope = _scope(request)
+    writer = scope.writer
+    if not isinstance(writer, RoomWriter):
+        return {"ok": True, "mode": BURSTS, "seated": False, "room": None,
+                "message": "Questo nodo scrive nel container locale: non c'è "
+                           "nessuna stanza in cui sedersi."}
+    if mode == BURSTS:
+        writer.declare_bursts()
+        return _seat_answer(scope, writer)
+    writer.declare_seated(SEAT_LEASE)
+    try:
+        writer._seated(write=False)
+    except RoomRefused as chiusa:
+        writer.declare_bursts()
+        raise _refused(chiusa) from None
+    except Exception:             # noqa: BLE001 — il sorvegliante rientrerà
+        pass
+    return _seat_answer(scope, writer)
+
+
+@v1.delete("/room/seat", tags=["room"])
+def leave_seat(request: Request) -> Dict[str, Any]:
+    """Mi alzo: la pagina si chiude, o si spegne l'interruttore. Il socket si
+    chiude adesso e la riga esce dal roster degli altri."""
+    scope = _scope(request)
+    writer = scope.writer
+    if not isinstance(writer, RoomWriter):
+        return {"ok": True, "mode": BURSTS, "seated": False, "room": None}
+    writer.declare_bursts()
+    return _seat_answer(scope, writer)
+
+
+@v1.get("/room/who", tags=["room"])
+def who_is_in_the_room(request: Request, since: str = "") -> Dict[str, Any]:
+    """Chi c'è nella stanza di chi chiama — `GET /v1/rooms/{room}/who` della
+    stanza, chiesto con la sua firma e ridato com'è.
+
+    **Una lettura, non una presenza**: passa dalla porta REST e non apre il
+    socket, quindi chiedere chi c'è non mette chi chiede fra quelli che ci
+    sono. Le liste (`seated`, `wrote_recently`, `left`) non si fondono qui: le
+    tiene separate il server, e la pagina le disegna separate.
+    """
+    scope = _scope(request)
+    writer = scope.writer
+    if not isinstance(writer, RoomWriter):
+        return {"room": None, "seated": [], "wrote_recently": [], "left": [],
+                "beat": {}, "counts": {}}
+    try:
+        detto = writer.who_is_here(since=since)
+    except AccessRefused as chiusa:
+        raise _refused(chiusa) from None
+    except Exception as lontana:  # noqa: BLE001
+        raise HTTPException(
+            status_code=502,
+            detail=f"La stanza non ha risposto: {type(lontana).__name__}") from None
+    detto["room"] = scope.room
+    return detto
 
 
 @v1.post("/room/deliver", tags=["room"])

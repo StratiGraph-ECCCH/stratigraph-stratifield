@@ -958,5 +958,20 @@
 .room-other .row { display: flex; gap: 6px; margin: 6px 0; }
 .room-other input { flex: 1; min-width: 0; }
 .room-back { font-size: var(--sg-text-sm); }
+/* Come sto nella stanza da qui, e chi c'è (1 dicembre). Un identificatore si
+   legge come tale — monospazio — e non come il nome di una persona. */
+.room-seat { display: flex; align-items: center; gap: 8px;
+             margin: 10px var(--sg-space-3) 0; font-weight: 600; }
+#nav-room > .room-who { margin-inline: var(--sg-space-3); }
+.room-who { margin-top: 10px; }
+.room-who summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.who-title { margin: 8px 0 2px; font-size: var(--sg-text-sm); color: var(--sg-muted); }
+.who-list { list-style: none; margin: 0; padding: 0; }
+.who-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 3px 0; }
+.who-row[data-state="quiet"] .who-name { opacity: .65; }
+.who-id { font-family: var(--sg-font-mono, ui-monospace, monospace); font-size: var(--sg-text-sm); }
+.who-role, .who-when { font-size: var(--sg-text-sm); color: var(--sg-muted); }
+.who-badge { font-size: var(--sg-text-sm); padding: 0 6px;
+             border: 1px solid currentColor; border-radius: var(--sg-radius, 8px); }
 .indice-altri { margin-top: 8px; }
 .indice-altri summary { cursor: pointer; padding: 10px 14px; color: var(--sg-muted); }

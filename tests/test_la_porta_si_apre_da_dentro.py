@@ -388,6 +388,11 @@ def test_si_torna_al_posto_del_nodo_e_le_sessioni_si_chiudono(client, realm,
         client.post("/v1/room", json={"server": indirizzo, "room": "A"},
                     headers=_con(realm, DEV))
         [mio] = scrivani.mine(DEV)
+        # A RAFFICHE (il difetto, dal 1 dicembre) provare la porta non lascia
+        # un posto: si entra, si legge il ruolo, si esce
+        assert not mio.session.seated
+        client.post("/v1/room/seat", json={"mode": "seated"},
+                    headers={**_con(realm, DEV), **_qui(indirizzo, "A")})
         assert mio.session.seated
         indietro = client.delete("/v1/room", headers=_con(realm, DEV))
         assert indietro.status_code == 200, indietro.text
@@ -412,7 +417,12 @@ def test_ognuno_legge_DOVE_scrive_LUI(client, realm, nodo):
         salute = client.get("/health").json()
         assert DEV not in json.dumps(salute) and VIEWER not in json.dumps(salute), (
             "/health è pubblica: chi lavora qui non si dice a chi non firma")
-        assert salute["seated"] is True, "la rete verso la stanza c'è"
+        # nessuno ha DICHIARATO di sedere: a raffiche nessuno occupa un posto
+        assert salute["seated"] is False
+        client.post("/v1/room/seat", json={"mode": "seated"},
+                    headers={**_con(realm, DEV), **_qui(indirizzo, "A")})
+        assert client.get("/health").json()["seated"] is True, (
+            "chi ha dichiarato di sedere siede")
 
 
 # ═══ 7 · la porta si prova PRIMA di scambiare lo scrivano ════════════════════

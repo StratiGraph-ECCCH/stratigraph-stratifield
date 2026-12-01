@@ -317,9 +317,13 @@ def test_IL_VIEWER_legge_la_stanza_e_la_sua_scrittura_e_refused(client, realm, n
 
 
 def test_IL_RUOLO_TOLTO_MENTRE_SI_E_DENTRO(client, realm, nodo):
+    """«Dentro» vuol dire SEDUTA (dal 1 dicembre lo si dichiara): con il
+    socket tenuto, la revoca arriva come `denied` alla scrittura."""
     with RoleRelay({ANNA: "editor"}) as stanza:
         nodo[1].trusted[stanza.url] = stanza.url
         anna = realm(ANNA)
+        assert client.post("/v1/room/seat", json={"mode": "seated"},
+                           headers=_h(anna, stanza.url)).json()["seated"]
         assert client.post("/v1/say", json={"transcript": US.format(n=1)},
                            headers=_h(anna, stanza.url)).json()["ok"]
         stanza.roles.pop(ANNA)                  # l'owner la toglie
@@ -402,7 +406,10 @@ def test_IN_CAMPO_col_ruolo_tolto_la_coda_RESTA_e_la_rotta_lo_dice(
         # …e quando il ruolo torna, la coda parte
         porta.revoked.clear()
         detto = client.post("/v1/room/deliver", headers=_h(anna, porta.url)).json()
-        assert detto["ok"] is True and detto["delivered"] == 1, detto
+        # parte DA SOLA o col bottone: il corriere delle raffiche può averla già
+        # consegnata (1 dicembre). Quello che conta è che sia partita una volta.
+        assert detto["ok"] is True and detto["left"] == 0, detto
+        assert [(chi, n) for chi, _, n in porta.received] == [(ANNA, 1)]
 
 
 # ═══ 5 · la coda è per persona ═══════════════════════════════════════════════
@@ -428,7 +435,8 @@ def test_IL_SILENZIO_chiude_la_sessione_di_chi_se_n_e_andato(client, realm, nodo
     sedere a suo nome è la bugia che la presenza esiste per non dire."""
     with RoleRelay({ANNA: "editor"}) as stanza:
         nodo[1].trusted[stanza.url] = stanza.url
-        client.get("/v1/room", headers=_h(realm(ANNA), stanza.url))
+        client.post("/v1/room/seat", json={"mode": "seated"},
+                    headers=_h(realm(ANNA), stanza.url))
         [suo] = nodo[1].mine(ANNA)
         assert suo.session.seated
         import time
@@ -445,6 +453,8 @@ def test_LA_REVOCA_SI_VEDE_A_UNO_SGUARDO_non_al_primo_rifiuto(client, realm, nod
     with RoleRelay({ANNA: "editor"}) as stanza:
         nodo[1].trusted[stanza.url] = stanza.url
         anna = realm(ANNA)
+        client.post("/v1/room/seat", json={"mode": "seated"},
+                    headers=_h(anna, stanza.url))
         prima = client.get("/v1/room", headers=_h(anna, stanza.url)).json()
         assert prima["role"] == "editor" and prima["member"] is True
         [suo] = nodo[1].mine(ANNA)

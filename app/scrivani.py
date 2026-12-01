@@ -38,7 +38,9 @@ mapper di pubblico): è fatto per quella stanza, non è preso in prestito.
 
 * **la coda** è per (stanza, persona) (`bridge_for(…, who=)`): un'operazione in
   coda non porta l'autore, e consegnata col token di un altro diventerebbe sua;
-* **la presenza** è vera: nella stanza siede chi scrive, non il nodo. E quando
+* **la presenza** è vera: nella stanza siede chi scrive, non il nodo — e solo se
+  ha dichiarato di sedere (dal 1 dicembre: il computer a bordo campo sì, il
+  telefono no, vedi `writer.SEATED`). E quando
   quella persona tace per `idle_after` secondi la sua sessione si chiude —
   il nodo non può rinnovarle il token, e sedere a nome di qualcuno che se n'è
   andato è la bugia che la presenza esiste per non dire;
@@ -191,13 +193,20 @@ class Scrivani:
             else:
                 entry[0].renew(bearer)
                 entry[2] = time.monotonic()
-        # SEDUTO E SORVEGLIATO, come lo scrivano del nodo: quando la stanza
-        # torna, la coda di questa persona parte da sola (prova 8 del tavolo,
-        # 12 ottobre — senza, aspettava «consegna ora»). A ogni uso, perché
-        # `sweep` o un'uscita chiudono la sessione e spengono il sorvegliante.
-        keep = getattr(entry[0], "keep_seated", None)
-        if keep is not None:
-            keep()
+        # SEDUTO SOLO SE DICHIARATO (1 dicembre). Fino a ieri qui ogni uso
+        # rimetteva il sorvegliante, per tutti: un telefono che aveva dettato
+        # una nota restava nel roster della stanza — e ci tornava da solo a ogni
+        # buco di rete — finché `sweep` non lo chiudeva venti minuti dopo. Era
+        # la presenza falsa che la regola delle raffiche esiste per evitare.
+        #
+        # Adesso: chi ha dichiarato «seduto» (`RoomWriter.declare_seated`, dalla
+        # pagina) ritrova qui il suo sorvegliante se `sweep` o un'uscita
+        # gliel'hanno spento, finché la dichiarazione vale; chi non ha
+        # dichiarato niente consegna e se ne va (`RoomWriter.pass_by`, alla fine
+        # della richiesta), e la sua coda parte col corriere, non col posto.
+        rearm = getattr(entry[0], "rearm", None)
+        if rearm is not None:
+            rearm()
         return entry[0], entry[1]
 
     def mine(self, who: str) -> List[Any]:

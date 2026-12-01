@@ -784,6 +784,33 @@ _META = frozenset({
 })
 
 
+#: ── I DUE MODI DI STARE NELLA STANZA (1 dicembre 2026) ───────────────────
+#:
+#: **Seduto** — il computer a bordo campo: il socket resta aperto fra un atto e
+#: l'altro, il nodo è nel roster e batte `still_here`. Lo si DICHIARA, e la
+#: dichiarazione scade se nessuno la rinnova: un posto che sopravvive a chi lo
+#: ha chiesto è un fantasma nel roster degli altri.
+#:
+#: **A raffiche** — il telefono, e il difetto: il socket si apre per un atto e
+#: si chiude alla fine della richiesta che l'ha voluto. Nessuna riga nel roster
+#: fra un atto e l'altro; chi vuole sapere chi c'è lo chiede (`/who`).
+#:
+#: Mai dedotto dalla rete che regge o dallo schermo grande: un nodo che si crede
+#: seduto quando non lo è rimette in piedi il difetto che le raffiche evitano.
+SEATED = "seated"
+BURSTS = "bursts"
+SEAT_MODES = (SEATED, BURSTS)
+
+
+def seat_mode_from_env(environ: Optional[Dict[str, str]] = None) -> str:
+    """Il modo dello scrivano DEL NODO (headless), dalla sua configurazione:
+    `EM_STRATIFIELD_SEAT=seated`. Qualunque altra cosa, o niente, è a raffiche:
+    un nodo che non dichiara niente non occupa un posto nella stanza."""
+    env = environ if environ is not None else os.environ
+    said = (stratifield("SEAT", env) or "").strip().lower()
+    return SEATED if said == SEATED else BURSTS
+
+
 class RoomWriter:
     """An StratiGraph Server room: what is written here appears in EMStudio, live.
 
@@ -799,11 +826,22 @@ class RoomWriter:
     nothing looked broken is that the fallback is good. Found by reading, not by
     a bug report, which is the worst way for it to have been found.
 
-    The socket is opened per act and closed after it. A field assistant speaks in
-    bursts minutes apart, and a connection held open across them would be a
-    presence claim ("somebody is in this room") that is not true — presence is
-    ephemeral by design, and a phone in a pocket must not appear in the roster.
-    P4.3's persistent client is EMStudio's job, not this one's.
+    **Two ways of being in the room, declared, never inferred** (1 Dec 2026,
+    `SEATED` / `BURSTS` above). A field assistant on a phone speaks in bursts
+    minutes apart, and a connection held open across them would be a presence
+    claim ("somebody is in this room") that is not true — a phone in a pocket
+    must not appear in the roster. So by default the socket is opened for an act
+    and closed when the request that wanted it ends (`pass_by`).
+
+    The computer at the edge of the trench is another animal: it stays on, it has
+    power and network, and somebody sits in front of it working in the graph.
+    There presence is TRUE, and it is exactly what the others need to know. That
+    one declares itself seated (`declare_seated`): the socket stays open, the
+    node beats `still_here` at the cadence the room declared, and the seat lasts
+    as long as the declaration is renewed — not one second longer.
+
+    This object keeps its session open after an act either way; WHEN it closes
+    is decided by the mode, at the boundary of a request.
     """
 
     def __init__(self, base_url: str, room_id: str, token: str, *,
@@ -1048,7 +1086,28 @@ class RoomWriter:
         with urllib.request.urlopen(chiesta, timeout=self.timeout) as risposta:
             return json.loads(risposta.read().decode("utf-8"))
 
-    # ── il posto a sedere ───────────────────────────────────────────────────
+    def who_is_here(self, *, since: str = "") -> Dict[str, Any]:
+        """Chi c'è nella stanza: `GET /v1/rooms/{room}/who`, con la firma di chi
+        scrive. Dalla porta REST e non dal socket, per la stessa ragione di
+        `chat`: è una lettura — e chiederla sedendosi metterebbe chi chiede fra
+        quelli che ci sono. Un 401/403 è un rifiuto della persona."""
+        import urllib.error
+
+        url = (f"{self.base_url}/v1/rooms/"
+               f"{urllib.parse.quote(self.room_id)}/who")
+        if since:
+            url += "?" + urllib.parse.urlencode({"since": since})
+        chiesta = urllib.request.Request(
+            url, headers={"Authorization": f"Bearer {self._token}"})
+        try:
+            with urllib.request.urlopen(chiesta, timeout=self.timeout) as risposta:
+                return json.loads(risposta.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as rifiuto:
+            if rifiuto.code in (401, 403):
+                detail = _said(rifiuto.read().decode("utf-8", "replace"))[:200]
+                raise self._access(f"la stanza non ti dice chi c'è "
+                                   f"({rifiuto.code}): {detail}") from None
+            raise
 
     # ── il token della persona ─────────────────────────────────────────────
 
@@ -1164,6 +1223,154 @@ class RoomWriter:
         `POST /room/deliver` → «Consegnate 12».
         """
         self.session.keep_seated(reopen=self._reseat)
+
+    # ── seduto o a raffiche ─────────────────────────────────────────────────
+
+    @property
+    def seat_mode(self) -> str:
+        return self.__dict__.get("_seat_mode", BURSTS)
+
+    @seat_mode.setter
+    def seat_mode(self, mode: str) -> None:
+        self.__dict__["_seat_mode"] = SEATED if mode == SEATED else BURSTS
+
+    def _still_seated(self) -> bool:
+        """Vale ancora la dichiarazione? Letta dal sorvegliante a ogni giro."""
+        if self.seat_mode != SEATED:
+            return False
+        until = self.__dict__.get("_seat_until")
+        return until is None or time.monotonic() < until
+
+    def declare_seated(self, lease: Optional[float] = None) -> Dict[str, Any]:
+        """SONO SEDUTO A QUESTO COMPUTER. Il posto si prende e si tiene.
+
+        `lease` è per quanti secondi vale la dichiarazione: la pagina la rinnova
+        mentre è aperta, e quando smette (chiusa, crollata, rete caduta fra la
+        pagina e il nodo) il sorvegliante si alza da solo allo scadere. `None`
+        vuol dire «finché qualcuno non chiude»: è il nodo headless, che l'ha
+        scritto nella sua configurazione.
+
+        Prendere il posto può fallire (stanza giù): la dichiarazione resta, e il
+        sorvegliante rientra col suo backoff finché vale — non oltre.
+        """
+        self.seat_mode = SEATED
+        self.__dict__["_seat_until"] = (None if lease is None
+                                        else time.monotonic() + float(lease))
+        self.session.keep_seated(reopen=self._reseat, while_=self._still_seated)
+        return self.seat_state()
+
+    def rearm(self) -> None:
+        """Il sorvegliante di un seduto, rimesso se qualcuno l'ha spento
+        (`sweep`, un'uscita) e la dichiarazione vale ancora. A raffiche, niente."""
+        if self._still_seated():
+            self.session.keep_seated(reopen=self._reseat,
+                                     while_=self._still_seated)
+
+    def declare_bursts(self) -> Dict[str, Any]:
+        """CONSEGNO E ME NE VADO. Il posto si lascia ADESSO e non si riprende
+        in sottofondo. Anche se un'altra richiesta della stessa persona sta
+        scrivendo: chi se ne va ha detto di andarsene, e quella scrittura, se
+        perde il socket a metà, finisce in coda — non persa."""
+        self.seat_mode = BURSTS
+        self.__dict__["_seat_until"] = None
+        self.session.stop_keeping()
+        self.session.close()
+        return self.seat_state()
+
+    def seat_state(self) -> Dict[str, Any]:
+        """Come sta questo scrivano nella stanza, per chi chiede."""
+        until = self.__dict__.get("_seat_until")
+        left = (None if until is None
+                else max(0.0, round(until - time.monotonic(), 1)))
+        return {"mode": self.seat_mode, "seated": bool(self.session.seated),
+                "lease_left": left,
+                "beat_every": self.session.beat_every,
+                "beats": self.session.beats}
+
+    # ── il confine di una richiesta ─────────────────────────────────────────
+
+    def _busy_lock(self) -> Any:
+        lock = self.__dict__.get("_busy_lock_")
+        if lock is None:
+            lock = self.__dict__.setdefault("_busy_lock_", threading.Lock())
+        return lock
+
+    @property
+    def busy(self) -> int:
+        return int(self.__dict__.get("_busy", 0))
+
+    def enter_request(self) -> None:
+        with self._busy_lock():
+            self.__dict__["_busy"] = self.busy + 1
+
+    def leave_request(self) -> int:
+        with self._busy_lock():
+            self.__dict__["_busy"] = max(0, self.busy - 1)
+            return self.busy
+
+    def pass_by(self) -> bool:
+        """La fine di un atto, A RAFFICHE: il socket si chiude e la riga esce
+        dal roster. Torna vero se ha chiuso qualcosa.
+
+        Se resta del lavoro in coda, parte il corriere (`keep_delivering`):
+        consegnare è un atto, e la coda deve partire da sola quando la stanza
+        torna — ma senza tenere il posto fra una consegna e l'altra.
+        """
+        if self.seat_mode == SEATED or self.busy:
+            return False
+        closed = bool(self.session.seated)
+        self.session.stop_keeping()
+        if closed:
+            self.session.close()
+        self.keep_delivering()
+        return closed
+
+    def _queued_ops(self) -> int:
+        return len(self.bridge) if self.bridge is not None else 0
+
+    def keep_delivering(self) -> None:
+        """Il corriere delle raffiche: finché la coda di QUESTA persona non è
+        vuota, prova a consegnarla, e dopo ogni tentativo lascia il posto.
+
+        È quello che il sorvegliante faceva per tutti (la prova 8 del 12
+        ottobre: la coda parte da sola al ritorno della stanza) senza la parte
+        che non vale per un telefono — restare seduti. Ha un backoff suo,
+        perché `deliver_pending` ripiega sulla porta REST e una stanza giù non
+        va martellata. Si ferma da solo a coda vuota, o a una porta chiusa.
+        """
+        if self.seat_mode == SEATED or not self._queued_ops():
+            return
+        courier = self.__dict__.get("_courier")
+        if courier is not None and courier.is_alive():
+            return
+        courier = threading.Thread(target=self._deliver_while_queued,
+                                   name="room-courier", daemon=True)
+        self.__dict__["_courier"] = courier
+        courier.start()
+
+    #: l'attesa del corriere fra due tentativi a vuoto: raddoppia fino al tetto
+    COURIER_WAIT = (2.0, 60.0)
+
+    def _deliver_while_queued(self) -> None:
+        wait, ceiling = self.COURIER_WAIT
+        first = True
+        while self.seat_mode != SEATED and self._queued_ops():
+            if not first:
+                time.sleep(wait)
+            first = False
+            if self.busy:
+                continue
+            before = self._queued_ops()
+            try:
+                self.deliver_pending()
+            except AccessRefused:
+                return            # una porta chiusa non si riapre insistendo
+            except Exception:     # noqa: BLE001 — riproverà
+                pass
+            if self.seat_mode != SEATED and not self.busy and self.session.seated:
+                self.session.close()
+            wait = (self.COURIER_WAIT[0] if self._queued_ops() < before
+                    else min(wait * 2, ceiling))
 
     def _reseat(self) -> None:
         """Il rientro del sorvegliante. Una porta chiusa gli si dice come
@@ -1683,6 +1890,19 @@ class RoomWriter:
         tolto — la coda RESTA, e il rifiuto sale come `AccessRefused` perché la
         persona lo legga.
         """
+        # UNA CONSEGNA ALLA VOLTA per scrivano: il corriere delle raffiche
+        # (`keep_delivering`) e un «consegna ora» che partono insieme dalla
+        # porta REST leggerebbero la stessa coda e la manderebbero due volte.
+        with self._deliver_lock():
+            return self._deliver_pending_locked()
+
+    def _deliver_lock(self) -> Any:
+        lock = self.__dict__.get("_deliver_lock_")
+        if lock is None:
+            lock = self.__dict__.setdefault("_deliver_lock_", threading.RLock())
+        return lock
+
+    def _deliver_pending_locked(self) -> Dict[str, Any]:
         # «consegna ora» vale anche per i timbri. Prima di tutto e senza
         # condizioni: quelli i cui byte sono ancora nella dispensa restano
         # indietro da soli (`not_yet`), e il rientro qui sotto li riprende.
@@ -1924,9 +2144,11 @@ def writer_from_env(environ: Optional[Dict[str, str]] = None, *,
                 "a handoff link is configured but no token: run the assistant's "
                 "sign-in (it follows the link and gets one), or set "
                 "EM_STRATIFIELD_TOKEN for a headless node.")
-        return RoomWriter(where["server"], where["room"], token, fallback=local,
+        made = RoomWriter(where["server"], where["room"], token, fallback=local,
                           bridge=bridge_for(local.path, where["room"]),
                           spool=spool)
+        made.seat_mode = seat_mode_from_env(env)
+        return made
 
     base = (env.get("EM_SERVER_URL") or "").strip()
     room = stratifield("ROOM", env)
@@ -1940,8 +2162,10 @@ def writer_from_env(environ: Optional[Dict[str, str]] = None, *,
         # IL PONTE ACCANTO AL CONTAINER: le due cose vivono la stessa vita, e
         # un nodo di cui si salva il volume si porta dietro sia la copia sia
         # quello che deve ancora partire.
-        return RoomWriter(base, room, token, fallback=local,
+        made = RoomWriter(base, room, token, fallback=local,
                           bridge=bridge_for(local.path, room), spool=spool)
+        made.seat_mode = seat_mode_from_env(env)
+        return made
     return local
 
 

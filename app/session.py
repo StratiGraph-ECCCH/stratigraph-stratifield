@@ -27,6 +27,14 @@ chiedere: non c'era più nessuno a chiedere.
 > **Una connessione non è una presenza.** Aprire, mandare e chiudere assomiglia
 > a partecipare fino al momento in cui qualcuno ti cerca.
 
+**E dal 1 dicembre: seduto SE DICHIARATO.** Questo file sa tenere un posto; se
+tenerlo lo decide chi lo possiede (`writer.SEATED` / `writer.BURSTS`). Il
+computer a bordo campo lo dichiara e resta, battendo `still_here` alla cadenza
+che la stanza dice alla porta; il telefono consegna e se ne va. Il sorvegliante
+che riprende il posto quando cade lo fa solo finché la dichiarazione vale
+(`keep_seated(while_=…)`): un riconnettersi senza fine è il modo elegante di
+diventare un fantasma nel roster degli altri.
+
 ════════════════════════════════════════════════════════════════════════════════
 ## PERCHÉ C'È UN THREAD, E PERCHÉ È PICCOLO
 
@@ -144,6 +152,20 @@ class RoomSession:
         #: frequenza con cui si ACCORGE.
         self._watch_every = 1.0
         self._wanted = False
+        #: FINCHÉ VALE IL POSTO, detto da chi l'ha chiesto (`keep_seated`):
+        #: una funzione che torna vero finché qualcuno sta davvero lavorando.
+        #: Quando torna falso il sorvegliante si alza e non riapre più — è ciò
+        #: che separa «seduto» da «fantasma che si riconnette all'infinito».
+        self._while: Optional[Callable[[], bool]] = None
+        #: IL BATTITO, con la cadenza che la stanza DICHIARA alla porta
+        #: (`host_info.presence.every_seconds`, e `beat.every_seconds` nei frame
+        #: `presence`). Mai un numero scritto qui: se la stanza non lo dice, non
+        #: si batte — un battito inventato è un battito sbagliato il giorno che
+        #: il server cambia la cadenza, e il nodo diventa `quiet` senza motivo.
+        self.beat_every: Optional[float] = None
+        self.beat_verb = "still_here"
+        self._last_said = 0.0
+        self.beats = 0
 
     # ── stato ───────────────────────────────────────────────────────────────
 
@@ -210,6 +232,7 @@ class RoomSession:
                     # unità. Adesso il rifiuto sta dove si SCRIVE
                     # (`RoomWriter._may_write`), con la stessa frase.
                     host = message.get("payload") or {}
+                    self._learn_beat(host.get("presence"))
         except SessionClosed:
             raise
         except Exception as exc:      # noqa: BLE001
@@ -238,6 +261,7 @@ class RoomSession:
 
         self._socket = socket
         self._opened_at = time.monotonic()
+        self._last_said = self._opened_at
         self._backoff = self._backoff_base
         self._not_before = 0.0
         self.last_refusal = None
@@ -246,7 +270,8 @@ class RoomSession:
         self._reader.start()
         return host
 
-    def keep_seated(self, reopen: Optional[Callable[[], Any]] = None) -> None:
+    def keep_seated(self, reopen: Optional[Callable[[], Any]] = None, *,
+                    while_: Optional[Callable[[], bool]] = None) -> None:
         """Riprendi il posto da solo, quando cade.
 
         **Senza questo, «seduto» dura fino al primo singhiozzo.** Misurato
@@ -263,10 +288,21 @@ class RoomSession:
         dispensa e il ponte. Senza, il sorvegliante riapriva il socket e la
         coda restava lì finché qualcuno non chiedeva «consegna ora» (prova 8
         del tavolo, 12 ottobre).
+
+        `while_` è FINO A QUANDO (1 dicembre): una funzione che dice se chi ha
+        chiesto il posto c'è ancora. Quando smette di dirlo, il sorvegliante
+        chiude la sessione e si ferma — la riga sparisce dal roster degli altri
+        e nessuno la rimette in piedi in sottofondo. Senza `while_` il posto
+        dura finché qualcuno lo chiude (`close()`), come prima: è il nodo
+        headless che lo ha dichiarato nell'ambiente.
+
+        Mentre siede, il sorvegliante BATTE (`still_here`) alla cadenza che la
+        stanza ha detto alla porta, quando nient'altro è stato detto da allora.
         """
         self._wanted = True
         if reopen is not None:
             self._reopen = reopen
+        self._while = while_
         if self._keeper is not None and self._keeper.is_alive():
             return
         self._keeper = threading.Thread(target=self._stay, name="room-seat",
@@ -275,7 +311,15 @@ class RoomSession:
 
     def _stay(self) -> None:
         while self._wanted:
-            if not self.seated:
+            still = self._while
+            if still is not None and not still():
+                # NESSUNO LAVORA PIÙ QUI: ci si alza, e non si riapre. Chiuso dal
+                # sorvegliante stesso, quindi senza `quiet` — l'intento si spegne.
+                self.close()
+                return
+            if self.seated:
+                self.beat()
+            else:
                 try:
                     (getattr(self, "_reopen", None) or self.open)()
                 except SessionRefused:
@@ -286,6 +330,51 @@ class RoomSession:
                 except Exception:     # noqa: BLE001 — riproverà col backoff
                     pass
             time.sleep(self._watch_every)
+
+    def stop_keeping(self) -> None:
+        """Non riprendere più il posto da solo. La sessione aperta resta
+        com'è: chiuderla è di chi la possiede (`close()`)."""
+        self._wanted = False
+
+    @property
+    def keeping(self) -> bool:
+        return bool(self._wanted and self._keeper is not None
+                    and self._keeper.is_alive())
+
+    def _learn_beat(self, declared: Any) -> None:
+        """La cadenza dichiarata dalla stanza, se l'ha dichiarata."""
+        if not isinstance(declared, dict):
+            return
+        every = declared.get("every_seconds")
+        try:
+            every = float(every)
+        except (TypeError, ValueError):
+            return
+        if every > 0:
+            self.beat_every = every
+        verb = declared.get("verb")
+        if isinstance(verb, str) and verb:
+            self.beat_verb = verb
+
+    def beat(self, *, now: Optional[float] = None) -> bool:
+        """Di' alla stanza che ci sei, se è ora e se nient'altro l'ha detto.
+
+        Qualunque frame che parte è già un segno di vita per il relay
+        (`member.heard()`, `stratigraph-server/app/ws.py`): il battito serve
+        solo a chi siede e non sta scrivendo. Torna vero se è partito.
+        """
+        every = self.beat_every
+        if not every or not self.seated:
+            return False
+        now = time.monotonic() if now is None else now
+        if now - self._last_said < every:
+            return False
+        try:
+            self.send(self.beat_verb, {})
+        except Exception:             # noqa: BLE001 — il lettore se ne accorgerà
+            return False
+        self.beats += 1
+        return True
 
     def close(self, *, quiet: bool = False) -> None:
         # `quiet` è la chiusura INTERNA — quella che `_open` fa per ripulire
@@ -332,6 +421,10 @@ class RoomSession:
                 break
             kind = str(message.get("type") or "?")
             self.heard[kind] = self.heard.get(kind, 0) + 1
+            if kind == "presence":
+                # la cadenza viaggia anche nei frame di presenza: se il server
+                # la cambia a stanza aperta, la si segue
+                self._learn_beat((message.get("payload") or {}).get("beat"))
             if kind in ANSWERS:
                 self._answers.put(message)
         # non `close()`: quello lo fa chi possiede la sessione. Qui si segna
@@ -359,6 +452,7 @@ class RoomSession:
         with self._sending:
             socket.send(json.dumps({"v": 2, "type": kind, "source": "stratifield",
                                     "payload": payload}))
+            self._last_said = time.monotonic()
 
     def await_answer(self, wanted: str = "op_result",
                      timeout: Optional[float] = None,

@@ -97,9 +97,11 @@ def test_a_read_only_seat_does_not_deliver_the_queue(tmp_path):
             writer.close()
 
 
-def test_every_person_s_writer_keeps_its_seat():
-    """Lo scrivano di una persona si siede e resta sorvegliato, come quello
-    del nodo — anche dopo che `sweep` o un'uscita gli hanno chiuso il posto."""
+def test_every_person_s_writer_rearms_only_what_was_declared():
+    """Lo scrivano di una persona NON si siede da solo (1 dicembre): a ogni uso
+    il registro gli chiede solo di riprendere il sorvegliante se la persona ha
+    dichiarato di sedere (`rearm`) — mai `keep_seated` per tutti, che era il
+    telefono nel roster per venti minuti dopo una nota."""
     accesi = []
 
     class Finto:
@@ -107,6 +109,9 @@ def test_every_person_s_writer_keeps_its_seat():
             self.path = "x"
 
         def keep_seated(self):
+            raise AssertionError("nessuno si siede senza averlo dichiarato")
+
+        def rearm(self):
             accesi.append(self)
 
         def renew(self, token):

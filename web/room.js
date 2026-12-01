@@ -29,8 +29,113 @@
  * che è la stanza a decidere (`GET /v1/room`): la pagina lo mostra e basta.
  */
 
+import { BURSTS, SEATED, makeSeatKeeper, makeWhoPoller, paintWho, seatMode,
+         setSeatMode, sinceIso } from "./chi.js";
+
 const $ = (id) => document.getElementById(id);
 const SG = () => window.SG || {};
+
+/* ── il posto e la stanza (1 dicembre 2026, `chi.js`) ─────────────────────
+ *
+ * Due oggetti di modulo e non di pannello: il pannello si ridisegna a ogni
+ * battito (8 s), e un interruttore o una lista che rinascessero a ogni battito
+ * perderebbero lo stato — la lista aperta si richiuderebbe, il rinnovo
+ * ripartirebbe da capo. */
+const timers = { set: (f, ms) => setTimeout(f, ms), clear: (h) => clearTimeout(h) };
+let seat = null;
+let who = null;
+
+/** Il rinnovo della dichiarazione «seduto», costruito una volta. */
+function seatKeeper() {
+  if (seat) return seat;
+  seat = makeSeatKeeper({
+    timers,
+    send: async (mode) => {
+      const r = await SG().request("/v1/room/seat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }) });
+      return r.ok ? r.json() : null;
+    },
+    // MI ALZO. Alla chiusura della pagina non c'è tempo per rinnovare un token:
+    // si usa quello che c'è, e `keepalive` lascia partire la richiesta anche
+    // mentre la pagina se ne va. Se non arriva, la dichiarazione scade da sé.
+    leave: () => {
+      const seam = SG();
+      try {
+        fetch(seam.node + "/v1/room/seat", {
+          method: "DELETE", keepalive: true, headers: seam.headers() });
+      } catch { /* scade da sé */ }
+    },
+  });
+  // la pagina che se ne va si alza; quella che torna (bfcache) si risiede
+  window.addEventListener("pagehide", () => seat.stop("pagehide"));
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted && seatMode(localStorage) === SEATED && SG().signed) seat.start();
+  });
+  return seat;
+}
+
+/** La sezione «Chi c'è», costruita una volta e rimessa nel pannello. */
+function whoBlock() {
+  if (who) return who;
+  const box = document.createElement("details");
+  box.className = "room-who";
+  box.id = "room-who";
+  const summary = document.createElement("summary");
+  const body = document.createElement("div");
+  body.id = "room-who-body";
+  box.append(summary, body);
+  const poller = makeWhoPoller({
+    timers,
+    ask: async () => {
+      const r = await SG().request(
+        "/v1/room/who?since=" + encodeURIComponent(sinceIso()), {});
+      const said = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(said.detail || String(r.status));
+      return said;
+    },
+    onAnswer: (answer) => paintWho(document, body, answer, SG().t),
+    onError: (e) => {
+      body.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "hint", textContent: SG().t("who.cannot", { why: e.message }) }));
+    },
+    // SI SMETTE QUANDO NON SI VEDE: chiuso, staccato, o il popover nascosto
+    visible: () => box.isConnected && box.open && box.getClientRects().length > 0,
+  });
+  box.addEventListener("toggle", () => (box.open ? poller.show() : poller.hide()));
+  who = { box, summary, body, poller };
+  return who;
+}
+
+/** L'interruttore: «Sono seduto a questo computer». */
+function seatSwitch(t, stato) {
+  const riga = document.createElement("label");
+  riga.className = "room-seat";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = "room-seat";
+  box.checked = seatMode(localStorage) === SEATED;
+  const testo = document.createElement("span");
+  testo.textContent = t("seat.label");
+  const nota = document.createElement("p");
+  nota.className = "hint";
+  nota.id = "room-seat-says";
+  const dice = () => {
+    const s = stato && stato.seat;
+    nota.textContent = box.checked
+      ? (s && s.seated ? t("seat.on") : t("seat.waiting"))
+      : t("seat.off");
+  };
+  dice();
+  box.addEventListener("change", () => {
+    setSeatMode(localStorage, box.checked ? SEATED : BURSTS);
+    if (box.checked) seatKeeper().start();
+    else seatKeeper().stop("switch");
+    dice();
+  });
+  riga.append(box, testo);
+  return [riga, nota];
+}
 
 /* Dove scrive chi è firmato, col ruolo che la stanza gli dà: `/v1/room`, che
  * vuole una firma. `/health` è pubblica e il ruolo è di una persona. */
@@ -126,6 +231,15 @@ export function paintPanel(host, health, stato) {
     coda.className = "hint";
     coda.textContent = rimaste;
     host.append(coda);
+  }
+
+  // COME STO NELLA STANZA DA QUI, e CHI C'È. Solo per chi firma e scrive in
+  // una stanza: nel container locale non c'è nessuno con cui stare.
+  if (SG().signed && stato && stato.room) {
+    host.append(...seatSwitch(t, stato));
+    const w = whoBlock();
+    w.summary.textContent = t("who.title");
+    host.append(w.box);
   }
 
   const esito = document.createElement("p");
@@ -258,6 +372,12 @@ export async function fillRooms(host, stato, t, onPick) {
 /** Prova la porta per chi è firmato; se si apre, il posto si ricorda QUI. */
 export async function point(corpo, t) {
   const seam = SG();
+  // SEDUTO QUI, ALZATO DI LÀ: la dichiarazione vale per la stanza dove si
+  // scrive, e cambiando stanza la vecchia si lascia subito, non allo scadere
+  if (seat && seat.on) {
+    seat.stop("moving");
+    try { await seam.request("/v1/room/seat", { method: "DELETE" }); } catch { /* scade */ }
+  }
   try {
     // senza il posto di adesso: si sta chiedendo di un ALTRO posto
     const risposta = await fetch(seam.node + "/v1/room", {
@@ -271,6 +391,7 @@ export async function point(corpo, t) {
       seam.setWhere({ server: detto.server, room: detto.room });
       seam.setAccess(detto);
     }
+    if (seatMode(localStorage) === SEATED) seatKeeper().start();
     return risposta.ok ? (detto.message || t("room.pointed"))
                        : (detto.detail || t("room.refused"));
   } catch { return t("room.unreachable"); }
@@ -317,6 +438,8 @@ async function refresh(host, _health) {
  *  un battito, invece che al prossimo rifiuto. */
 export function mount(host) {
   return async (health) => {
+    // CHI L'HA DICHIARATO SIEDE: all'avvio e dopo un accesso, mai per deduzione
+    if (SG().signed && seatMode(localStorage) === SEATED) seatKeeper().start();
     const stato = await look();
     SG().setAccess?.(stato);
     paintHeader(health, stato);
