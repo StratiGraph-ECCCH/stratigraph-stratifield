@@ -80,8 +80,33 @@ ALLOWED = {
     # chiama solo `RoomWriter.bind_stamps`, con l'indirizzo, la stanza e il
     # token di quello scrivano — cioè solo verso un server che il nodo ha
     # nominato (`EM_ROOM_SERVERS`), come vuole `scrivani.py`.
-    "timbro.py": "il NODO, solo la porta che lega un timbro ai suoi byte "
-                 "(…/objects/{ref}/stamp), con il token dello scrivano",
+    #
+    # 2026-12-01 (pomeriggio) · UN VERBO IN PIÙ, dichiarato: a un `409` la
+    # legatura LEGGE il timbro che il nodo ha già (`GET …/objects/{ref}/dtc`, poi
+    # `GET …/asset/{stamp_ref}`), perché la mensola mostri i due uno accanto
+    # all'altro. Due letture, stesso nodo, stesso token: nessuna via al grafo.
+    "timbro.py": "il NODO: la porta che lega un timbro ai suoi byte "
+                 "(…/objects/{ref}/stamp) e, a un 409, la lettura del timbro "
+                 "che il nodo ha già (…/dtc, …/asset), col token dello scrivano",
+}
+
+#: I GENERI DI NODO DTC CHE `tools.py` COSTRUISCE, e perché. Dichiarati qui per
+#: la stessa ragione di `ALLOWED`: un genere nuovo che entra nel grafo fa
+#: fallire `test_the_dtc_kinds_tools_build_are_declared` finché qualcuno non
+#: scrive che cosa è e per quale strada entra. La strada è una sola per tutti:
+#: la `GraphDelta` del tool, che `graph_writer.apply` manda con le stesse
+#: operazioni firmate del resto.
+DTC_NODES = {
+    "DTC_PROCESS": "l'atto EDITORIALE di ogni tool (`_process_node`, crmdig:D7)",
+    # 2026-12-01 · decisione di E.D.: il «come» è nato un artefatto. Per una
+    # foto l'evento di scatto dall'EXIF (strumento e istante, mai la
+    # posizione); per una dettatura la registrazione. È ciò che il timbro
+    # chiama `how` (`dtc_had_output` verso la risorsa).
+    "DTC_ACQUISITION": "l'acquisizione d'origine di una foto (EXIF) o di una "
+                       "dettatura, nella delta del tool che la deposita",
+    # 2026-12-01 · lo strumento dello scatto, come NODO (`dtc_happened_on_
+    # device`) con l'id derivato da s3Dgraphy (`dtc.devices.device_identity`).
+    "DTC_DEVICE": "la fotocamera dell'EXIF (Make/Model), nella stessa delta",
 }
 
 
@@ -202,3 +227,22 @@ def test_the_tools_reach_the_graph_only_through_the_seam():
     declared = {n for n in dir(GraphWriter) if not n.startswith("_")}
     # `call` è del nodo (fotogrammetria), non del grafo: dichiarato a parte
     assert used - declared - {"call", "room_id"} == set(), used - declared
+
+
+def test_the_dtc_kinds_tools_build_are_declared():
+    """Ogni `DTC_*` che `tools.py` definisce come genere di nodo è in
+    `DTC_NODES`, e ognuno entra solo da una `GraphDelta` — mai da un'operazione
+    composta lì (lo tiene `test_the_graph_is_written_from_exactly_one_module`)."""
+    text = (APP / "tools.py").read_text(encoding="utf-8")
+    defined = set(re.findall(r'^(DTC_[A-Z_]+)\s*=\s*"dtc_', text, re.M))
+    assert defined == set(DTC_NODES), (
+        f"generi DTC non dichiarati: {sorted(defined - set(DTC_NODES))}; "
+        f"dichiarati e spariti: {sorted(set(DTC_NODES) - defined)}")
+
+
+def test_the_shot_enters_the_room_through_the_same_delta():
+    """Lo scatto non ha una strada sua: è nella delta di `attach_photo_to_su`,
+    che lo scrivano applica come ogni altra."""
+    code = _code_of(APP / "tools.py")
+    assert "GraphDelta ( nodes = [ resource , * scatto_nodi ]" in code
+    assert "GraphDelta ( nodes = [ resource , * rec_nodes ]" in code

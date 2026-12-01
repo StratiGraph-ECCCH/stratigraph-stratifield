@@ -358,3 +358,16 @@
 #surface[data-sg-mode="tablet"] .room-seat,
 #surface[data-sg-mode="tablet"] #room-seat-says,
 #surface[data-sg-mode="tablet"] .room-who { display: none; }
+
+/* LA MENSOLA DEI TIMBRI IN CAMPO (1 dicembre 2026): la stessa, compatta e nella
+   grafica della Consegna — una colonna sola, righe piene, bersagli da dito. Le
+   due versioni di un conflitto stanno una sopra l'altra. */
+.stamps.compact { max-width: 34rem; }
+.stamps.compact .stamp-sum {
+  grid-template-columns: auto minmax(0, 1fr); padding: 12px; min-height: 48px;
+}
+.stamps.compact .stamp-when { grid-column: 2; }
+.stamps.compact .stamp-who { grid-column: 1 / -1; }
+.stamps.compact .stamp-pair { grid-template-columns: 1fr; }
+.stamps.compact .stamp-actions button { flex: 1 1 100%; min-height: 48px; }
+#deliver-stamps .pbtn { margin: 0; text-align: start; box-shadow: none; }

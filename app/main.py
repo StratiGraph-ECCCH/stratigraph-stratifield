@@ -63,7 +63,7 @@ from .intent import (accept_external as _accept_external, asking_as,
                      intent_model_from_env, last_call)
 from .speech import describe as stt_describe
 from .speech import stt_from_env
-from .tools import build_registry
+from .tools import build_registry, is_recording, make_deposit_dictation
 from .scrivani import NotTrusted, Scrivani
 from .writer import AccessRefused, LocalWriter, RoomRefused, RoomWriter
 from .writer import BURSTS, SEATED
@@ -1473,7 +1473,8 @@ async def listen(request: Request,
                  language: Optional[str] = Form(default=None),
                  photo: Optional[UploadFile] = File(default=None),
                  photo_sha256: Optional[str] = Form(default=None),
-                 only: Optional[str] = Form(default=None)) -> Answer:
+                 only: Optional[str] = Form(default=None),
+                 recorded_at: Optional[str] = Form(default=None)) -> Answer:
     """Audio in — transcribed on the node, then exactly as `/say`.
 
     `only=text` (14 novembre, «Detta il resto»): trascrivi e basta. La voce
@@ -1496,18 +1497,40 @@ async def listen(request: Request,
 
     The caller that knows is the page: it sends the language its NODE speaks
     (`command_language`), not the one its own chrome is drawn in.
+
+    LA DETTATURA SI DEPOSITA (1 dicembre 2026, decisione di E.D.): quando
+    quello che arriva SUONA (`tools.is_recording` — il passthrough riceve
+    anche testo già trascritto, e un testo non è un documento audio), la
+    registrazione diventa una risorsa del grafo di qui, legata all'unità detta
+    o alla stanza, con i byte nella dispensa e il timbro emesso offline
+    (`tools.make_deposit_dictation`). Dopo la trascrizione, perché l'unità
+    detta si sa solo dopo; e anche quando la trascrizione non riesce, perché la
+    registrazione è il dato e la trascrizione una sua lettura. Un deposito che
+    non riesce non cambia la risposta: si dice in `data.dictation`.
     """
     raw = await audio.read()
+    recording = is_recording(raw, audio.content_type, audio.filename)
     try:
         transcript = (STT.transcribe(raw, language=language)
                       if language else STT.transcribe(raw))
     except Exception as exc:                       # noqa: BLE001
+        kept = ""
+        if recording:
+            deposited = _deposit_dictation(_scope(request), raw, audio, us,
+                                           recorded_at, "")
+            if deposited.get("ok"):
+                kept = (" The recording itself is kept on this node "
+                        f"({deposited.get('resource_id')}).")
         raise HTTPException(
             status_code=501,
-            detail=f"this node cannot transcribe audio: {exc}") from None
+            detail=f"this node cannot transcribe audio: {exc}{kept}") from None
     if (only or "").strip() == "text":
-        _scope(request)                # firma valida, come ogni altra richiesta
-        return Answer(ok=bool(transcript.strip()), message="", said=transcript)
+        scope = _scope(request)        # firma valida, come ogni altra richiesta
+        answer = Answer(ok=bool(transcript.strip()), message="", said=transcript)
+        if recording:
+            answer.data["dictation"] = _deposit_dictation(
+                scope, raw, audio, us, recorded_at, "")
+        return answer
     slots: Dict[str, Any] = {}
     if us:
         slots["us"] = us
@@ -1517,7 +1540,37 @@ async def listen(request: Request,
         slots["media_type"] = photo.content_type
         if photo_sha256:
             slots["sha256"] = photo_sha256
-    return _run(transcript, slots, _scope(request))
+    scope = _scope(request)
+    answer = _run(transcript, slots, scope)
+    if recording:
+        answer.data["dictation"] = _deposit_dictation(
+            scope, raw, audio, us or str(answer.slots.get("us") or ""),
+            recorded_at, answer.call_ref)
+    return answer
+
+
+def _deposit_dictation(scope: "Scope", raw: bytes, audio: UploadFile,
+                       us: Optional[str], recorded_at: Optional[str],
+                       call_ref: str) -> Dict[str, Any]:
+    """La registrazione, depositata con lo scrivano di chi parla. Mai
+    un'eccezione: la risposta della dettatura non dipende da questo."""
+    slots: Dict[str, Any] = {"audio": raw, "media_type": audio.content_type,
+                             "filename": audio.filename}
+    if us:
+        slots["us"] = us
+    if recorded_at:
+        slots["recorded_at"] = recorded_at
+    if call_ref:
+        slots["model_call"] = call_ref
+    try:
+        result = invoke(make_deposit_dictation(scope.writer, STORE), slots,
+                        scope.who)
+    except Exception as exc:                       # noqa: BLE001
+        log.warning("la dettatura non si è depositata: %s", exc)
+        return {"ok": False, "message": f"La registrazione non si è depositata: {exc}"}
+    return {"ok": result.ok, "message": result.message,
+            **{k: v for k, v in (result.data or {}).items()
+               if k in ("resource_id", "sha256", "us", "media_type", "stamp")}}
 
 
 class PhotoBody(BaseModel):
@@ -2025,6 +2078,86 @@ def deliver_now(request: Request) -> Dict[str, Any]:
                         if not esito["left"] else
                         f"Consegnate {esito['delivered']}, ne restano "
                         f"{esito['left']} ({esito['stopped'] or 'la stanza non risponde'}).")}
+
+
+# ── LA MENSOLA DEI TIMBRI (1 dicembre 2026, decisione di E.D.) ──────────────
+#
+# Fino a stamattina un timbro in conflitto o rifiutato si vedeva solo aprendo
+# `<dispensa>/stamps/` sul disco. Qui la mensola si LEGGE (`GET /v1/stamps`,
+# protetta dalla firma come ogni rotta di `v1`), e i due gesti di un conflitto
+# — «riprova», «lascia com'è» — passano dalle funzioni della dispensa
+# (`Timbri.retry`, `Timbri.leave`). «Consegna ora» per uno che aspetta è la
+# rotta di sempre (`POST /v1/room/deliver`), che lega i timbri per primi.
+#
+# NESSUN GESTO SOVRASCRIVE: né il timbro di qui (il file non si tocca), né
+# quello del nodo (si rimanda lo stesso, e il nodo dice di nuovo 409 finché
+# ha il suo). Un timbro è una dichiarazione datata.
+
+def _shelf() -> Any:
+    return getattr(LARDER, "timbri", None) if LARDER is not None else None
+
+
+def _signed_here(entry: Dict[str, Any]) -> bool:
+    """La persona di questa voce ha uno scrivano su questo nodo, per quel
+    server e quella stanza? Senza, nessun altro token può legare il suo
+    timbro."""
+    server = str(entry.get("server") or "").rstrip("/")
+    for writer in [*SCRIVANI.everyone(), WRITER]:
+        if (str(getattr(writer, "base_url", "") or "").rstrip("/") == server
+                and getattr(writer, "room_id", None) == entry.get("room")
+                and (getattr(writer, "who", None) or "") == (entry.get("who") or "")):
+            return True
+    return False
+
+
+@v1.get("/stamps", tags=["room"])
+def stamps_shelf(request: Request) -> Dict[str, Any]:
+    """La mensola dei timbri di questo nodo, per stato. Sola lettura."""
+    scope = _scope(request)
+    shelf = _shelf()
+    if shelf is None:
+        return {"available": False, "counts": {}, "rows": [], "who": scope.who}
+    rows = shelf.shelf(bytes_waiting=LARDER.waiting(), signed_here=_signed_here)
+    counts: Dict[str, int] = {}
+    for row in rows:
+        counts[row.get("state") or "?"] = counts.get(row.get("state") or "?", 0) + 1
+    return {"available": True, "counts": counts, "rows": rows,
+            "why": shelf.last_refusal, "who": scope.who}
+
+
+def _shelf_act(request: Request, ref: str, act: str) -> Dict[str, Any]:
+    scope = _scope(request)
+    shelf = _shelf()
+    if shelf is None:
+        raise HTTPException(status_code=404,
+                            detail="Questo nodo non ha una dispensa: non ci sono timbri.")
+    ref = ref if ref.startswith("sha256:") else f"sha256:{ref}"
+    try:
+        entry = (shelf.retry(ref) if act == "retry"
+                 else shelf.leave(ref, scope.who))
+    except LookupError as missing:
+        raise HTTPException(status_code=404, detail=str(missing)) from None
+    except ValueError as wrong:
+        raise HTTPException(status_code=409, detail=str(wrong)) from None
+    bound = None
+    if act == "retry" and isinstance(scope.writer, RoomWriter):
+        # SUBITO, con lo scrivano di chi ha chiesto: lega solo i SUOI timbri
+        # (la regola di stamattina); quelli di un altro aspettano il suo.
+        bound = scope.writer.bind_stamps()
+        entry = shelf.where(ref) or {"ref": ref, "state": "bound"}
+    return {"ok": True, "entry": entry, "bound": bound}
+
+
+@v1.post("/stamps/{ref}/retry", tags=["room"])
+def stamps_retry(request: Request, ref: str) -> Dict[str, Any]:
+    """«Riprova» un conflitto: lo STESSO timbro torna a bussare al nodo."""
+    return _shelf_act(request, ref, "retry")
+
+
+@v1.post("/stamps/{ref}/leave", tags=["room"])
+def stamps_leave(request: Request, ref: str) -> Dict[str, Any]:
+    """«Lascia com'è»: visto, e niente cambia — si ricorda chi e quando."""
+    return _shelf_act(request, ref, "leave")
 
 
 class Detto(BaseModel):

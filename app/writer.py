@@ -1515,14 +1515,19 @@ class RoomWriter:
         timbri = getattr(getattr(self, "spool", None), "timbri", None)
         if timbri is None or not len(timbri):
             return None
-        from .timbro import post_stamp
+        from .timbro import node_stamp, post_stamp
         try:
             esito = timbri.bind(
                 server=self.base_url, room=self.room_id,
                 who=getattr(self, "who", None),
                 post=post_stamp(self.base_url, self.room_id, self._token,
                                 timeout=self.timeout),
-                not_yet=self.spool.waiting())
+                not_yet=self.spool.waiting(),
+                # a un 409, il timbro che il nodo ha già: per la mensola, che
+                # li mostra uno accanto all'altro (una lettura, mai una
+                # sostituzione)
+                theirs=node_stamp(self.base_url, self.room_id, self._token,
+                                  timeout=self.timeout))
         except Exception as exc:          # noqa: BLE001 — legare non è urgente
             log.warning("i timbri non si sono legati: %s", exc)
             return None

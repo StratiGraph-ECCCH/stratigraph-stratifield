@@ -274,6 +274,11 @@
          dispositivo, l'ultima consegna, «Consegna ora» e «Prendi dalla stanza».
          La dipinge `campo.js` con ciò che la pagina sa già (la coda, `flush`). -->
     <section id="deliver" class="deskpanel" hidden></section>
+    <!-- LA MENSOLA DEI TIMBRI (1 dicembre 2026): i timbri DTC di questo nodo
+         per stato — in attesa, legati, in conflitto, rifiutati — e che cosa
+         dicono. Alla scrivania una sezione; sul telefono la stessa mensola in
+         forma compatta, dalla Consegna. La dipinge `mensola.js`. -->
+    <section id="stamps" class="deskpanel" hidden></section>
 
     <!-- Dove il modulo si disegna. Vuoto finche' non si apre una scheda: un
          nodo che non serve definizioni e' l'assistente che e' sempre stato. -->
@@ -541,6 +546,69 @@ const STRINGS = {
     "who.cannot": "The room did not say who is there: {why}",
     "who.badge.offline.yes": "works without network",
     "who.badge.offline.no": "stops without network",
+    "nav.stamps": "Stamps",
+    "stamps.intro": "Every photo and every dictation carries a stamp saying how it was born. It is made here, without network, and bound to the node after its bytes. A stamp is a dated statement: nothing on this shelf overwrites one.",
+    "stamps.empty": "No stamps on this node.",
+    "stamps.nolarder": "This node has no larder: photos go straight to the store, and their stamps are deposited by the node.",
+    "stamps.cannot": "The stamps could not be read: {why}",
+    "stamps.state.waiting": "waiting",
+    "stamps.state.bound": "bound",
+    "stamps.state.already": "already bound",
+    "stamps.state.conflict": "conflict",
+    "stamps.state.refused": "refused",
+    "stamps.state.local": "no room",
+    "stamps.state.other": "other",
+    "stamps.group.conflict": "Conflict ({n})",
+    "stamps.group.refused": "Refused ({n})",
+    "stamps.group.waiting": "Waiting ({n})",
+    "stamps.group.bound": "Bound ({n})",
+    "stamps.group.already": "Already bound ({n})",
+    "stamps.group.local": "Without a room ({n})",
+    "stamps.group.other": "Other ({n})",
+    "stamps.kind.photo": "Photo",
+    "stamps.kind.dictation": "Dictation",
+    "stamps.kind.other": "Resource",
+    "stamps.unit": "US {us}",
+    "stamps.room": "the room",
+    "stamps.isId": "This is an identifier (ORCID), not a name.",
+    "stamps.f.how": "How it was born",
+    "stamps.f.how.none": "the stamp does not know: no process that made it is declared",
+    "stamps.f.instrument": "Instrument",
+    "stamps.f.software": "Software",
+    "stamps.f.taken_at": "Taken",
+    "stamps.f.recorded_at": "Recorded",
+    "stamps.f.who": "Who",
+    "stamps.f.at": "Written to the graph",
+    "stamps.f.license": "Licence",
+    "stamps.f.license.none": "not declared",
+    "stamps.f.unsaid": "not said",
+    "stamps.mine": "On this device",
+    "stamps.theirs": "On the node",
+    "stamps.theirs.unknown": "The node did not say which stamp it already has.",
+    "stamps.differences": "Where they differ",
+    "stamps.nooverwrite": "Neither is overwritten: a stamp is a dated statement. «Retry» sends this same stamp again; the node accepts it only if it no longer holds its own.",
+    "stamps.left": "Left as it is by {who} at {at}.",
+    "stamps.left.anon": "Left as it is at {at}.",
+    "stamps.retry": "Retry",
+    "stamps.leave": "Leave as it is",
+    "stamps.json": "The whole stamp (JSON)",
+    "stamps.json.mine": "This device's stamp (JSON)",
+    "stamps.json.theirs": "The node's stamp (JSON)",
+    "stamps.why": "Why it waits",
+    "stamps.why.bytes": "its bytes have not gone up yet",
+    "stamps.why.network": "no network: the node did not answer",
+    "stamps.why.node_has_no_bytes": "the node does not hold the bytes yet",
+    "stamps.why.role": "the room does not let this person bind stamps (role)",
+    "stamps.why.node": "the node answered with an error: it will be tried again",
+    "stamps.why.not_signed_here": "the person who made it is not signed in on this node, and only their signature can bind it",
+    "stamps.why.not_tried": "not tried yet: it goes with the next delivery",
+    "stamps.refused.said": "What the node said",
+    "stamps.local.note": "Made with no room: there is no node to bind it to. It stays here, as a stamp.",
+    "stamps.line": "Stamps: {w} waiting, {n} in all",
+    "stamps.line.needs": "Stamps: {n} to look at, {w} waiting",
+    "stamps.open": "Open the stamp shelf",
+    "stamps.done.retry": "Sent again.",
+    "stamps.done.leave": "Left as it is.",
     "rolename.owner": "owner",
     "rolename.admin": "administrator",
     "rolename.editor": "editor",
@@ -979,6 +1047,69 @@ const STRINGS = {
     "who.cannot": "La stanza non ha detto chi c'è: {why}",
     "who.badge.offline.yes": "lavora anche senza rete",
     "who.badge.offline.no": "senza rete si ferma",
+    "nav.stamps": "Timbri",
+    "stamps.intro": "Ogni foto e ogni dettatura ha un timbro che dice com'è nata. Nasce qui, senza rete, e si lega al nodo dopo i suoi byte. Un timbro è una dichiarazione datata: niente su questa mensola ne sovrascrive uno.",
+    "stamps.empty": "Nessun timbro su questo nodo.",
+    "stamps.nolarder": "Questo nodo non ha una dispensa: le foto vanno subito allo store, e i loro timbri li deposita il nodo.",
+    "stamps.cannot": "Non riesco a leggere i timbri: {why}",
+    "stamps.state.waiting": "in attesa",
+    "stamps.state.bound": "legato",
+    "stamps.state.already": "già legato",
+    "stamps.state.conflict": "conflitto",
+    "stamps.state.refused": "rifiutato",
+    "stamps.state.local": "senza stanza",
+    "stamps.state.other": "altro",
+    "stamps.group.conflict": "In conflitto ({n})",
+    "stamps.group.refused": "Rifiutati ({n})",
+    "stamps.group.waiting": "In attesa ({n})",
+    "stamps.group.bound": "Legati ({n})",
+    "stamps.group.already": "Già legati ({n})",
+    "stamps.group.local": "Senza stanza ({n})",
+    "stamps.group.other": "Altro ({n})",
+    "stamps.kind.photo": "Foto",
+    "stamps.kind.dictation": "Dettatura",
+    "stamps.kind.other": "Risorsa",
+    "stamps.unit": "US {us}",
+    "stamps.room": "la stanza",
+    "stamps.isId": "È un identificatore (ORCID), non un nome.",
+    "stamps.f.how": "Com'è nata",
+    "stamps.f.how.none": "il timbro non lo sa: nessun processo che l'ha prodotta è dichiarato",
+    "stamps.f.instrument": "Strumento",
+    "stamps.f.software": "Software",
+    "stamps.f.taken_at": "Scattata",
+    "stamps.f.recorded_at": "Registrata",
+    "stamps.f.who": "Chi",
+    "stamps.f.at": "Scritta nel grafo",
+    "stamps.f.license": "Licenza",
+    "stamps.f.license.none": "non dichiarata",
+    "stamps.f.unsaid": "non lo dice",
+    "stamps.mine": "Su questo dispositivo",
+    "stamps.theirs": "Sul nodo",
+    "stamps.theirs.unknown": "Il nodo non ha detto quale timbro ha già.",
+    "stamps.differences": "Dove non dicono la stessa cosa",
+    "stamps.nooverwrite": "Nessuno dei due si sovrascrive: un timbro è una dichiarazione datata. «Riprova» rimanda questo stesso timbro; il nodo lo prende solo se non ha più il suo.",
+    "stamps.left": "Lasciato com'è da {who} alle {at}.",
+    "stamps.left.anon": "Lasciato com'è alle {at}.",
+    "stamps.retry": "Riprova",
+    "stamps.leave": "Lascia com'è",
+    "stamps.json": "Il timbro intero (JSON)",
+    "stamps.json.mine": "Il timbro di questo dispositivo (JSON)",
+    "stamps.json.theirs": "Il timbro del nodo (JSON)",
+    "stamps.why": "Perché aspetta",
+    "stamps.why.bytes": "i suoi byte non sono ancora saliti",
+    "stamps.why.network": "manca la rete: il nodo non ha risposto",
+    "stamps.why.node_has_no_bytes": "il nodo non ha ancora i byte",
+    "stamps.why.role": "la stanza non lascia legare timbri a questa persona (ruolo)",
+    "stamps.why.node": "il nodo ha risposto con un errore: si riprova",
+    "stamps.why.not_signed_here": "chi l'ha fatto non è firmato su questo nodo, e solo la sua firma lo può legare",
+    "stamps.why.not_tried": "non ancora provato: parte con la prossima consegna",
+    "stamps.refused.said": "Che cosa ha detto il nodo",
+    "stamps.local.note": "Fatto senza stanza: non c'è un nodo a cui legarlo. Resta qui, come timbro.",
+    "stamps.line": "Timbri: {w} in attesa, {n} in tutto",
+    "stamps.line.needs": "Timbri: {n} da guardare, {w} in attesa",
+    "stamps.open": "Apri la mensola dei timbri",
+    "stamps.done.retry": "Rimandato.",
+    "stamps.done.leave": "Lasciato com'è.",
     "rolename.owner": "proprietario",
     "rolename.admin": "amministratore",
     "rolename.editor": "editor",
@@ -4850,6 +4981,7 @@ boot();
 let SPEECH_ROAD = "type";
 let recognition = null;
 let recorder = null;
+let RECORDED_AT = "";
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = () => Boolean(navigator.mediaDevices
                                 && navigator.mediaDevices.getUserMedia
@@ -4922,11 +5054,15 @@ async function startRecording() {
   }
   const chunks = [];
   recorder = new MediaRecorder(stream);
+  // QUANDO È COMINCIATA (1 dicembre 2026): il nodo deposita la registrazione
+  // come risorsa, e il suo timbro dice l'ora in cui si è parlato — non quella
+  // in cui il nodo l'ha ricevuta.
+  RECORDED_AT = new Date().toISOString();
   recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   recorder.onstop = () => {
     stream.getTracks().forEach((track) => track.stop());
     recorder = null;
-    if (chunks.length) void sendRecording(new Blob(chunks));
+    if (chunks.length) void sendRecording(new Blob(chunks), RECORDED_AT);
   };
   recorder.start();
   saidBox.textContent = t("recording");
@@ -4941,9 +5077,10 @@ function stopRecording() {
  *  `language` is the NODE's, for the same reason `recognition.lang` is: it is
  *  the language the phrases are in. Before this it was not sent at all and the
  *  engine fell through to a default — which used to be a hard-coded "it". */
-async function sendRecording(blob) {
+async function sendRecording(blob, recordedAt) {
   const form = new FormData();
   form.append("audio", blob, "dictation.webm");
+  if (recordedAt) form.append("recorded_at", recordedAt);
   form.append("language", nodeLanguage());
   saidBox.textContent = t("listening");
   try {
@@ -4993,6 +5130,7 @@ function dictate(lang) {
       catch { return null; }
       const chunks = [];
       const rec = new MediaRecorder(stream);
+      const recordedAt = new Date().toISOString();
       rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       const stopped = new Promise((r) => { rec.onstop = r; });
       DICTATING.stop = () => { if (rec.state !== "inactive") rec.stop(); };
@@ -5004,6 +5142,7 @@ function dictate(lang) {
       if (!chunks.length) return null;
       const form = new FormData();
       form.append("audio", new Blob(chunks), "dictation.webm");
+      form.append("recorded_at", recordedAt);
       form.append("language", said);
       form.append("only", "text");
       try {

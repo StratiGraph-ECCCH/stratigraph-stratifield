@@ -93,6 +93,15 @@ WAITING = "waiting"
 BOUND = "bound"
 CONFLICT = "conflict"        # 409: un altro timbro è già legato a quei byte
 REFUSED = "refused"          # 400/422: il nodo dice che il timbro è storto
+#: Solo nel registro dei legati (`bound.jsonl`) e nella mensola: il nodo ha
+#: risposto `200 bound:false`, cioè QUESTO timbro c'era già.
+ALREADY = "already"
+#: Una foto o una dettatura senza stanza: un timbro e basta, nessun nodo.
+LOCAL = "local"
+
+#: Quante righe tiene il registro dei legati. Una mensola, non un archivio: il
+#: timbro legato sta nel nodo, qui resta il ricordo che è partito.
+BOUND_LOG_KEEP = 300
 
 #: Lo stato `refused` per un 403 NON esiste, di proposito: un ruolo si può
 #: ridare, e un timbro scartato per sempre perché ieri la persona era viewer
@@ -305,13 +314,20 @@ class Timbri:
 
     def bind(self, *, server: str, room: str, who: Optional[str],
              post: Callable[[str, Dict[str, Any]], Tuple[int, Dict[str, Any]]],
-             not_yet: Iterable[str] = ()) -> Dict[str, Any]:
+             not_yet: Iterable[str] = (),
+             theirs: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None
+             ) -> Dict[str, Any]:
         """Lega i timbri di QUESTA persona per QUESTA stanza su QUESTO server.
 
         `post(ref, stamp)` → `(status, corpo)`; status 0 è «la rete non c'è».
         `not_yet` sono i riferimenti i cui byte sono ancora nella dispensa: per
         quelli non si chiede niente, perché il nodo risponderebbe 404 e la
         risposta la sappiamo già.
+
+        `theirs(ref)`, se c'è, legge il timbro che il nodo ha GIÀ per quei byte:
+        lo si chiede solo a un `409`, e lo si tiene nella voce (`theirs`) perché
+        la mensola possa mostrarli uno accanto all'altro senza rete. Una
+        lettura, mai una sostituzione: il timbro di qui resta com'è.
         """
         server = (server or "").rstrip("/")
         aspettano = set(not_yet)
@@ -336,10 +352,13 @@ class Timbri:
                 continue
             entry["tries"] = int(entry.get("tries") or 0) + 1
             status, corpo = post(ref, stamp)
+            entry["status"] = status
+            entry["tried_at"] = _now()
             detail = str(corpo.get("detail") or "") if isinstance(corpo, dict) else ""
             if status == 200:
                 esito["bound" if corpo.get("bound") else "already"] += 1
-                self._done(ref, entry)
+                self._done(ref, entry, stamp,
+                           BOUND if corpo.get("bound") else ALREADY)
                 continue
             if status == 404:
                 entry["said"] = detail or "i byte non sono ancora sul nodo"
@@ -349,6 +368,14 @@ class Timbri:
             if status == 409:
                 entry["state"] = CONFLICT
                 entry["said"] = detail or "un altro timbro è già legato a questi byte"
+                if theirs is not None:
+                    try:
+                        loro = theirs(ref)
+                    except Exception as exc:  # noqa: BLE001 — si mostra senza
+                        log.info("timbro: quello del nodo non si legge (%s)", exc)
+                        loro = None
+                    if isinstance(loro, dict):
+                        entry["theirs"] = loro
                 self._write(self._where_path(ref), entry)
                 self.last_refusal = (f"{ref}: un timbro diverso è già legato nel "
                                      f"nodo — questo resta nella dispensa")
@@ -378,9 +405,13 @@ class Timbri:
             break
         return esito
 
-    def _done(self, ref: str, entry: Dict[str, Any]) -> None:
+    def _done(self, ref: str, entry: Dict[str, Any],
+              stamp: Optional[Dict[str, Any]] = None,
+              how: str = BOUND) -> None:
+        self._log_bound(entry, stamp, how)
         if self.keep_local:
             entry["state"] = BOUND
+            entry["bound_as"] = how
             entry["said"] = None
             self._write(self._where_path(ref), entry)
             return
@@ -389,6 +420,252 @@ class Timbri:
                 path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+    # ── il ricordo di quelli legati (la mensola, 1 dicembre pomeriggio) ─────
+
+    @property
+    def _bound_path(self) -> pathlib.Path:
+        return self.dir / "bound.jsonl"
+
+    def _log_bound(self, entry: Dict[str, Any],
+                   stamp: Optional[Dict[str, Any]], how: str) -> None:
+        """Una riga nel registro dei legati: la mensola li mostra («legato»,
+        «già legato») anche dopo che le due righe della voce sono state tolte.
+
+        Il timbro intero viaggia nella riga, perché «il JSON intero a
+        richiesta» valga anche per un timbro che qui non c'è più. Il registro
+        si accorcia da sé (`BOUND_LOG_KEEP`): è un ricordo, non un archivio.
+        """
+        row = {k: entry.get(k) for k in ("ref", "resource_id", "room", "server",
+                                         "who")}
+        row.update(state=how, bound_at=_now(), stamp=stamp)
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            lines = []
+            if self._bound_path.is_file():
+                lines = self._bound_path.read_text(encoding="utf-8").splitlines()
+            lines.append(json.dumps(row, ensure_ascii=False, sort_keys=True))
+            lines = lines[-BOUND_LOG_KEEP:]
+            tmp = self._bound_path.with_suffix(".jsonl.tmp")
+            tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            tmp.replace(self._bound_path)
+        except OSError as exc:               # il disco non regge: si lega lo stesso
+            log.info("timbro: il registro dei legati non si scrive (%s)", exc)
+
+    def bound(self) -> List[Dict[str, Any]]:
+        """Le righe del registro dei legati, dalla più vecchia."""
+        try:
+            raw = self._bound_path.read_text(encoding="utf-8")
+        except OSError:
+            return []
+        out = []
+        for line in raw.splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    # ── i due gesti della mensola: nessuno sovrascrive ─────────────────────
+
+    def retry(self, ref: str) -> Dict[str, Any]:
+        """«Riprova» un conflitto: la voce torna `waiting`, e alla prossima
+        legatura lo STESSO timbro torna a bussare al nodo.
+
+        Non si tocca il file del timbro e non si chiede al nodo di sostituire
+        il suo: un timbro è una dichiarazione datata. Se nel frattempo il nodo
+        ha tolto il suo (o era un nodo vecchio), questa volta passa; se no,
+        torna `conflict` con la stessa frase — ed è la risposta vera.
+        """
+        entry = self.where(ref)
+        if entry is None:
+            raise LookupError(f"nessun timbro per {ref} in questa dispensa")
+        if entry.get("state") != CONFLICT:
+            raise ValueError(
+                f"«riprova» è per un conflitto, e questo timbro è "
+                f"«{entry.get('state')}»")
+        entry["state"] = WAITING
+        entry["retried_at"] = _now()
+        entry.pop("left_as_is", None)
+        self._write(self._where_path(ref), entry)
+        return entry
+
+    def leave(self, ref: str, who: Optional[str]) -> Dict[str, Any]:
+        """«Lascia com'è»: la persona ha visto il conflitto e decide di non fare
+        niente. La voce resta `conflict` — è vero — con chi l'ha visto e quando;
+        il timbro resta nella dispensa, quello del nodo resta nel nodo."""
+        entry = self.where(ref)
+        if entry is None:
+            raise LookupError(f"nessun timbro per {ref} in questa dispensa")
+        if entry.get("state") != CONFLICT:
+            raise ValueError(
+                f"«lascia com'è» è per un conflitto, e questo timbro è "
+                f"«{entry.get('state')}»")
+        entry["left_as_is"] = {"by": who or "", "at": _now()}
+        self._write(self._where_path(ref), entry)
+        return entry
+
+    # ── la mensola: le righe da mostrare ────────────────────────────────────
+
+    def shelf(self, *, bytes_waiting: Iterable[str] = (),
+              signed_here: Callable[[Dict[str, Any]], bool] = lambda e: True
+              ) -> List[Dict[str, Any]]:
+        """Ogni timbro della dispensa, con quello che serve per DIRLO.
+
+        `bytes_waiting`: i riferimenti i cui byte non sono ancora saliti.
+        `signed_here(voce)`: se la persona che ha scattato ha uno scrivano su
+        questo nodo per quel server e quella stanza — senza, nessun altro token
+        può legare il suo timbro, e la mensola lo dice.
+        """
+        aspettano = set(bytes_waiting)
+        rows: List[Dict[str, Any]] = []
+        here = set()
+        for entry in self.entries():
+            ref = str(entry.get("ref") or "")
+            here.add(ref)
+            stamp = self.stamp(ref)
+            row = dict(entry)
+            state = entry.get("state")
+            if state == BOUND:
+                row["state"] = entry.get("bound_as") or BOUND
+            row["stamp"] = stamp
+            row["says"] = says(stamp)
+            if state == WAITING:
+                row["waits_because"] = _why_waiting(entry, ref in aspettano,
+                                                    signed_here(entry))
+            if state == CONFLICT and isinstance(entry.get("theirs"), dict):
+                row["differences"] = differences(stamp or {}, entry["theirs"])
+                row["theirs_says"] = says(entry["theirs"])
+            rows.append(row)
+        for line in reversed(self.bound()):
+            ref = str(line.get("ref") or "")
+            if ref in here:
+                continue
+            here.add(ref)
+            row = dict(line)
+            row["says"] = says(line.get("stamp"))
+            rows.append(row)
+        return rows
+
+
+def _why_waiting(entry: Dict[str, Any], bytes_here: bool,
+                 signed: bool) -> List[str]:
+    """Perché un timbro aspetta, in codici che la pagina dice a parole.
+
+    Più d'uno può essere vero insieme, e si dicono tutti: «i byte non sono
+    saliti» e «chi ha scattato non è firmato qui» chiedono due gesti diversi.
+    """
+    why: List[str] = []
+    if bytes_here:
+        why.append("bytes")
+    status = entry.get("status")
+    if status == 0 or (status is None and entry.get("said")):
+        why.append("network")
+    elif status == 404 and not bytes_here:
+        why.append("node_has_no_bytes")
+    elif status == 403:
+        why.append("role")
+    elif isinstance(status, int) and (status == 401 or status >= 500):
+        why.append("node")
+    if not signed:
+        why.append("not_signed_here")
+    if not why:
+        why.append("not_tried")
+    return why
+
+
+# ── il timbro detto a parole ───────────────────────────────────────────────
+
+def says(stamp: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Quello che un timbro DICE, in fatti piani che una pagina mette in frase.
+
+    Non un secondo lettore del formato: prende i blocchi che `emit_stamp` scrive
+    e ne tira fuori i pochi che una persona chiede guardando una mensola —
+    con che cosa, quando, chi, sotto quale licenza. Quello che il timbro non
+    dice resta assente, e la pagina dice «non lo dice».
+    """
+    if not isinstance(stamp, dict):
+        return {}
+    itself = stamp.get("self") or {}
+    how = stamp.get("how") or {}
+    by = stamp.get("by") or {}
+    acquisition = how.get("acquisition") or {}
+    device = acquisition.get("device") or {}
+    declared = stamp.get("declared") or {}
+    out: Dict[str, Any] = {
+        "resource_id": itself.get("resource_id"),
+        "digest": itself.get("digest"),
+        "has_how": bool(how),
+    }
+    if how:
+        out["kind"] = how.get("dtc_kind") or how.get("technique")
+        out["technique"] = how.get("technique")
+    if isinstance(device, dict) and device:
+        out["instrument"] = (device.get("label")
+                             or " ".join(str(device.get(k)) for k in ("make", "model")
+                                         if device.get(k)) or device.get("id"))
+    elif isinstance(device, str) and device.strip():
+        out["instrument"] = device.strip()
+    software = [s.get("name") for s in (how.get("software") or [])
+                if isinstance(s, dict) and s.get("name")]
+    if software:
+        out["software"] = software
+    for key in ("taken_at", "recorded_at"):
+        if acquisition.get(key):
+            out[key] = acquisition[key]
+    operator = by.get("operator") or {}
+    if isinstance(operator, dict) and (operator.get("label") or operator.get("id")):
+        out["who"] = operator.get("label") or operator.get("id")
+    if by.get("at"):
+        out["at"] = by["at"]
+    license_ = declared.get("license")
+    if isinstance(license_, dict):
+        license_ = license_.get("id") or license_.get("label")
+    if license_:
+        out["license"] = license_
+    room = (stamp.get("registry") or {}).get("room")
+    if room:
+        out["room"] = room
+    return out
+
+
+def _flat(value: Any, prefix: str = "") -> Dict[str, Any]:
+    if isinstance(value, dict):
+        out: Dict[str, Any] = {}
+        for key, sub in value.items():
+            out.update(_flat(sub, f"{prefix}.{key}" if prefix else str(key)))
+        return out
+    return {prefix: value}
+
+
+def differences(mine: Dict[str, Any], theirs: Dict[str, Any]
+                ) -> List[Dict[str, Any]]:
+    """Dove due timbri dello stesso oggetto non dicono la stessa cosa.
+
+    Per percorso (`how.acquisition.taken_at`), con i due valori; le liste si
+    confrontano intere. Una riga per differenza, in ordine di percorso: è la
+    lista che la mensola evidenzia, non un giudizio su quale dei due ha
+    ragione.
+    """
+    a, b = _flat(mine or {}), _flat(theirs or {})
+    out = []
+    for path in sorted(set(a) | set(b)):
+        if path.startswith("_"):
+            continue
+        if a.get(path) != b.get(path):
+            out.append({"path": path, "mine": a.get(path),
+                        "theirs": b.get(path)})
+    return out
+
+
+def _now() -> str:
+    try:
+        from s3dgraphy.editorial import now_iso
+        return now_iso()
+    except Exception:                    # noqa: BLE001 — un orologio c'è sempre
+        import datetime
+        return datetime.datetime.now(datetime.timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
 
 
 def post_stamp(base_url: str, room: str, token: str, *, timeout: float = 10.0
@@ -423,3 +700,36 @@ def post_stamp(base_url: str, room: str, token: str, *, timeout: float = 10.0
             return 0, {"detail": f"{type(exc).__name__}: {exc}"}
 
     return post
+
+
+def node_stamp(base_url: str, room: str, token: str, *, timeout: float = 10.0
+               ) -> Callable[[str], Optional[Dict[str, Any]]]:
+    """Il timbro che il NODO ha già per un oggetto — due letture, nessuna
+    scrittura: `GET …/objects/{ref}/dtc` dice quale (`stamp_ref`), `GET
+    …/asset/{stamp_ref}` ne dà i byte. Chiamata solo a un `409`, per mostrare
+    i due timbri uno accanto all'altro. `None` se il nodo non lo dice."""
+    base = base_url.rstrip("/")
+    quoted = urllib.parse.quote(room, safe="")
+
+    def get(url: str) -> Any:
+        request = urllib.request.Request(
+            url, headers={"Authorization": f"Bearer {token}",
+                          "Accept": "application/json"})
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
+            raw = answer.read()
+            return json.loads(raw) if raw else None
+
+    def theirs(ref: str) -> Optional[Dict[str, Any]]:
+        try:
+            story = get(f"{base}/v1/rooms/{quoted}/objects/{_hex(ref)}/dtc")
+            stamp_ref = (story or {}).get("stamp_ref")
+            if not stamp_ref:
+                return None
+            found = get(f"{base}/v1/rooms/{quoted}/asset/"
+                        f"{urllib.parse.quote(str(stamp_ref), safe=':')}")
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            log.info("timbro: il nodo non ha detto il suo timbro (%s)", exc)
+            return None
+        return found if isinstance(found, dict) else None
+
+    return theirs

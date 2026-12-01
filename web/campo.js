@@ -22,6 +22,8 @@
  * Questo modulo non parla al grafo e non inventa una funzione: dipinge le
  * quattro voci e la Consegna, e per tutto il resto chiama la conchiglia. */
 
+import { deliverLine } from "./mensola.js";
+
 const SG = () => window.SG || {};
 const $ = (id) => document.getElementById(id);
 const t = (k, v) => (SG().t ? SG().t(k, v) : k);
@@ -75,6 +77,8 @@ export function mount(shell) {
   let delivering = false;
   let delivered = "";
   let pulled = "";
+  //: l'ultima risposta di `/v1/stamps`, per non far lampeggiare la riga
+  let stamps = null;
 
   /** Le voci: quale è accesa, e il numero sulla Consegna. */
   function paintTabs() {
@@ -147,7 +151,30 @@ export function mount(shell) {
     take.addEventListener("click", () => { void pull(); });
     wrap.append(el("div", { class: "dcard" }, take,
       el("p", { class: "why", text: pulled || t("f.pull_note") })));
+    // I TIMBRI (1 dicembre 2026): la mensola in una riga, e la porta per
+    // aprirla — sul telefono è da qui che si arriva (`mensola.js`).
+    const shelf = el("div", { class: "dcard", id: "deliver-stamps" });
+    wrap.append(shelf);
     host.replaceChildren(wrap);
+    paintShelfLine(shelf);
+    void (async () => {
+      try {
+        const r = await SG().request("/v1/stamps", {});
+        if (r.ok) stamps = await r.json();
+      } catch { /* senza rete la riga di prima resta, ed è onesta */ }
+      if (shelf.isConnected) paintShelfLine(shelf);
+    })();
+  }
+
+  function paintShelfLine(box) {
+    const line = stamps ? deliverLine(stamps, t) : null;
+    if (!line) { box.hidden = true; return; }
+    box.hidden = false;
+    const open = el("button", { type: "button", class: "pbtn", "data-pact": "stamps",
+                                text: t("stamps.open") });
+    open.addEventListener("click", () => { if (shell.showSection) void shell.showSection("stamps"); });
+    box.replaceChildren(el("div", { class: "qitem" },
+      el("span", { text: line })), open);
   }
 
   function paint() {

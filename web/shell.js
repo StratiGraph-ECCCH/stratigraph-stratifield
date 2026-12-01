@@ -213,7 +213,8 @@ function takePosture(health) {
  * Prima ogni funzione nascondeva gli altri per conto suo — `openScheda`,
  * `showIndex`, `showMap`, «Detta» — e una sezione nuova voleva dire quattro
  * righe in quattro posti. Adesso le sezioni sono sette e la riga è una. */
-const PANELS = ["work", "scheda", "index", "map", "finds", "photos-sec", "excavation", "deliver"];
+const PANELS = ["work", "scheda", "index", "map", "finds", "photos-sec", "excavation", "stamps",
+                "deliver"];
 
 function only(panel) {
   for (const id of PANELS) {
@@ -1421,6 +1422,7 @@ function readHash() {
   if (raw === "foto") return { section: "photos" };
   if (raw === "scavo") return { section: "excavation" };
   if (raw === "consegna") return { section: "deliver" };
+  if (raw === "timbri") return { section: "stamps" };
   const p = new URLSearchParams(raw);
   return { scheda: p.get("scheda") || "", us: p.get("us") || "",
            node: p.get("nodo") || "", lens: p.get("lente") === "1" };
@@ -1655,13 +1657,13 @@ async function showSection(key, push = true) {
     return;
   }
   const panel = { finds: "finds", photos: "photos-sec", excavation: "excavation",
-                  deliver: "deliver" }[key];
+                  deliver: "deliver", stamps: "stamps" }[key];
   if (!panel) return;
   only(panel);
   markNav("");
   paintThumbbar();
   const tag = { finds: "#materiali", photos: "#foto", excavation: "#scavo",
-                deliver: "#consegna" }[key];
+                deliver: "#consegna", stamps: "#timbri" }[key];
   if (push && window.location.hash !== tag) history.pushState(null, "", tag);
   if (panel === "deliver") { if (fieldUI) fieldUI.paintDeliver(); return; }
   if (deskUI) await deskUI.paintPanel(panel);
@@ -1887,7 +1889,7 @@ function wireShell() {
                        listing, prefix: prefixOf });
   void deskUI.warm();
   // IN CAMPO (15 novembre): le quattro voci e la Consegna
-  fieldUI = mountField({ state, pullRoom });
+  fieldUI = mountField({ state, pullRoom, showSection });
   // la riga dello stato in campo, per la pagina (`checkSays`)
   window.SGField = { stateLine: fieldStateLine };
 
@@ -2011,7 +2013,7 @@ window.SGShell = { state, openScheda, setMode, draw, trenchFields, otherFields,
                      if (deskUI) {
                        deskUI.paint();
                        const sec = sectionOf(state.panel);
-                       if (["finds", "photos", "excavation"].includes(sec)) {
+                       if (["finds", "photos", "excavation", "stamps"].includes(sec)) {
                          void deskUI.paintPanel(state.panel);
                        }
                      }

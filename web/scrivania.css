@@ -294,3 +294,96 @@
 [dir="rtl"] .inroom .navitem > span:first-child,
 [dir="rtl"] .deskstrip-sheet .unav-here { unicode-bidi: isolate; direction: ltr; }
 .indice-fuori span { display: block; }
+
+/* ── LA MENSOLA DEI TIMBRI (1 dicembre 2026, `mensola.js`) ─────────────────
+   Per stato, ciò che chiede una persona prima. Un timbro aperto dice che cosa
+   dice in parole; in un conflitto le due versioni stanno affiancate e i fatti
+   che non coincidono sono segnati col colore di «serve una persona» (--sg-warn),
+   mai con quello dell'errore: un conflitto è una dichiarazione, non un guasto. */
+.stamps { display: grid; gap: var(--sg-space-3); max-width: 64rem; }
+.stamps-intro { margin: 0; max-width: 48rem; }
+.stamp-group { display: grid; gap: var(--sg-space-2); }
+.stamp-group-title {
+  margin: var(--sg-space-2) 0 0; font-family: var(--sg-font-display);
+  font-size: var(--sg-text-base); font-weight: var(--sg-weight-subtitle);
+}
+.stamp-list { display: grid; gap: 6px; }
+.stamp-row {
+  background: var(--sg-surface); border: 1px solid var(--sg-line);
+  border-radius: var(--sg-radius-sm);
+}
+.stamp-row[data-state="conflict"] { border-inline-start: 4px solid var(--sg-warn); }
+.stamp-row[data-state="refused"] { border-inline-start: 4px solid var(--sg-accent-quiet); }
+.stamp-row[data-state="bound"], .stamp-row[data-state="already"] {
+  border-inline-start: 4px solid var(--sg-ok);
+}
+.stamp-sum {
+  display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) auto auto;
+  align-items: baseline; gap: var(--sg-space-2); padding: 10px 12px; cursor: pointer;
+  font-size: var(--sg-text-sm);
+}
+.stamp-state {
+  justify-self: start; padding: 1px 8px; border-radius: var(--sg-radius-pill);
+  border: 1px solid currentColor; font-size: var(--sg-text-xs); white-space: nowrap;
+}
+.stamp-state[data-state="conflict"] { color: var(--sg-warn); }
+.stamp-state[data-state="bound"], .stamp-state[data-state="already"] { color: var(--sg-ok-ink); }
+.stamp-what { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.stamp-when, .stamp-who, .stamp-id, .stamp-rid {
+  font-family: var(--sg-font-mono); font-size: var(--sg-text-xs); color: var(--sg-muted);
+}
+.stamp-body { display: grid; gap: var(--sg-space-2); padding: 0 12px 12px; }
+.stamp-rid { margin: 0; word-break: break-all; }
+.stamp-facts {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px var(--sg-space-3); margin: 0; font-size: var(--sg-text-sm);
+}
+.stamp-facts dt { color: var(--sg-muted); }
+.stamp-facts dd { margin: 0; overflow-wrap: anywhere; }
+.stamp-facts .stamp-unsaid { color: var(--sg-muted); font-style: italic; }
+.stamp-facts .stamp-differs {
+  background: color-mix(in srgb, var(--sg-warn) 14%, transparent);
+  border-radius: 3px; padding-inline: 4px;
+}
+.stamp-facts dt.stamp-differs { color: var(--sg-warn); font-weight: 600; }
+.stamp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sg-space-3); }
+.stamp-side {
+  border: 1px solid var(--sg-line); border-radius: var(--sg-radius-sm);
+  padding: var(--sg-space-2) var(--sg-space-3); background: var(--sg-bg);
+}
+.stamp-side h4 { margin: 0 0 6px; font-size: var(--sg-text-sm); }
+.stamp-diff-title, .stamp-why-title { margin: 0; font-weight: 600; font-size: var(--sg-text-sm); }
+.stamp-diff { margin: 0; padding-inline-start: 1.1rem; font-size: var(--sg-text-xs); }
+.stamp-diff code { font-family: var(--sg-font-mono); }
+.stamp-diff mark {
+  font-family: var(--sg-font-mono); color: inherit; padding-inline: 3px;
+  background: color-mix(in srgb, var(--sg-warn) 18%, transparent); border-radius: 3px;
+}
+.stamp-said { margin: 0; font-size: var(--sg-text-sm); }
+blockquote.stamp-said {
+  margin: 0; padding: 8px 12px; border-inline-start: 3px solid var(--sg-line);
+  background: var(--sg-bg); font-family: var(--sg-font-mono); font-size: var(--sg-text-xs);
+  overflow-wrap: anywhere;
+}
+.stamp-left { margin: 0; color: var(--sg-muted); font-size: var(--sg-text-sm); }
+.stamp-why { margin: 0; padding-inline-start: 1.1rem; font-size: var(--sg-text-sm); }
+.stamp-actions { display: flex; flex-wrap: wrap; gap: var(--sg-space-2); }
+.stamp-actions button { margin: 0; }
+.stamp-json summary { cursor: pointer; font-size: var(--sg-text-xs); color: var(--sg-muted); }
+.stamp-json pre {
+  margin: 6px 0 0; max-height: 18rem; overflow: auto; padding: 8px;
+  background: var(--sg-bg); border-radius: var(--sg-radius-sm);
+  font: 400 var(--sg-text-xs) / 1.4 var(--sg-font-mono);
+}
+/* Alla scrivania i due gesti stanno sulla riga, larghi quanto le parole: il
+   bottone d'azione resta 19px/600 (il contrasto del burnt-orange lo vuole,
+   vedi shell.css), cambia solo quanto spazio occupa. */
+.stamps:not(.compact) .stamp-actions button { width: auto; padding: 10px 22px; }
+/* NIENTE SI ALLARGA OLTRE LA COLONNA: un digest, un ORCID in un URL, la frase
+   del nodo sono parole lunghissime senza spazi. Misurato a 390 px: senza queste
+   righe la pagina si allargava a 601 px. */
+.stamps, .stamp-row, .stamp-body, .stamp-side, .stamp-pair > *, .stamp-facts dd {
+  min-width: 0;
+}
+.stamp-said, .stamp-diff li, .stamp-rid { overflow-wrap: anywhere; }
+.stamp-diff mark, .stamp-diff code { word-break: break-all; }

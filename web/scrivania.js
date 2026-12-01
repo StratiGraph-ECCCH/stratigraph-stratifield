@@ -26,6 +26,7 @@
 import { noNumberTag, opensById, room, unitLabel } from "./widgets.js";
 import { paint as paintPhotos } from "./photos.js";
 import { openIn } from "./mappa.js";
+import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
 const $ = (id) => document.getElementById(id);
@@ -56,6 +57,8 @@ const IC = {
   voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   em: '<circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="12" cy="18" r="2.6"/><path d="M7.4 8.3 10.6 15.7M16.6 8.3 13.4 15.7"/>',
   hv: '<path d="M12 2.8 20 7v10l-8 4.2L4 17V7z M4 7l8 4.2L20 7M12 11.2v10"/>',
+  // il timbro: un sigillo tondo con la sua riga
+  stamps: '<circle cx="12" cy="9" r="4.6"/><path d="M9.6 13.2 8.5 18h7l-1.1-4.8M5 20.5h14"/>',
   pin: '<path d="M12 21s6-5.7 6-10.5a6 6 0 1 0-12 0C6 15.3 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
 };
 function glyph(name, size = 18) {
@@ -73,6 +76,8 @@ export const SECTIONS = [
   ["photos", "nav.photos", "photos-sec"],
   ["excavation", "nav.excavation", "excavation"],
   ["map", "nav.map", "map"],
+  // LA MENSOLA DEI TIMBRI (1 dicembre 2026, `mensola.js`)
+  ["stamps", "nav.stamps", "stamps"],
 ];
 
 /** Quale sezione corrisponde al pannello che la conchiglia ha davanti. */
@@ -90,7 +95,8 @@ export function sectionOf(panel) {
  * La sezione scelta si ricorda SUL DISPOSITIVO, accanto alla lingua
  * (`sg.locale.v1`): chi ricarica torna dove era. «voice» è «Detta». */
 export const SECTION_KEY = "sg.section.v1";
-const OPENABLE = ["voice", "sheet", "units", "finds", "photos", "excavation", "map"];
+const OPENABLE = ["voice", "sheet", "units", "finds", "photos", "excavation", "map",
+                  "stamps"];
 
 /** La sezione con cui la scrivania si apre. Pura.
  *  - `saved`: la sezione che chi usa il dispositivo ha scelto l'ultima volta
@@ -112,7 +118,7 @@ export function sectionToKeep(panel) {
 
 /* Ciò che la stanza ha, letto una volta per giro e tenuto qui: i conteggi
  * delle sezioni lo leggono. */
-const known = { choices: null, places: null };
+const known = { choices: null, places: null, stamps: null };
 
 async function readJSON(path) {
   const seam = SG();
@@ -205,6 +211,10 @@ export function mount(shell) {
       photos: known.choices ? String(roomPhotos().length) : "",
       excavation: known.places ? String(known.places.length) : "",
       map: "",
+      // i timbri che chiedono una persona (conflitti non visti, rifiutati);
+      // se nessuno, quanti in tutto
+      stamps: known.stamps && known.stamps.available
+        ? String(shelfModel(known.stamps).needs || shelfModel(known.stamps).total || "") : "",
     };
   }
 
@@ -487,7 +497,50 @@ export function mount(shell) {
     paintTabs();
   }
 
+  /* ── la mensola dei timbri ─────────────────────────────────────────────
+   * Legge `GET /v1/stamps` (firmata, sola lettura); i gesti passano dalle
+   * rotte della dispensa. Alla scrivania con le due versioni affiancate; sul
+   * telefono e sul tablet la forma compatta, nella grafica del campo. */
+  async function act(path, done) {
+    const seam = SG();
+    let said = "";
+    try {
+      const r = await seam.request(path, { method: "POST" });
+      const body = await r.json().catch(() => ({}));
+      said = r.ok ? (body.message || t(done)) : (body.detail || String(r.status));
+    } catch (e) { said = t("stamps.cannot", { why: e.message || "" }); }
+    await paintStamps(said);
+  }
+
+  const shelfActions = {
+    retry: (ref) => act(`/v1/stamps/${String(ref).replace(/^sha256:/, "")}/retry`, "stamps.done.retry"),
+    leave: (ref) => act(`/v1/stamps/${String(ref).replace(/^sha256:/, "")}/leave`, "stamps.done.leave"),
+    deliver: () => act("/v1/room/deliver", "f.delivering"),
+  };
+
+  async function paintStamps(said = "") {
+    const host = $("stamps");
+    if (!host || host.hidden) return;
+    let answer = null;
+    let why = "";
+    try {
+      const r = await SG().request("/v1/stamps", {});
+      answer = await r.json().catch(() => null);
+      if (!r.ok) { why = (answer && answer.detail) || String(r.status); answer = null; }
+    } catch (e) { why = e.message || ""; }
+    if (!answer) {
+      host.replaceChildren(el("div", { class: "stamps" },
+        el("p", { class: "hint", text: t("stamps.cannot", { why }) })));
+      return;
+    }
+    known.stamps = answer;
+    paintShelf(document, host, answer, t, shelfActions,
+               { compact: !isDesk(), said });
+    paintTabs();
+  }
+
   async function paintPanel(panel) {
+    if (panel === "stamps") return paintStamps();
     if (panel === "finds") return paintFinds();
     if (panel === "photos-sec") return paintPhotoSection();
     if (panel === "excavation") return paintExcavation();
@@ -505,11 +558,14 @@ export function mount(shell) {
 
   // i conteggi di Foto e Scavo, una volta all'avvio (e a ogni Foto/Scavo aperti)
   async function warm() {
-    const [c, p] = await Promise.all([readJSON("/v1/room/choices"), readJSON("/v1/room/places")]);
+    const [c, p, s] = await Promise.all([readJSON("/v1/room/choices"),
+                                         readJSON("/v1/room/places"),
+                                         readJSON("/v1/stamps")]);
     if (c) known.choices = c;
     if (p) known.places = p.places || [];
+    if (s) known.stamps = s;
     paintTabs();
   }
 
-  return { paint, paintPanel, paintTabs, paintInRoom, warm, known };
+  return { paint, paintPanel, paintTabs, paintInRoom, warm, known, paintStamps };
 }

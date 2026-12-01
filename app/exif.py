@@ -63,9 +63,18 @@ posizione **non** è un candidato finché non è misurata su scatti veri di camp
 e comunque non lo è da sola: una coordinata senza incertezza dichiarata, messa
 in un grafo archeologico, è un'asserzione più forte del dato che la sostiene.
 
+**1 dicembre 2026, decisione di E.D.**: la proposta è diventata regola, e un
+passo più larga. Lo strumento (`Make`, `Model`, `Software`) e l'istante
+(`DateTimeOriginal` con `OffsetTimeOriginal`) entrano nel grafo — non sul
+`ResourceNode`, ma nell'**evento di scatto** che l'ha prodotto
+(`tools.shot_of`, un `dtc_acquisition` con `dtc_had_output` verso la risorsa),
+che è ciò che il timbro DTC chiama `how`. Questo modulo continua a non
+promuovere niente: legge. La posizione resta fuori, per la ragione qui sopra.
+
 E il collegamento non dipende da niente di tutto questo: **un telefono col GPS
-spento funziona uguale**, perché nessun ramo di `attach_photo_to_su` guarda
-questi campi.
+spento funziona uguale**, perché nessun ramo di `attach_photo_to_su` che
+decide SE la foto si allega guarda questi campi: senza EXIF manca solo lo
+scatto, e la foto c'è lo stesso.
 
 ════════════════════════════════════════════════════════════════════════════════
 ## PERCHÉ SCRITTO A MANO

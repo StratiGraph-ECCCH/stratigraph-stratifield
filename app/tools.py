@@ -400,6 +400,128 @@ def _model_provenance() -> Dict[str, Any]:
 PROCESS_TEXT_LANG = "it"
 
 
+# ── COME È NATO L'ARTEFATTO (1 dicembre 2026, decisioni di E.D.) ──────────────
+#
+# Il D7 di `_process_node` è l'atto EDITORIALE — «la foto legata alla US 12» —
+# e non dice come la foto è nata. Il timbro DTC chiama `how` il processo che ha
+# PRODOTTO l'artefatto (`dtc_had_output` verso la risorsa), e per un originale è
+# un'acquisizione d'origine: un `dtc_acquisition` senza ingressi, la forma che
+# `s3dgraphy/stamp/absorb.py` riconosce (`_is_origin_acquisition`).
+#
+# Per una FOTO lo dice l'EXIF, e si promuove solo questo: lo strumento (`Make`,
+# `Model`, un nodo `dtc_device` con l'id che deriva s3Dgraphy, e `Software`) e
+# l'istante di scatto (`DateTimeOriginal`, con l'offset se c'è) — distinto da
+# `created_at`, che è quando la riga è stata scritta. La posizione resta in
+# `source_fields`: senza un'incertezza dichiarata sarebbe un'asserzione più
+# forte del dato (`app/exif.py`). Senza EXIF (WhatsApp, una schermata) niente
+# processo: il timbro dirà che di questo artefatto non sa come è nato, ed è
+# vero. Non si inventa uno strumento.
+#
+# Per una DETTATURA lo dice chi ha parlato: la registrazione, con la sua ora.
+
+DTC_ACQUISITION = "dtc_acquisition"
+DTC_DEVICE = "dtc_device"
+EDGE_HAD_OUTPUT = "dtc_had_output"
+EDGE_ON_DEVICE = "dtc_happened_on_device"
+
+_EXIF_INSTANT = re.compile(r"(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
+_OFFSET = re.compile(r"[+-]\d{2}:\d{2}")
+
+
+def exif_instant(tags: Dict[str, Any]) -> Optional[str]:
+    """`DateTimeOriginal` in ISO 8601, con `OffsetTimeOriginal` quando c'è.
+
+    Senza offset l'istante resta SENZA fuso — è l'orologio della macchina, e
+    attaccargli una `Z` vorrebbe dire dichiarare un fuso che nessuno ha detto.
+    Una data storta (`0000:00:00 00:00:00`, che certe fotocamere scrivono) è
+    nessuna data.
+    """
+    found = _EXIF_INSTANT.fullmatch(str((tags or {}).get("DateTimeOriginal") or "").strip())
+    if not found or found.group(1) == "0000" or found.group(2) == "00":
+        return None
+    y, mo, d, h, mi, se = found.groups()
+    instant = f"{y}-{mo}-{d}T{h}:{mi}:{se}"
+    offset = str((tags or {}).get("OffsetTimeOriginal") or "").strip()
+    return instant + offset if _OFFSET.fullmatch(offset) else instant
+
+
+def _acquisition(about: str, output_id: str, author: Optional[str], *,
+                 name: str, description: str, dtc_kind: Optional[str] = None,
+                 technique: Optional[str] = None,
+                 facts: Optional[Dict[str, Any]] = None,
+                 software: Optional[List[str]] = None,
+                 device: Optional[Dict[str, Any]] = None
+                 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """I nodi e gli archi dell'acquisizione d'origine che ha prodotto
+    `output_id`. Id deterministico da ciò di cui parla (gli stessi byte, lo
+    stesso evento): un nuovo tentativo su una rete che cade è lo stesso atto."""
+    node_id = stable_id("acquisition", about)
+    data: Dict[str, Any] = {"created_by": author, "created_at": _now(),
+                            "source": "stratigraph-chatbot",
+                            "lang": PROCESS_TEXT_LANG}
+    if dtc_kind:
+        data["dtc_kind"] = dtc_kind
+    if technique:
+        data["technique"] = technique
+    if facts:
+        data["acquisition"] = dict(facts)
+    if software:
+        data["software"] = [{"name": name_} for name_ in software]
+    nodes = [{"id": node_id, "node_type": DTC_ACQUISITION, "name": name,
+              "description": description, "data": data}]
+    edges = [{"id": f"{node_id}__{EDGE_HAD_OUTPUT}__{output_id}",
+              "source": node_id, "target": output_id,
+              "edge_type": EDGE_HAD_OUTPUT}]
+    if device:
+        nodes.append(device)
+        edges.append({"id": f"{node_id}__{EDGE_ON_DEVICE}__{device['id']}",
+                      "source": node_id, "target": device["id"],
+                      "edge_type": EDGE_ON_DEVICE})
+    return nodes, edges
+
+
+def _camera(tags: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """L'apparecchio dall'EXIF, come nodo `dtc_device` — l'id lo deriva
+    s3Dgraphy (`dtc.devices.device_identity`), non questo file: due copie della
+    regola darebbero due id alla stessa fotocamera."""
+    from s3dgraphy.dtc.devices import device_identity
+
+    identity = device_identity(make=tags.get("Make"), model=tags.get("Model"))
+    if identity is None:
+        return None
+    return {"id": identity["id"], "node_type": DTC_DEVICE,
+            "name": identity["label"],
+            "data": {k: identity[k] for k in ("make", "model", "distinguishes")
+                     if identity.get(k)}}
+
+
+def shot_of(tags: Dict[str, Any], resource_id: str, digest: str,
+            author: Optional[str]
+            ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """L'evento di scatto, dall'EXIF — o niente.
+
+    C'è se l'EXIF dice ALMENO lo strumento (`Make`/`Model`) o l'istante
+    (`DateTimeOriginal`). Il solo `Software` non basta: è la firma di chi ha
+    riesportato (un editor, un'app di messaggi), non di chi ha scattato. La
+    posizione non entra, mai (vedi sopra).
+    """
+    tags = tags or {}
+    camera = _camera(tags)
+    taken_at = exif_instant(tags)
+    if camera is None and taken_at is None:
+        return [], []
+    software = [str(tags["Software"]).strip()] \
+        if str(tags.get("Software") or "").strip() else None
+    return _acquisition(
+        f"photo:{digest}", resource_id, author,
+        name="scatto fotografico",
+        description=("scatto" + (f" · {camera['name']}" if camera else "")
+                     + (f" · {taken_at}" if taken_at else "")),
+        dtc_kind="photo",
+        facts={"taken_at": taken_at} if taken_at else None,
+        software=software, device=camera)
+
+
 
 # ── LA RICETTA: la via unica da una scheda (o da una frase) alla stanza ─────
 #
@@ -1391,10 +1513,11 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         #
         # Stessa regola dei `rapporti` di pyArchInit qui sopra: sotto una chiave
         # sola, così chi legge distingue sempre quello che questo servizio ha
-        # CAPITO da quello che ha soltanto portato. Nessuno di questi campi
-        # diventa un campo del grafo, e la proposta su quali dovrebbero
-        # diventarlo sta nel referto del 30 settembre — misurata su ventuno
-        # foto vere, di cui **zero** avevano una posizione.
+        # CAPITO da quello che ha soltanto portato. Dal 1 dicembre (decisione
+        # di E.D.) DUE cose si promuovono, e solo quelle: lo strumento e
+        # l'istante di scatto, nell'evento di acquisizione (`shot_of`, sotto).
+        # Il resto resta qui — la posizione per prima: misurata su ventuno
+        # foto vere, **zero** l'avevano, e senza incertezza non entra.
         #
         # `created_at` qui sopra è QUANDO LA RIGA È STATA SCRITTA. Non è la
         # stessa cosa di `DateTimeOriginal`, e sulla foto misurata stanotte
@@ -1408,7 +1531,11 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         process = _process_node("attach_photo_to_su", author,
                                 f"{unit_id}:{digest[:12]}",
                                 f"foto legata alla US {number}")
-        delta = GraphDelta(nodes=[resource], edges=[edge], process=process,
+        # COME È NATA (1 dicembre): l'evento di scatto, se l'EXIF lo dice. Entra
+        # nella stessa delta, cioè nelle stesse operazioni firmate.
+        scatto_nodi, scatto_archi = shot_of(portati, resource_id, digest, author)
+        delta = GraphDelta(nodes=[resource, *scatto_nodi],
+                           edges=[edge, *scatto_archi], process=process,
                            author=author)
         graph_writer.apply(delta)
         _note_write()
@@ -1484,6 +1611,171 @@ def make_ingest_photos(graph_writer, asset_store) -> ToolDescriptor:
         input_schema=[Slot("us", "string", True, "il numero dell'unità"),
                       Slot("photos", "bytes", True, "le immagini")],
         description="Più foto nello store, in coda a un'unità.",
+        service="s3dgraphy", handler=handler)
+
+
+# ── 4b · la dettatura, depositata (1 dicembre 2026) ─────────────────────────
+
+#: Quale caricamento È una registrazione. Il passthrough riceve il TESTO già
+#: trascritto (ATRIUM, o una persona che scrive) sulla stessa porta, e un testo
+#: non è un documento audio da tenere: si deposita solo ciò che suona.
+_AUDIO_SUFFIXES = (".webm", ".ogg", ".oga", ".opus", ".wav", ".mp3", ".m4a",
+                   ".aac", ".flac", ".3gp", ".amr", ".caf")
+
+
+def is_recording(raw: bytes, media_type: Optional[str] = None,
+                 filename: Optional[str] = None) -> bool:
+    """Questi byte sono una registrazione (e non un testo già trascritto)?
+
+    Il tipo dichiarato decide quando dice qualcosa (`audio/*`, `video/webm` —
+    è il contenitore di `MediaRecorder` in Chrome — contro `text/*`); poi
+    l'estensione; poi i byte: un testo UTF-8 leggibile è una trascrizione.
+    """
+    kind = str(media_type or "").split(";")[0].strip().lower()
+    if not raw:
+        return False
+    if kind.startswith("audio/") or kind == "video/webm":
+        return True
+    if kind.startswith("text/"):
+        return False
+    if str(filename or "").lower().endswith(_AUDIO_SUFFIXES):
+        return True
+    try:
+        text = bytes(raw).decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return any(not (c.isprintable() or c.isspace()) for c in text)
+
+
+def recording_media_type(media_type: Optional[str],
+                         filename: Optional[str]) -> str:
+    """Il tipo da scrivere sulla risorsa: quello dichiarato, se dice audio;
+    altrimenti dall'estensione; altrimenti `application/octet-stream` — un tipo
+    inventato sarebbe un'affermazione sul formato che nessuno ha fatto."""
+    kind = str(media_type or "").split(";")[0].strip().lower()
+    if kind.startswith("audio/") or kind == "video/webm":
+        return "audio/webm" if kind == "video/webm" else kind
+    name = str(filename or "").lower()
+    for suffix, guess in ((".webm", "audio/webm"), (".ogg", "audio/ogg"),
+                          (".oga", "audio/ogg"), (".opus", "audio/ogg"),
+                          (".wav", "audio/wav"), (".mp3", "audio/mpeg"),
+                          (".m4a", "audio/mp4"), (".aac", "audio/aac"),
+                          (".flac", "audio/flac"), (".3gp", "audio/3gpp"),
+                          (".amr", "audio/amr"), (".caf", "audio/x-caf")):
+        if name.endswith(suffix):
+            return guess
+    return "application/octet-stream"
+
+
+_ISO_INSTANT = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?")
+
+
+def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
+    """L'audio di una dettatura diventa una RISORSA del grafo di qui.
+
+    La stessa strada di una foto, e non una seconda: i byte nella dispensa
+    (`asset_store.put`, nessuna rete nel gesto), una risorsa che li punta, un
+    `has_linked_resource` dall'unità detta — o nessun arco, se l'unità non
+    c'è: la risorsa sta nel grafo della stanza, ed è lì che la si ritrova —,
+    il D7 editoriale, l'acquisizione d'origine (`how` = la registrazione, con
+    la sua ora e chi ha parlato) e il timbro emesso offline (`_stamp_it`). Poi
+    i byte salgono e il timbro si lega come per le foto.
+
+    **Non è un comando**: non sta nel registro della voce (nessuna frase lo
+    chiama). Lo chiama `/v1/listen` quando quello che arriva suona. Non chiama
+    ARC e non tocca la trascrizione: è il primo passo del flusso concordato —
+    l'audio nel bucket prima, l'indirizzo al servizio di trascrizione dopo.
+
+    **Il genere manca, e si dice.** Il vocabolario `dtc_kinds` di s3Dgraphy non
+    ha (1.6.0.dev152) una cattura audio fra le acquisizioni — `photo`,
+    `laserscanner`, … `recording_sheet` è una scheda — e un genere inventato qui
+    allargherebbe un vocabolario che non è di questo servizio. Il processo porta
+    allora la `technique` («dettatura») e non il `dtc_kind`: il timbro dice
+    quale operazione, e non l'asse controllato.
+
+    La licenza non si dichiara: nessuno l'ha detta.
+    """
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        audio = slots.get("audio")
+        if not isinstance(audio, (bytes, bytearray)) or not audio:
+            return ToolResult(ok=False, message="Non ho ricevuto nessuna registrazione.")
+        try:
+            spool_verify(bytes(audio), str(slots.get("sha256") or ""))
+        except ValueError as storto:
+            return ToolResult(ok=False, message=str(storto),
+                              data={"reason": "digest-mismatch"})
+        number = str(slots.get("us") or "").strip()
+        unit_id = f"US{number}" if number else ""
+        linked = bool(unit_id) and graph_writer.has_node(unit_id)
+        media_type = recording_media_type(slots.get("media_type"),
+                                          slots.get("filename"))
+        stored = asset_store.put(bytes(audio), media_type)
+        digest = stored["sha256"]
+        resource_id = f"{unit_id if linked else 'stanza'}.dictation.{digest[:12]}"
+        data: Dict[str, Any] = {
+            "url": stored.get("url") or stored["ref"],
+            "checksum": stored["ref"], "residency": "reference",
+            "media_type": stored.get("media_type") or media_type,
+            "created_by": author, "created_at": _now()}
+        # LA RICEVUTA DEL MODELLO (decisione del 30 novembre): se a capire la
+        # frase è stato il nodo, la sua `call_ref` viaggia con la risorsa.
+        call_ref = str(slots.get("model_call") or "").strip()
+        if call_ref:
+            data["transformation"] = {"model_call": call_ref}
+        resource = {"id": resource_id, "node_type": "resource",
+                    "name": (f"dettatura US {number}" if linked else "dettatura"),
+                    "data": data}
+        edges: List[Dict[str, Any]] = []
+        if linked:
+            edges.append({"id": f"{unit_id}__has_linked_resource__{resource_id}",
+                          "source": unit_id, "target": resource_id,
+                          "edge_type": "has_linked_resource"})
+        recorded_at = str(slots.get("recorded_at") or "").strip()
+        facts = {"recorded_at": recorded_at} \
+            if _ISO_INSTANT.fullmatch(recorded_at) else None
+        rec_nodes, rec_edges = _acquisition(
+            f"dictation:{digest}", resource_id, author,
+            name="registrazione della dettatura",
+            description=("dettatura" + (f" · US {number}" if linked else "")
+                         + (f" · {recorded_at}" if facts else "")),
+            technique="dettatura", facts=facts)
+        process = _process_node(
+            "deposit_dictation", author,
+            f"{resource_id}",
+            f"dettatura depositata" + (f" sulla US {number}" if linked else
+                                        " nella stanza"))
+        delta = GraphDelta(nodes=[resource, *rec_nodes],
+                           edges=[*edges, *rec_edges], process=process,
+                           author=author)
+        graph_writer.apply(delta)
+        _note_write()
+        timbro = _stamp_it(asset_store, graph_writer, delta, resource_id)
+        where = (f"sulla US {number}" if linked else
+                 (f"nella stanza: la US {number} non c'è" if number else
+                  "nella stanza"))
+        return ToolResult(
+            ok=True, message=f"Dettatura depositata {where}.", delta=delta,
+            data={"resource_id": resource_id, "sha256": stored["ref"],
+                  "us": number if linked else None,
+                  "media_type": data["media_type"],
+                  **({"stamp": timbro} if timbro else {})})
+
+    return ToolDescriptor(
+        name="deposit_dictation",
+        intents=[],
+        input_schema=[Slot("audio", "bytes", True, "la registrazione"),
+                      Slot("us", "string", False, "l'unità detta"),
+                      Slot("media_type", "string", False, "il tipo MIME"),
+                      Slot("filename", "string", False, "il nome del file"),
+                      Slot("recorded_at", "string", False,
+                           "quando è cominciata la registrazione (ISO 8601)"),
+                      Slot("model_call", "string", False,
+                           "la ricevuta del nodo, se un modello ha capito"),
+                      Slot("sha256", "string", False, "il digest atteso")],
+        description="La registrazione nella dispensa, risorsa dell'unità o "
+                    "della stanza, col suo timbro.",
         service="s3dgraphy", handler=handler)
 
 
