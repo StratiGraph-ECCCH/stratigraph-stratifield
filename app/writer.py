@@ -1288,9 +1288,39 @@ class RoomWriter:
         la dispensa resta dov'è, `spool.last_refusal` dice perché, e le
         operazioni aspettano — che è il comportamento giusto, non un ripiego.
         """
-        if self.spool is None or not len(self.spool):
+        esito = None
+        if self.spool is not None and len(self.spool):
+            esito = self.spool.deliver()
+        # IL SECONDO TEMPO: i timbri, DOPO i byte e per gli stessi motivi per
+        # cui `_collect` aspetta un `head`. Mai un'eccezione da qui: un timbro
+        # che non si lega non ferma né la dispensa né il ponte.
+        self.bind_stamps()
+        return esito
+
+    def bind_stamps(self) -> Optional[Dict[str, Any]]:
+        """Lega al nodo i timbri che questa persona ha emesso in questa stanza.
+
+        Solo i suoi, solo qui: la voce nella dispensa porta server, stanza e
+        persona, e il token è quello di questo scrivano — che esiste solo per
+        un server nominato dal nodo (`app/scrivani.py`). I byte ancora nella
+        dispensa non si chiedono: il nodo direbbe 404, e lo sappiamo già.
+        """
+        timbri = getattr(getattr(self, "spool", None), "timbri", None)
+        if timbri is None or not len(timbri):
             return None
-        return self.spool.deliver()
+        from .timbro import post_stamp
+        try:
+            esito = timbri.bind(
+                server=self.base_url, room=self.room_id,
+                who=getattr(self, "who", None),
+                post=post_stamp(self.base_url, self.room_id, self._token,
+                                timeout=self.timeout),
+                not_yet=self.spool.waiting())
+        except Exception as exc:          # noqa: BLE001 — legare non è urgente
+            log.warning("i timbri non si sono legati: %s", exc)
+            return None
+        self.last_stamps = esito
+        return esito
 
     def _cross_the_bridge(self) -> Optional[Dict[str, Any]]:
         """Consegna quello che aspettava, **prima** di qualunque cosa nuova.
@@ -1653,6 +1683,10 @@ class RoomWriter:
         tolto — la coda RESTA, e il rifiuto sale come `AccessRefused` perché la
         persona lo legga.
         """
+        # «consegna ora» vale anche per i timbri. Prima di tutto e senza
+        # condizioni: quelli i cui byte sono ancora nella dispensa restano
+        # indietro da soli (`not_yet`), e il rientro qui sotto li riprende.
+        self.bind_stamps()
         before = len(self.bridge) if self.bridge is not None else 0
         if not before:
             return {"delivered": 0, "left": 0, "via": None, "stopped": None}

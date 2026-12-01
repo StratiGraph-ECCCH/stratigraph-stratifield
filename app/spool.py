@@ -183,6 +183,13 @@ class Spool:
         #: vuole un nodo che risponda alle immagini anche da solo, ed è una
         #: scelta di configurazione, non un'opinione di questo file.
         self.keep_local = keep_local
+        #: I TIMBRI, accanto ai byte (1 dicembre 2026). Nascono nel gesto, come
+        #: i byte, e si legano al nodo DOPO che i byte sono saliti — ma la
+        #: legatura la fa lo scrivano, che conosce server, stanza e token
+        #: (`app/timbro.py`). Non entrano in `len(self)`: un timbro non legato
+        #: non deve fermare né i byte né le parole.
+        from .timbro import Timbri
+        self.timbri = Timbri(self.root, keep_local=keep_local)
 
     # ── lo store ────────────────────────────────────────────────────────────
 
@@ -234,7 +241,8 @@ class Spool:
         byte = sum(int(v.get("size") or 0) for v in self.queue.pending())
         return {"waiting": quanti, "bytes": byte, "root": str(self.root),
                 "stuck_because": self.last_refusal if quanti else None,
-                "keeps_local_copy": self.keep_local}
+                "keeps_local_copy": self.keep_local,
+                "stamps": self.timbri.describe()}
 
     def deliver(self) -> Dict[str, Any]:
         """Fai salire quello che aspetta, in ordine, fermandoti al primo che no.

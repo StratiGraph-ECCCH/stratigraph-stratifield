@@ -181,6 +181,9 @@ class Scrivani:
                     spool=self.spool,
                     bridge=bridge_for(self.local.path, where.room, who=who))
                 writer.public_server = where.server
+                #: chi è, per i timbri: una voce nella dispensa si lega solo
+                #: con lo scrivano della persona che ha scattato
+                writer.who = who
                 entry = [writer, self.build_registry(writer), time.monotonic()]
                 self._by[key] = entry
                 log.info("scrivano nuovo: %s in %s su %s", who, where.room,

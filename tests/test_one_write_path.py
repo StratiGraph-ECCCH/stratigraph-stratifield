@@ -72,6 +72,16 @@ ALLOWED = {
     # CRDT (lo tiene il test qui sotto) e non parla con la stanza.
     "spool.py": "lo store condiviso, ma SOLO al rientro: mai dentro il gesto",
     "auth.py": "il realm (JWKS, discovery)",
+    # 2026-12-01 · IL CANCELLO È SCATTATO, e la conversazione è questa:
+    # `timbro.py` parla con il NODO, una porta sola — `POST /v1/rooms/{room}/
+    # objects/{ref}/stamp` — per LEGARE un timbro DTC ai byte di una foto che
+    # sono già saliti. Non è una via al grafo: non compone operazioni CRDT, e il
+    # nodo scrive il legame nel registro degli oggetti, non nella stanza. Lo
+    # chiama solo `RoomWriter.bind_stamps`, con l'indirizzo, la stanza e il
+    # token di quello scrivano — cioè solo verso un server che il nodo ha
+    # nominato (`EM_ROOM_SERVERS`), come vuole `scrivani.py`.
+    "timbro.py": "il NODO, solo la porta che lega un timbro ai suoi byte "
+                 "(…/objects/{ref}/stamp), con il token dello scrivano",
 }
 
 

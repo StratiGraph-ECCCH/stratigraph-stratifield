@@ -34,6 +34,7 @@ defend three years later, when it matters.
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -41,6 +42,8 @@ from . import authorship, exif
 from .contract import (GraphDelta, Slot, ToolDescriptor, ToolRegistry,
                        ToolResult, stable_id)
 from .spool import verify as spool_verify
+
+log = logging.getLogger("stratigraph.tools")
 
 #: The DTC term for "this was made by that act". Not a word invented here: it is
 #: the one `s3dgraphy.publication` already uses for a genesis event.
@@ -1300,6 +1303,32 @@ def make_which_project(graph_writer) -> ToolDescriptor:
 
 # ── 3 · attach_photo_to_su ───────────────────────────────────────────────────
 
+def _stamp_it(asset_store, graph_writer, delta: GraphDelta,
+              resource_id: str) -> Optional[Dict[str, Any]]:
+    """Il timbro DTC della risorsa appena nata, nella dispensa accanto ai byte.
+
+    Nel gesto e senza rete (`app/timbro.py`). Un timbro che non si emette NON
+    fa fallire la foto — la foto è la cosa che serve allo scavo — ma si dice:
+    `NotInTheGraph` vuol dire che si stava timbrando qualcosa che il grafo non
+    conosce, e la risposta giusta è la frase, non un timbro vuoto.
+    """
+    from .timbro import NotInTheGraph, stamp_resource
+    nodes = list(delta.nodes) + ([delta.process] if delta.process else [])
+    try:
+        entry = stamp_resource(asset_store, graph_writer, nodes,
+                               list(delta.edges), resource_id)
+    except NotInTheGraph as missing:
+        log.warning("%s", missing)
+        return {"ok": False, "said": str(missing)}
+    except Exception as exc:              # noqa: BLE001 — la foto c'è comunque
+        log.warning("timbro non emesso per %s: %s", resource_id, exc)
+        return {"ok": False,
+                "said": f"Il timbro della foto non è stato emesso: {exc}"}
+    if entry is None:
+        return None
+    return {"ok": True, "state": entry.get("state"), "ref": entry.get("ref")}
+
+
 def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
     """A photo becomes a resource of a unit.
 
@@ -1383,12 +1412,16 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
                            author=author)
         graph_writer.apply(delta)
         _note_write()
+        timbro = _stamp_it(asset_store, graph_writer, delta, resource_id)
         return ToolResult(
             ok=True,
-            message=f"Foto allegata alla US {number}.",
+            message=f"Foto allegata alla US {number}."
+                    + ("" if not timbro or timbro.get("ok", True)
+                       else f" {timbro['said']}"),
             delta=delta,
             data={"us": number, "resource_id": resource_id,
-                  "sha256": stored["ref"], "created": stored.get("created")})
+                  "sha256": stored["ref"], "created": stored.get("created"),
+                  **({"stamp": timbro} if timbro else {})})
 
     return ToolDescriptor(
         name="attach_photo_to_su",
