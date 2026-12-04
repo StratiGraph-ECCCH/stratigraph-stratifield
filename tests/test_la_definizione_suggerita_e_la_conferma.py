@@ -157,12 +157,17 @@ def test_A28_on_the_route_writes_both_colours_once(client):
     assert "10YR 6/3 (allo stato asciutto)" in back["colore"]["label"]
 
 
-def test_an_interpretation_without_a_definition_is_CARRIED_not_lost(tmp_path):
-    """ICCD 4.0.0: l'interpretazione è la descrizione della definizione. Un'unità
-    nuova senza definizione (un import ATRIUM) non ha dove metterla: si porta
-    in `source_fields`, si dice, e la descrizione dell'unità resta sua."""
+def test_an_interpretation_without_a_definition_LANDS_not_lost(tmp_path):
+    """ICCD 4.0.0: l'interpretazione è la descrizione della definizione, e
+    un'unità senza definizione (un import ATRIUM) la portava in
+    `source_fields`. E.D., 30 novembre 2026: un'interpretazione senza
+    definizione è ACCETTATA — ICCD 4.1.0 dice dove (`fallback`): una
+    PropertyNode `interpretation` sull'unità. Si scrive, si rilegge, e la
+    descrizione dell'unità resta sua (4 dicembre 2026)."""
     from app.assets import InMemoryAssetStore
     from app.contract import invoke
+    from app.operazioni import values_from_graph
+    from app.tools import reference_scheda
     from app.writer import LocalWriter
 
     writer = LocalWriter(str(tmp_path / "scavo.em.json"), study="Banco")
@@ -170,10 +175,13 @@ def test_an_interpretation_without_a_definition_is_CARRIED_not_lost(tmp_path):
     result = invoke(reg.get("create_su"),
                     {"us": "12", "description": "Muro in opus mixtum.",
                      "interpretation": "Fondazione del portico."}, ORCID, registry=reg)
-    assert result.ok and "interpretazione" in result.message
+    assert result.ok and "source_fields" not in result.message
     unit = writer.node("US12")
     assert unit["description"] == "Muro in opus mixtum."
-    assert unit["data"]["source_fields"]["interpretazione"] == "Fondazione del portico."
+    assert "interpretazione" not in (unit["data"].get("source_fields") or {})
+    back = values_from_graph(reference_scheda(), writer.section(), "US12")["values"]
+    assert back["interpretazione"] == "Fondazione del portico."
+    assert "definizione" not in back
 
 
 # ── 4 · la pagina ───────────────────────────────────────────────────────────

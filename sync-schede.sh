@@ -262,6 +262,10 @@ for sid, langs in sorted(wanted.items()):
     if scheme is None:
         sys.exit(f"  a vendored scheda names scheme '{sid}', which stratigraph-templates does not declare")
     concepts = []
+    # the SYNONYMS the module declares (skos:altLabel, 2026-12-04): the
+    # suggestions while one writes or speaks read them, offline too — in the
+    # languages the schede declare, never invented, never through an alignment
+    alt = vocab.alt_labels(sid) if hasattr(vocab, "alt_labels") else {}
     for uri, labels in sorted(vocab.concepts(sid).items()):
         if scheme.uri and uri == scheme.uri:
             continue                          # the ConceptScheme, not a concept
@@ -271,7 +275,12 @@ for sid, langs in sorted(wanted.items()):
                 said[lang] = vocab.resolve(sid, uri, lang).label
             except VocabularyError:
                 pass                          # no word in that language: none invented
-        concepts.append({"concept": uri, "labels": said})
+        entry = {"concept": uri, "labels": said}
+        synonyms = {lang: words for lang, words in sorted((alt.get(uri) or {}).items())
+                    if lang in langs and words}
+        if synonyms:
+            entry["altLabels"] = synonyms
+        concepts.append(entry)
     doc = {"format": 1, "scheme": sid, "authority": scheme.authority,
            "status": scheme.status, "fixture": bool(scheme.fixture),
            "uri": scheme.uri, "license": scheme.license,

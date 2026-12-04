@@ -3,6 +3,11 @@
  "authority": "Extended Matrix",
  "concepts": [
   {
+   "altLabels": {
+    "it": [
+     "argilloso"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/argillosa",
    "labels": {
     "en": "clayey",
@@ -10,6 +15,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "compatto"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/compatta",
    "labels": {
     "en": "compact",
@@ -24,6 +34,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "plastico"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/plastica",
    "labels": {
     "en": "plastic",
@@ -31,6 +46,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "sabbioso"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/sabbiosa",
    "labels": {
     "en": "sandy",
@@ -38,6 +58,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "sciolto"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-consistenza/sciolta",
    "labels": {
     "en": "loose",

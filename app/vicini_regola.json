@@ -1,0 +1,22 @@
+{
+ "_": "LA REGOLA DEI TERMINI VICINI (4 dicembre 2026): UNA definizione, letta dal nodo (app/vicini.py) e servita alla pagina dentro ogni vocabolario (GET /v1/vocabolario/{schema}, chiave near_rule), che la applica anche senza rete (web/vicini.js). Il codice esiste in due copie perché né Python né JavaScript sanno generare l'altro: tests/test_i_suggerimenti_mentre_scrivi.py le confronta su tutti i termini e i sinonimi dei vocabolari vendorizzati. Si cambia qui, non nel codice.",
+ "version": 1,
+ "stopwords": ["di", "del", "della", "dello", "dei", "degli", "delle", "d", "da", "dal", "dalla", "dai", "dagli", "dalle", "in", "nel", "nella", "nei", "negli", "nelle", "a", "al", "alla", "ai", "agli", "alle", "con", "su", "sul", "sulla", "e", "ed", "o", "il", "lo", "la", "i", "gli", "le", "l", "un", "uno", "una", "per", "tra", "fra", "che", "è", "of", "the", "and", "an", "on", "with", "de", "el", "los", "las", "y", "en"],
+ "prefix": 5,
+ "prefix_short": 4,
+ "weight_same": 1.0,
+ "weight_prefix": 0.8,
+ "rare_min": 2,
+ "rare_divisor": 5,
+ "score_exact": 100.0,
+ "score_synonym_exact": 50.0,
+ "score_synonym_inside": 5.0,
+ "_score_synonym_inside": "per parola del sinonimo detta intera dentro la frase: «grigia scura» (2) vale più di «grigia» (1)",
+ "limit": 5,
+ "why": {
+  "exact": "è già questo termine",
+  "same": "parole in comune: {words}",
+  "prefix": "stessa radice: {stems}",
+  "synonym": "sinonimo dichiarato: «{synonym}»"
+ }
+}

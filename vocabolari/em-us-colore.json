@@ -10,6 +10,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "azzurra"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/azzurro",
    "labels": {
     "en": "light blue",
@@ -17,6 +22,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "bianca"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/bianco",
    "labels": {
     "en": "white",
@@ -31,6 +41,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "gialla"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallo",
    "labels": {
     "en": "yellow",
@@ -38,6 +53,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "gialla chiara"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallo-chiaro",
    "labels": {
     "en": "light yellow",
@@ -45,6 +65,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "gialla scura"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallo-scuro",
    "labels": {
     "en": "dark yellow",
@@ -52,6 +77,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "giallorossa"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/giallorosso",
    "labels": {
     "en": "yellowish red",
@@ -59,6 +89,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "grigia"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio",
    "labels": {
     "en": "grey",
@@ -73,6 +108,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "grigia chiara"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio-chiaro",
    "labels": {
     "en": "light grey",
@@ -80,6 +120,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "grigia scura"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/grigio-scuro",
    "labels": {
     "en": "dark grey",
@@ -101,6 +146,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "marrone chiara"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/marrone-chiaro",
    "labels": {
     "en": "light brown",
@@ -108,6 +158,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "marrone scura"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/marrone-scuro",
    "labels": {
     "en": "dark brown",
@@ -115,6 +170,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "nera"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/nero",
    "labels": {
     "en": "black",
@@ -122,6 +182,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "rosata"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/rosato",
    "labels": {
     "en": "pinkish",
@@ -129,6 +194,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "rossa"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-colore/rosso",
    "labels": {
     "en": "red",

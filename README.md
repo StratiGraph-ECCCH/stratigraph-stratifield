@@ -154,6 +154,17 @@ no longer declared stays (a unit compiled with it is read back with it), marked
 each such scheda, and the phone says «community package … / pacchetto di
 comunità …».
 
+### The terms near what is written, with or without the network
+
+A box a vocabulary may classify (the ICCD DEFINIZIONE) is text; while it is
+written or dictated, the standard terms near it are offered, and a tap writes the
+term with its concept. One rule decides «near» (words in common, the same stem,
+a declared synonym, `skos:altLabel`): its parameters are `app/vicini_regola.json`,
+served inside every vocabulary (`near_rule`) so the phone applies it from its
+cache when there is no network. The code is twice, `app/vicini.py` and
+`web/vicini.js`, and `tests/test_i_suggerimenti_mentre_scrivi.py` compares the
+two on every term and synonym of the vendored vocabularies.
+
 ## Configuration
 
 Every `EM_STRATIFIELD_X` below is also read under its old name, `EM_CHATBOT_X`,

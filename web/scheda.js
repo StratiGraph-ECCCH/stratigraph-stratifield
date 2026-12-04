@@ -41,7 +41,8 @@
  * una scheda in aereo.
  */
 
-import { isStructured, mountWidget, sendable } from "./widgets.js";
+import { isStructured, mountWidget, sendable, vocabularyFor } from "./widgets.js";
+import { nearTerms } from "./vicini.js";
 
 const SG = () => (typeof window !== "undefined" && window.SG) || {};
 /* La cornice parla la lingua dell'interfaccia (`t()`); l'inglese accanto è il
@@ -500,6 +501,11 @@ function boxFor(field, state) {
     writeValue(state, field.id, kind === "checkbox" ? input.checked : input.value);
   });
   box.append(input);
+  // I TERMINI VICINI MENTRE SI SCRIVE (4 dicembre 2026): una casella di testo
+  // che un vocabolario può classificare (DEFINIZIONE, ICCD 4.x)
+  if (field.concept_vocabulary && kind !== "checkbox" && kind !== "select") {
+    box.append(nearWhileWriting(input, field, state));
+  }
   // TESTI LUNGHI SUL TELEFONO (14 novembre, CHNT): le parole contate, «A tutto
   // schermo», «Detta il resto» (la voce AGGIUNGE in coda, con la strada della
   // dettatura di oggi: `SG.dictate`), «Fatto» per tornare al passo.
@@ -532,6 +538,73 @@ function boxFor(field, state) {
   box.append(strip);
   paintAuthorship(box, said, field, state);
   return box;
+}
+
+/* ── I TERMINI VICINI MENTRE SI SCRIVE (4 dicembre 2026) ─────────────────────
+ *
+ * Decisione di E.D. (30 novembre): la DEFINIZIONE si scrive o si detta come
+ * testo, e la scheda SUGGERISCE i termini standard vicini. Sotto la casella,
+ * mentre la persona scrive, compaiono i termini del vocabolario della casella
+ * con la stessa regola della risposta vocale (`web/vicini.js`, i parametri
+ * dentro il vocabolario: `near_rule`). Il vocabolario è quello che il telefono
+ * tiene in cache (`vocabularyFor`), quindi funziona anche SENZA RETE. Un tocco
+ * sceglie il termine col suo concetto (`{concept, label}`, il valore resta la
+ * parola del termine); altrimenti resta il testo scritto, e riscrivere toglie
+ * il termine scelto prima — come fa il generatore. Il suggerimento non scrive
+ * niente da solo. */
+export function nearChoices(vocabularies, text) {
+  const voc = (vocabularies || []).find((v) => v && v.near_rule);
+  return voc ? nearTerms(vocabularies, text, voc.near_rule) : [];
+}
+
+export function nearWhileWriting(input, field, state) {
+  const lang = (state.def && state.def.lang) || SG().locale || "it";
+  const host = el("div", { class: "nearterms", hidden: true, "aria-live": "polite",
+                           "data-near": field.id });
+  const schemes = [field.concept_vocabulary, field.concept_vocabulary_norm].filter(Boolean);
+  let vocabularies = null;
+  let kept = "";            // «Tieni il mio testo»: per QUESTO testo non si ripropone
+  const say = (key, values, fallback) => (SG().t ? SG().t(key, values) : fallback);
+  const paint = () => {
+    host.replaceChildren();
+    const value = state.values[field.id];
+    const text = String(input.value || "").trim();
+    const chosen = value && typeof value === "object" && value.concept ? value : null;
+    if (chosen) {
+      host.hidden = false;
+      host.append(el("p", { class: "nearterms-title", "data-near-chosen": chosen.concept,
+        text: say("near.picked", { label: chosen.label },
+                  `«${chosen.label}»: the term of the vocabulary.`) }));
+      return;
+    }
+    const near = text && text !== kept && vocabularies ? nearChoices(vocabularies, text) : [];
+    host.hidden = !near.length;
+    if (!near.length) return;
+    host.append(el("p", { class: "nearterms-title",
+      text: say("near.title", { said: text }, `Standard terms near «${text}»`) }));
+    const chips = el("div", { class: "nearterms-chips" });
+    for (const term of near) {
+      const chip = el("button", { class: "nearchip", type: "button", title: term.why,
+                                  "data-concept": term.concept, text: term.label });
+      chip.addEventListener("click", () => {
+        input.value = term.label;
+        writeValue(state, field.id, { concept: term.concept, label: term.label });
+        paint();
+      });
+      chips.append(chip);
+    }
+    const keep = el("button", { class: "nearchip quiet", type: "button",
+                                text: say("near.keep", null, "Keep my text") });
+    keep.addEventListener("click", () => { kept = text; paint(); });
+    chips.append(keep);
+    host.append(chips);
+  };
+  input.addEventListener("input", paint);
+  void Promise.all(schemes.map((s) => vocabularyFor(s, lang))).then((found) => {
+    vocabularies = found.filter(Boolean);
+    paint();
+  });
+  return host;
 }
 
 /** Le parole di un testo: la stessa regola del nodo (`app/unita.py::words`),

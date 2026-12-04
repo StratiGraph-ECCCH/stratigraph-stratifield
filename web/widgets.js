@@ -39,6 +39,7 @@
  */
 
 import { unitNumber, writeValue } from "./scheda.js";
+import { nearTerms } from "./vicini.js";
 
 const SG = () => (typeof window !== "undefined" && window.SG) || {};
 const tr = (key, values) => (SG().t ? SG().t(key, values) : key);
@@ -525,15 +526,27 @@ function drawTerm(ctx) {
     box.replaceChildren();
     const q = String(search.value || "").trim().toLowerCase();
     const concepts = (voc && voc.concepts) || [];
-    const shown = concepts.filter((c) => !q
-      || String(c.label || c.label_there || "").toLowerCase().includes(q)
-      || String(c.concept).toLowerCase().includes(q));
+    // I TERMINI VICINI PRIMA (4 dicembre 2026): con la regola della risposta
+    // vocale (`vicini.js`, i parametri nel vocabolario in cache, quindi anche
+    // offline) — parole in comune, stessa radice, sinonimi dichiarati: «rossa»
+    // trova rosso. Poi quelli che contengono le lettere scritte, come prima.
+    const near = q && voc && voc.near_rule
+      ? nearTerms([voc], q, voc.near_rule, concepts.length) : [];
+    const why = new Map(near.map((n) => [n.concept, n.why]));
+    const byConcept = new Map(concepts.map((c) => [c.concept, c]));
+    const shown = [
+      ...near.map((n) => byConcept.get(n.concept)).filter(Boolean),
+      ...concepts.filter((c) => !why.has(c.concept) && (!q
+        || String(c.label || c.label_there || "").toLowerCase().includes(q)
+        || String(c.concept).toLowerCase().includes(q))),
+    ];
     for (const c of shown) {
       const label = c.label || c.label_there || tail(c.concept);
       const term = { concept: c.concept, label };
       const on = chosen.some((x) => same(x, term));
-      const b = el("button", { class: "w-term" + (on ? " on" : ""), type: "button",
-                               "aria-pressed": String(on) },
+      const b = el("button", { class: "w-term" + (on ? " on" : "") + (why.has(c.concept) ? " near" : ""),
+                               type: "button", "aria-pressed": String(on),
+                               title: why.get(c.concept) || null },
         el("span", { text: label }),
         c.label ? null : el("small", { text: c.label_lang || "" }),
         el("code", { text: `${voc.scheme}/${tail(c.concept)}` }));

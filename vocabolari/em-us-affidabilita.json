@@ -24,6 +24,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "scarso"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-affidabilita/scarsa",
    "labels": {
     "en": "poor",

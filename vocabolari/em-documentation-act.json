@@ -3,6 +3,14 @@
  "authority": "Extended Matrix",
  "concepts": [
   {
+   "altLabels": {
+    "en": [
+     "excavation campaign"
+    ],
+    "it": [
+     "campagna di scavo"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/documentation-act/excavation",
    "labels": {
     "en": "excavation",

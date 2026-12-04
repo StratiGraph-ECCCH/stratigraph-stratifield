@@ -520,3 +520,6 @@
 
 @media (prefers-reduced-motion: reduce) { .fo * { transition: none !important; } }
 .fo-apri { display: flex; flex-wrap: wrap; gap: var(--sg-space-2); align-items: center; }
+
+/* I termini vicini sotto la casella del Foglio (4 dicembre 2026) */
+.fo-cell .nearterms { max-width: none; width: auto; margin: var(--sg-space-2) 0 0; }

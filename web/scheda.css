@@ -975,3 +975,8 @@
              border: 1px solid currentColor; border-radius: var(--sg-radius, 8px); }
 .indice-altri { margin-top: 8px; }
 .indice-altri summary { cursor: pointer; padding: 10px 14px; color: var(--sg-muted); }
+
+/* I termini vicini sotto una casella di testo (4 dicembre 2026): la stessa
+   carta della risposta vocale (shell.css .nearterms), larga quanto la casella */
+.box .nearterms { max-width: none; width: auto; margin-inline: 0; }
+.w-term.near { border-color: var(--sg-accent); }

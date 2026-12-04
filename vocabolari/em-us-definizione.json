@@ -108,6 +108,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "cenere vulcanica"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-definizione/strato-di-cenere-vulcanica",
    "labels": {
     "en": "volcanic ash layer",
@@ -122,6 +127,11 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "crollo"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/us-definizione/strato-di-crollo",
    "labels": {
     "en": "collapse layer",

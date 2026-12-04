@@ -110,9 +110,26 @@
             "em_ttl": "1.6.31",
             "digest": "sha256:7714ab649657782d1ab3eb8cbc9d37a02afc956ce5ea039748bb0a612265ca65"
           }
+        },
+        "0.3.0": {
+          "path": "es-ue-demo-2026/0.3.0.json",
+          "digest": "sha256:790319f74dde6e65578e2f005ba9e6602a93fa93be62bb14f3c392e4a348971a",
+          "standard": {
+            "authority": "DEMO",
+            "code": "UE",
+            "version": "2026-demo",
+            "invented": true
+          },
+          "datamodel": {
+            "nodes": "1.6.57",
+            "connections": "1.6.62",
+            "qualia": "1.6.21",
+            "em_ttl": "1.6.31",
+            "digest": "sha256:7714ab649657782d1ab3eb8cbc9d37a02afc956ce5ea039748bb0a612265ca65"
+          }
         }
       },
-      "latest": "0.2.0"
+      "latest": "0.3.0"
     },
     "hu-rl-demo-2026": {
       "versions": {
@@ -294,9 +311,26 @@
             "em_ttl": "1.6.31",
             "digest": "sha256:7714ab649657782d1ab3eb8cbc9d37a02afc956ce5ea039748bb0a612265ca65"
           }
+        },
+        "4.1.0": {
+          "path": "iccd-us-2021/4.1.0.json",
+          "digest": "sha256:5905e0bdae5bd01b4f87612e2ac44439476f48a81bc03b63ba5095f9a2c92225",
+          "standard": {
+            "authority": "ICCD",
+            "code": "US",
+            "version": "2021",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.57",
+            "connections": "1.6.62",
+            "qualia": "1.6.21",
+            "em_ttl": "1.6.31",
+            "digest": "sha256:7714ab649657782d1ab3eb8cbc9d37a02afc956ce5ea039748bb0a612265ca65"
+          }
         }
       },
-      "latest": "4.0.0"
+      "latest": "4.1.0"
     }
   }
 }

@@ -889,6 +889,73 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
     return out
 
 
+def _fallback_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """La voce di ripiego di una casella (`fallback`, stratigraph-templates
+    SPEC §2.6) nella forma di una voce che conia la sua PropertyNode."""
+    fb = entry.get("fallback") or {}
+    return {"verdict": entry.get("verdict") or "property", "each": False,
+            "resolve": fb.get("resolve") or {"$prop": {"mint": True}},
+            "steps": fb.get("steps") or [], "property": fb.get("property") or {}}
+
+
+def _host_in_graph(ctx: _Context, scheda: Scheda, unit_id: str,
+                   ref: Any) -> Optional[str]:
+    """La PropertyNode dell'unità che `$field.<id>.prop` nomina, quando c'è
+    nel grafo senza essere stata coniata da quella casella: la proprietà del
+    suo tipo (`property.property_type` della voce di <id>) appesa all'unità."""
+    parts = str(ref or "").split(".")
+    if len(parts) != 3 or parts[0] != "$field" or parts[2] != "prop":
+        return None
+    host = ((scheda.recipe or {}).get("fields") or {}).get(parts[1]) or {}
+    ptype = (host.get("property") or {}).get("property_type")
+    if not ptype or host.get("each"):
+        return None
+    for edge in ctx.edges:
+        if edge.get("edge_type") != "has_property" or edge.get("source") != unit_id:
+            continue
+        node = ctx.nodes.get(str(edge.get("target"))) or {}
+        kind = ((node.get("data") or {}).get("property_type") or node.get("name"))
+        if node.get("node_type") == "property" and str(kind or "").lower() == ptype:
+            return str(node["id"])
+    return None
+
+
+def _fallback_nodes(ctx: _Context, unit_id: str, fid: str,
+                    fallback: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """I nodi di ripiego che la casella `fid` ha coniato su questa unità."""
+    ptype = (fallback.get("property") or {}).get("property_type")
+    out = []
+    for node in ctx.nodes.values():
+        mark = _mark(node)
+        kind = (node.get("data") or {}).get("property_type")
+        if mark.get("of") == unit_id and mark.get("field") == fid and kind == ptype:
+            out.append(node)
+    return out
+
+
+def _fallback_text(ctx: _Context, scheda: Scheda, unit_id: str,
+                   fid: str) -> Optional[Tuple[str, str]]:
+    """`(id, testo)` del nodo di ripiego della casella `fid`, se c'è."""
+    entry = ((scheda.recipe or {}).get("fields") or {}).get(fid) or {}
+    fb = entry.get("fallback") or {}
+    if not fb.get("moves_to_host"):
+        return None
+    for node in _fallback_nodes(ctx, unit_id, fid, fb):
+        said = (node.get("data") or {}).get("value") or node.get("description")
+        if said not in (None, ""):
+            return str(node["id"]), str(said)
+    return None
+
+
+def _drop_fallback(ctx: _Context, drop, unit_id: str, fid: str,
+                   fallback: Dict[str, Any]) -> None:
+    for node in _fallback_nodes(ctx, unit_id, fid, fallback):
+        for edge in ctx.edges_touching(str(node["id"])):
+            drop("remove_edge", id=edge.get("id"), source=edge["source"],
+                 edge_type=edge["edge_type"], target=edge["target"])
+        drop("remove_node", id=str(node["id"]))
+
+
 def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             entry: Dict[str, Any], value: Any, values: Dict[str, Any],
             field_props: Dict[str, str], template_id: str, *,
@@ -943,16 +1010,38 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
         # il nodo che la ricetta nomina: l'unità, o la proprietà coniata da
         # un'altra casella (`$field.definizione.prop`: l'INTERPRETAZIONE è la
         # descrizione della PropertyNode `definition`, ICCD 4.0.0)
+        fallback = entry.get("fallback") or {}
         try:
             target = _resolve(emit.get("node_id") or "$unit",
                               {"unit": unit_id, "field_props": field_props})
         except _Missing:
+            # l'ospite che un'altra casella conierebbe può esserci già senza
+            # il nostro marchio (una definizione da un GraphML di EM, da
+            # EMStudio): la ricetta 4.0.0 lo dice, «or the unit's existing
+            # `definition`»
+            target = _host_in_graph(ctx, scheda, unit_id, emit.get("node_id"))
+            if target is not None:
+                field_props.setdefault(
+                    str(emit.get("node_id")).split(".")[1], target)
+        if target is None:
+            if fallback:
+                # E.D., 30 novembre 2026: un'interpretazione SENZA definizione è
+                # accettata. La ricetta (ICCD 4.1.0) dice dove: una PropertyNode
+                # sua sull'unità (`interpretation`), che s3dgraphy.definition
+                # legge come interpretazione quando la definizione non c'è.
+                _expand(out, ctx, op, drop, scheda, fid, _fallback_entry(entry),
+                        value, values, field_props, template_id, additive=additive)
+                return
             if value is _EMPTY:
                 return            # niente da svuotare dove niente c'è
             needs = str(emit.get("node_id") or "").split(".")[1:2]
             raise OperazioniError(
                 f"va scritta sulla casella «{needs[0] if needs else '?'}», che "
-                f"non c'è ancora: compila prima quella") from None
+                f"non c'è ancora: compila prima quella")
+        if fallback.get("moves_to_host"):
+            # l'ospite c'è: l'interpretazione sta lì, e quella scritta prima
+            # sul nodo di ripiego non resta in un secondo posto
+            _drop_fallback(ctx, drop, unit_id, fid, fallback)
         if value is _EMPTY:
             if target != unit_id:
                 # la descrizione della proprietà torna il suo valore: senza
@@ -1045,6 +1134,16 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
                         # l'interpretazione già scritta resta: riscrivere la
                         # definizione non la cancella
                         node["description"] = before_node["description"]
+                    elif described_by and described_by not in values:
+                        # ICCD 4.1.0: l'interpretazione scritta PRIMA della
+                        # definizione, sul nodo di ripiego, passa qui (la
+                        # description di questa proprietà) e quel nodo si toglie
+                        moved = _fallback_text(ctx, scheda, unit_id, described_by)
+                        if moved is not None:
+                            node["description"] = moved[1]
+                            fb = ((scheda.recipe or {}).get("fields", {})
+                                  .get(described_by) or {}).get("fallback") or {}
+                            _drop_fallback(ctx, drop, unit_id, described_by, fb)
                     node["data"] = {**data, MARK: mark}
                     if concept_spec and before_node:
                         # la proprietà c'è già: si cambia CAMPO PER CAMPO, con
@@ -1463,12 +1562,28 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
                 # 4.0.0: INTERPRETAZIONE sulla PropertyNode della DEFINIZIONE)
                 other = host_ref.split(".")[1]
                 hosts = own(entries.get(other) or {}, minted.get(other) or [])
-                if not hosts:
-                    continue
-                host = hosts[0]
+                # ICCD 4.1.0: senza la definizione, la PropertyNode di ripiego
+                # che la casella ha coniato sull'unità (`fallback`)
+                fb_type = (((entry.get("fallback") or {}).get("property") or {})
+                           .get("property_type"))
+                aside = [n for n in minted.get(fid) or []
+                         if fb_type and (n.get("data") or {}).get("property_type") == fb_type]
+                text = next((str((n.get("data") or {}).get("value") or n.get("description"))
+                             for n in aside
+                             if ((n.get("data") or {}).get("value") or n.get("description"))
+                             not in (None, "")), None)
+                used.update(str(n.get("id")) for n in aside)
+                host_said = None
+                if hosts:
+                    host_said = get_field(hosts[0], native[0]["emit"]["field"])
+                    if host_said == (hosts[0].get("data") or {}).get("value"):
+                        host_said = None      # la descrizione che ripete il valore
+                if host_said not in (None, ""):
+                    values[fid] = _typed(ftype, host_said)
+                elif text is not None:
+                    values[fid] = _typed(ftype, text)
+                continue
             said = get_field(host, native[0]["emit"]["field"])
-            if host is not unit and said == (host.get("data") or {}).get("value"):
-                continue          # la descrizione che ripete il valore: nessuna
             if said not in (None, ""):
                 values[fid] = _typed(ftype, said)
             continue

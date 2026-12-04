@@ -51,7 +51,8 @@
  * si interrogano con node, come `thumbbarPlan`.
  */
 
-import { authorshipOf, datamodelNotice, isFilled, shown as asText, writeValue } from "./scheda.js";
+import { authorshipOf, datamodelNotice, isFilled, nearWhileWriting, shown as asText,
+         writeValue } from "./scheda.js";
 import { isStructured, mountWidget, valueView } from "./widgets.js";
 import { openSection } from "./mappa.js";
 
@@ -523,6 +524,12 @@ function controlFor(field, id, named, ctx) {
       mirror.value = input.value;
     }
   });
+  // I TERMINI VICINI MENTRE SI SCRIVE (4 dicembre 2026), sul Foglio come nella
+  // vista «Campi»: la stessa funzione, sotto la casella appena la casella è al
+  // suo posto (chi chiama la appende subito dopo questo ritorno)
+  if (field.concept_vocabulary) {
+    queueMicrotask(() => { if (input.parentNode) input.after(nearWhileWriting(input, field, state)); });
+  }
   return input;
 }
 

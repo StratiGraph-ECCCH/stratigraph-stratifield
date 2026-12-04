@@ -3,6 +3,11 @@
  "authority": "Extended Matrix",
  "concepts": [
   {
+   "altLabels": {
+    "it": [
+     "unità funzionale"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/place-level/ambiente",
    "labels": {
     "en": "room",
@@ -10,6 +15,12 @@
    }
   },
   {
+   "altLabels": {
+    "it": [
+     "edificio",
+     "struttura"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/place-level/area",
    "labels": {
     "en": "area",
@@ -24,6 +35,11 @@
    }
   },
   {
+   "altLabels": {
+    "en": [
+     "sondage"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/place-level/saggio",
    "labels": {
     "en": "trench",
@@ -38,6 +54,14 @@
    }
   },
   {
+   "altLabels": {
+    "en": [
+     "locality"
+    ],
+    "it": [
+     "località"
+    ]
+   },
    "concept": "https://w3id.org/extendedmatrix/vocab/place-level/sito",
    "labels": {
     "en": "site",

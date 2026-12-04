@@ -762,9 +762,16 @@ def make_create_su(graph_writer) -> ToolDescriptor:
         # definizione. Un'unità nuova senza definizione non ha dove metterla:
         # il generatore la rifiuterebbe, e un import la perderebbe. Si PORTA
         # con il resto di ciò che nessuno ha mappato, e si dice.
+        #
+        # ICCD 4.1.0 (E.D., 30 novembre 2026): la casella che dichiara un
+        # `fallback` ha dove andare anche senza la definizione — una
+        # PropertyNode `interpretation` sull'unità — e passa dal generatore;
+        # si porta da parte solo con una scheda che non lo dichiara.
         carried_aside: Dict[str, Any] = {}
         entries = (scheda.recipe or {}).get("fields") or {}
         for box in list(values):
+            if (entries.get(box) or {}).get("fallback"):
+                continue
             for step in (entries.get(box) or {}).get("steps") or []:
                 host = str((step.get("emit") or {}).get("node_id") or "")
                 if host.startswith("$field."):
