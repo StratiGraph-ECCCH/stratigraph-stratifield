@@ -625,6 +625,16 @@
 }
 .w .w-x { width: 24px; height: 24px; padding: 0; }
 .w-x:hover, .w-x:focus-visible { background: var(--sg-surface-sunk); color: var(--sg-text); }
+/* la condizione di una lettura (ICCD 5.0.0 COLORE: umido · asciutto · non
+   detta), accanto al valore; un tocco la cambia */
+.w .w-cond {
+  border: 1px dashed var(--sg-line); border-radius: var(--sg-radius-pill);
+  background: none; padding: 0 var(--sg-space-2); min-height: 0;
+  font-family: var(--sg-font-sans); font-size: var(--sg-text-xs); color: var(--sg-muted);
+  cursor: pointer;
+}
+.w .w-cond.on { border-style: solid; color: var(--sg-text); background: var(--sg-surface-sunk); }
+.w.w-big .w-cond { min-height: 44px; }
 .w-add { display: flex; gap: var(--sg-space-1); }
 .w-add input, .w-search, .w-host .w-lab + input, .w-qrow input, .w-qrow select {
   border: 1px solid var(--sg-line); border-radius: var(--sg-radius-sm);

@@ -542,12 +542,25 @@ def _is_long(transcript: str) -> bool:
 def _field_slots(spoken: Dict[str, str]) -> Dict[str, Any]:
     """Un campo detto, nella forma che la ricetta vuole."""
     value: Any = spoken["value"]
-    from .operazioni import spoken_value
+    from .operazioni import row_elements_from_words, spoken_value
     from .tools import reference_scheda
     scheda = reference_scheda()
     if scheda is not None and spoken["field"] in scheda._by_id:
         value = spoken_value(scheda, spoken["field"], value)
-        if (spoken.get("qualifier") and isinstance(value, list) and value
+        term_row = (isinstance(value, list) and value and isinstance(value[0], dict)
+                    and "value" not in value[0])
+        if spoken.get("qualifier") and term_row:
+            # UNA RIGA DI TERMINI CON LA SUA CONDIZIONE (ICCD 5.0.0, 4 dicembre
+            # 2026): «allo stato umido» è un valore del vocabolario della riga
+            # (em-reading-condition, dalle sue altLabel), non testo del colore
+            found = row_elements_from_words(scheda, spoken["field"],
+                                            spoken["qualifier"], COMMAND_LANGUAGE)
+            if found:
+                value = [{**value[0], **found}]
+            elif spoken.get("qualified"):
+                value = [{**value[0],
+                          "label": f"{value[0]['label']} ({spoken['qualifier']})"}]
+        elif (spoken.get("qualifier") and isinstance(value, list) and value
                 and isinstance(value[0], dict) and "label" in value[0]):
             value = [{**value[0], "label": spoken["qualifier"]}]
         elif spoken.get("qualified") and spoken.get("qualifier"):
@@ -557,6 +570,31 @@ def _field_slots(spoken: Dict[str, str]) -> Dict[str, Any]:
             said = f"{spoken['value']} ({spoken['qualifier']})"
             value = spoken_value(scheda, spoken["field"], said)
     return {spoken["field"]: value}
+
+
+def _row_text(field: str, row: Any) -> str:
+    """Una riga di una lista, detta: «quota sommitale: 42,35», o il termine
+    con la condizione in cui è stato letto, «Munsell 7.5YR 4/3 (umido)»."""
+    if not isinstance(row, dict):
+        return str(row)
+    if "value" in row:
+        return (f"{row.get('label')}: {row.get('value')}"
+                if row.get("label") != row.get("value") else str(row.get("value")))
+    said = str(row.get("label") or row.get("concept") or "")
+    from .scheda import row_element_values
+    from .tools import reference_scheda
+    scheda = reference_scheda()
+    try:
+        declared = (scheda.field(field).get("row_elements") or {}) if scheda else {}
+    except Exception:
+        declared = {}
+    for name, spec in declared.items():
+        if not row.get(name):
+            continue
+        words = {v["key"]: v["label"] for v in row_element_values(
+            str((spec or {}).get("scheme") or ""), COMMAND_LANGUAGE)}
+        said += f" ({words.get(str(row[name]), row[name])})"
+    return said
 
 
 def describe_piece(piece: Dict[str, Any]) -> str:
@@ -569,10 +607,7 @@ def describe_piece(piece: Dict[str, Any]) -> str:
         parts = []
         for name, value in (slots.get("fields") or {}).items():
             if isinstance(value, list):
-                shown = "; ".join(
-                    (f"{v.get('label')}: {v.get('value')}" if v.get("label") != v.get("value")
-                     else str(v.get("value"))) if isinstance(v, dict) else str(v)
-                    for v in value)
+                shown = "; ".join(_row_text(name, v) for v in value)
             elif isinstance(value, dict):
                 shown = str(value.get("label"))
             else:

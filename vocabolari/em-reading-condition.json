@@ -1,0 +1,50 @@
+{
+ "attribution": "Extended Matrix — vocabolario originato in StratiGraph WP3 (CNR-ISPC), deciso da E. Demetrescu il 4 dic 2026; termini dalle norme di descrizione del suolo (USDA Soil Survey Manual, FAO Guidelines for soil description), definizioni scritte qui.",
+ "authority": "Extended Matrix",
+ "concepts": [
+  {
+   "altLabels": {
+    "it": [
+     "allo stato asciutto",
+     "secco"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/reading-condition/dry",
+   "labels": {
+    "en": "dry",
+    "it": "asciutto"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "wet"
+    ],
+    "it": [
+     "allo stato umido",
+     "bagnato",
+     "inumidito"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/reading-condition/moist",
+   "labels": {
+    "en": "moist",
+    "it": "umido"
+   }
+  }
+ ],
+ "fixture": false,
+ "format": 1,
+ "labels": {
+  "en": "Reading condition of the sample (moist, dry — Extended Matrix)",
+  "it": "Condizione di lettura del campione (umido, asciutto — Extended Matrix)"
+ },
+ "languages": [
+  "en",
+  "it"
+ ],
+ "license": "CC BY 4.0",
+ "scheme": "em-reading-condition",
+ "status": "resolvable",
+ "uri": "https://w3id.org/extendedmatrix/vocab/reading-condition/"
+}

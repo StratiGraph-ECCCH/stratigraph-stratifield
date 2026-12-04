@@ -54,7 +54,7 @@ A26,it,"Per l'unità 2402, la quota superiore nel punto P12 è di 42,35 m sul li
 A27,en,"For cut 2403, the base at point P13 is 0.65 metres below the local site datum.",non capita,,
 A27,it,"Per il taglio 2403, il fondo nel punto P13 si trova 0,65 m al di sotto del riferimento altimetrico locale dello scavo.",non capita,,
 A28,en,The moist colour of unit 2404 is Munsell 7.5YR 4/3; the dry colour is 10YR 6/3.,non capita,,
-A28,it,Il colore dell'unità 2404 allo stato umido è Munsell 7.5YR 4/3; allo stato asciutto è 10YR 6/3.,proposta,update_su+update_su,"[{""fields"": {""colore"": {""label"": ""Munsell 7.5YR 4/3 (allo stato umido)""}}, ""us"": ""2404""}, {""fields"": {""colore"": {""label"": ""10YR 6/3 (allo stato asciutto)""}}, ""us"": ""2404""}]"
+A28,it,Il colore dell'unità 2404 allo stato umido è Munsell 7.5YR 4/3; allo stato asciutto è 10YR 6/3.,proposta,update_su+update_su,"[{""fields"": {""colore"": [{""label"": ""Munsell 7.5YR 4/3"", ""reading_condition"": ""moist""}]}, ""us"": ""2404""}, {""fields"": {""colore"": [{""label"": ""10YR 6/3"", ""reading_condition"": ""dry""}]}, ""us"": ""2404""}]"
 A29,en,Set the orientation of wall 2405 to north-north-east to south-south-west; its width is 0.48 metres.,non capita,,
 A29,it,"Imposta l'orientamento del muro 2405 nord-nord-est/sud-sud-ovest; la sua larghezza è di 0,48 m.",non capita,,
 A30,en,"For unit 2406, record point P14 at easting 500123.45 and northing 4600789.20 metres; the coordinate reference system is not yet specified.",non capita,,
@@ -124,9 +124,9 @@ S1,it,"Crea una nuova unità stratigrafica, numero 1024, nell’Area 3",giusta,c
 S2,en,"Unit 1024 covers unit 1031, fills cut 1035 and is cut by unit 1017.",non capita,,
 S2,it,"L’US 1024 copre l’US 1031, riempie il taglio 1035 ed è tagliata dall’US 1017.",proposta,relate_su+relate_su+relate_su,"[{""other"": ""1031"", ""relation"": ""copre"", ""us"": ""1024""}, {""other"": ""1035"", ""relation"": ""riempie"", ""us"": ""1024""}, {""other"": ""1017"", ""relation"": ""tagliata da"", ""us"": ""1024""}]"
 S3,en,"It is a layer of dark brown clayey silt, compact, with frequent charcoal fragments, small pebbles and a few pottery sherds.",non capita,,
-S3,it,"Si tratta di uno strato di limo argilloso di colore bruno scuro, compatto, con frequenti frammenti di carbone, piccoli ciottoli e sporadici frammenti ceramici.",proposta,update_su,"[{""fields"": {""colore"": {""label"": ""bruno scuro""}}}]"
+S3,it,"Si tratta di uno strato di limo argilloso di colore bruno scuro, compatto, con frequenti frammenti di carbone, piccoli ciottoli e sporadici frammenti ceramici.",proposta,update_su,"[{""fields"": {""colore"": [{""label"": ""bruno scuro""}]}}]"
 S4,en,Maximum thickness 25 centimetres; top elevation 42.35 metres above sea level; Munsell colour 10YR 3/2.,non capita,,
-S4,it,"Spessore massimo: 25 cm; quota della superficie superiore: 42,35 m s.l.m.; colore Munsell: 10YR 3/2.",proposta,update_su+update_su,"[{""fields"": {""quote"": [{""label"": ""superficie superiore"", ""value"": ""42,35 m s.l.m""}]}}, {""fields"": {""colore"": {""label"": ""10YR 3/2""}}}]"
+S4,it,"Spessore massimo: 25 cm; quota della superficie superiore: 42,35 m s.l.m.; colore Munsell: 10YR 3/2.",proposta,update_su+update_su,"[{""fields"": {""quote"": [{""label"": ""superficie superiore"", ""value"": ""42,35 m s.l.m""}]}}, {""fields"": {""colore"": [{""label"": ""10YR 3/2""}]}}]"
 S5,en,"This photo is for unit 1024: a bronze coin found in situ near the north-east corner of the trench. I am also taking a charcoal sample, number 7, for radiocarbon dating.",non capita,,
 S5,it,"Questa fotografia si riferisce all’US 1024 e documenta una moneta bronzea rinvenuta in situ in prossimità dell’angolo nord-orientale della trincea di scavo. Sto inoltre prelevando un campione di carbone, numero 7, per la datazione al radiocarbonio.",non capita,,
 S6,en,"29 September 2026, afternoon. We think this is the collapse of the roof after the fire of the fourth century AD; tomorrow we check the section on the west side.",non capita,,
@@ -140,7 +140,7 @@ S6,es,"29 de septiembre de 2026, por la tarde. Consideramos que se trata del der
 S1,it,"Crea una nuova US, numero 1024, nell’Area 3.",giusta,create_su,"{""us"": ""1024""}"
 S2,it,"L’Unità 1024 copre 1031, riempie il taglio 1035 ed è tagliata da 1017.",proposta,relate_su+relate_su+relate_su,"[{""other"": ""1031"", ""relation"": ""copre"", ""us"": ""1024""}, {""other"": ""1035"", ""relation"": ""riempie"", ""us"": ""1024""}, {""other"": ""1017"", ""relation"": ""tagliata da"", ""us"": ""1024""}]"
 S3,it,"È uno strato di limo argilloso marrone scuro, compatto, ricco di frammenti di carbone, piccoli ciottoli e pochi frammenti ceramici.",non capita,,
-S4,it,"Spessore massimo 25 centimetri; quota sommitale 42,35 metri sul livello del mare; colore Munsell 10YR 3/2",proposta,update_su+update_su,"[{""fields"": {""quote"": [{""label"": ""sommitale"", ""value"": ""42,35 metri sul livello del mare""}]}}, {""fields"": {""colore"": {""label"": ""10YR 3/2""}}}]"
+S4,it,"Spessore massimo 25 centimetri; quota sommitale 42,35 metri sul livello del mare; colore Munsell 10YR 3/2",proposta,update_su+update_su,"[{""fields"": {""quote"": [{""label"": ""sommitale"", ""value"": ""42,35 metri sul livello del mare""}]}}, {""fields"": {""colore"": [{""label"": ""10YR 3/2""}]}}]"
 S5,it,"Questa foto è per l’Unità 1024: moneta in bronzo trovata in situ vicino all’angolo nord-est della trincea. Prendo anche un campione di carbone, campione numero 7, per la datazione al C14.",non capita,,
 S6,it,"29 settembre 2026, pomeriggio. Pensiamo che questo sia il crollo del tetto dopo l’incendio del quarto secolo dopo Cristo; domani controlliamo la sezione sul lato ovest.",non capita,,
 S7,it,"Crea un nuovo blocco, numero Ca152",non capita,,

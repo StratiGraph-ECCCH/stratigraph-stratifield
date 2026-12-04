@@ -57,27 +57,34 @@ def test_E_UN_without_the_field_name_still_takes_only_a_term(registry, said):
 
 # ── 2 · A28: il secondo colore ──────────────────────────────────────────────
 
-def test_A28_keeps_BOTH_colours_with_their_qualification(registry):
+def test_A28_keeps_BOTH_colours_with_their_condition(registry):
+    """ICCD 5.0.0 (4 dicembre 2026): la qualificazione è la CONDIZIONE della
+    riga, un valore di em-reading-condition — non più testo dentro il colore."""
     spoken = extract_spoken_fields(A28)
     assert [(s["value"], s["qualifier"]) for s in spoken] == [
         ("Munsell 7.5YR 4/3", "allo stato umido"),
         ("10YR 6/3", "allo stato asciutto")]
     found = rules_parse(A28, registry)
     assert found.tool is None and len(found.proposal) == 2
-    labels = [p["slots"]["fields"]["colore"]["label"] for p in found.proposal]
-    assert labels == ["Munsell 7.5YR 4/3 (allo stato umido)",
-                      "10YR 6/3 (allo stato asciutto)"]
+    rows = [p["slots"]["fields"]["colore"] for p in found.proposal]
+    assert rows == [[{"label": "Munsell 7.5YR 4/3", "reading_condition": "moist"}],
+                    [{"label": "10YR 6/3", "reading_condition": "dry"}]]
     assert all(p["slots"]["us"] == "2404" for p in found.proposal)
+    assert "«Munsell 7.5YR 4/3 (umido)»" in found.message
+    assert "«10YR 6/3 (asciutto)»" in found.message
 
 
-def test_A28_confirmed_whole_is_ONE_write_with_both(registry):
-    """La casella colore è un termine solo: due scritture si sostituirebbero."""
+def test_A28_confirmed_whole_is_ONE_call_with_TWO_rows(registry):
+    """COLORE è una lista di letture: le due righe vanno nella stessa chiamata,
+    ciascuna con il suo stato."""
     found = rules_parse(A28, registry)
     (call,) = confirmed_calls(found, True, {})
-    assert call["slots"]["fields"]["colore"] == {
-        "label": "Munsell 7.5YR 4/3 (allo stato umido); 10YR 6/3 (allo stato asciutto)"}
+    assert call["slots"]["fields"]["colore"] == [
+        {"label": "Munsell 7.5YR 4/3", "reading_condition": "moist"},
+        {"label": "10YR 6/3", "reading_condition": "dry"}]
     (only_dry,) = confirmed_calls(found, [1], {})
-    assert only_dry["slots"]["fields"]["colore"] == {"label": "10YR 6/3 (allo stato asciutto)"}
+    assert only_dry["slots"]["fields"]["colore"] == [
+        {"label": "10YR 6/3", "reading_condition": "dry"}]
 
 
 def test_a_semicolon_clause_without_the_shape_is_nobodys(registry):
@@ -141,7 +148,15 @@ def test_the_voice_writes_the_text_and_SUGGESTS_the_terms(client):
     assert prop["data"]["concept"]["concept"] == first["concept"]
 
 
-def test_A28_on_the_route_writes_both_colours_once(client):
+def _props(writer, unit, name):
+    section = writer.section()
+    nodes = {n["id"]: n for n in section["nodes"]}
+    return [nodes[e["target"]] for e in section["edges"]
+            if e["source"] == unit and e["edge_type"] == "has_property"
+            and nodes[e["target"]].get("name") == name]
+
+
+def test_A28_on_the_route_writes_TWO_colour_nodes_with_their_condition(client):
     c, writer = client
     asked = c.post("/v1/say", json={"transcript": A28}).json()
     assert asked["intent"] == "proposta" and len(asked["data"]["proposta"]) == 2
@@ -150,11 +165,15 @@ def test_A28_on_the_route_writes_both_colours_once(client):
                                    "slots": {"conferma": [0, 1]}}).json()
     assert done["ok"], done
     assert len(done["data"]["scritto"]) == 1
+    colours = sorted((p["description"], p["data"].get("reading_condition"))
+                     for p in _props(writer, "US2404", "color"))
+    assert colours == [("10YR 6/3", "dry"), ("Munsell 7.5YR 4/3", "moist")]
     from app.operazioni import values_from_graph
     from app.tools import reference_scheda
     back = values_from_graph(reference_scheda(), writer.section(), "US2404")["values"]
-    assert "Munsell 7.5YR 4/3 (allo stato umido)" in back["colore"]["label"]
-    assert "10YR 6/3 (allo stato asciutto)" in back["colore"]["label"]
+    assert back["colore"] == [
+        {"label": "Munsell 7.5YR 4/3", "reading_condition": "moist"},
+        {"label": "10YR 6/3", "reading_condition": "dry"}]
 
 
 def test_an_interpretation_without_a_definition_LANDS_not_lost(tmp_path):

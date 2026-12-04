@@ -87,7 +87,7 @@ def test_an_update_lands_the_fields_on_the_unit_that_exists(writer):
     stored = nodes_of(writer)[node_id]
     assert stored["description"] == "strato di crollo"
     assert "colore" not in stored["data"] and "descrizione" not in stored["data"]
-    assert back(writer)["colore"] == {"label": "bruno"}
+    assert back(writer)["colore"] == [{"label": "bruno"}]
     assert set(result.data["updated"]) == {"descrizione", "colore"}
 
 
@@ -153,7 +153,7 @@ def test_an_update_does_not_touch_who_created_the_unit(writer):
     assert after["created_by"] == before["created_by"] == ORCID
     assert after["created_at"] == before["created_at"]
     assert after.get("modified_by") == ALTRO
-    assert back(writer)["colore"] == {"label": "bruno"}
+    assert back(writer)["colore"] == [{"label": "bruno"}]
 
 
 # ── 2 · come i campi vengono indirizzati ────────────────────────────────────
@@ -242,14 +242,14 @@ def test_emptying_a_field_is_a_value_of_its_own(writer):
     node_id = unit(writer)
     make_update_su(writer).handler(
         {"us": "12", "fields": {"colore": "bruno"}}, ORCID)
-    assert back(writer)["colore"] == {"label": "bruno"}
+    assert back(writer)["colore"] == [{"label": "bruno"}]
 
     make_update_su(writer).handler(
         {"us": "12", "fields": {"colore": None}}, ORCID)
     assert "colore" not in back(writer)
-    # …e la PropertyNode non è sparita: è un TOMBSTONE, perché «svuotato» non
+    # …e la PropertyNode (la riga 0 della lista, ICCD 5.0.0) non è sparita: è un TOMBSTONE, perché «svuotato» non
     # è «mai avuto» (la stessa ragione per cui il CRDT tiene quello di campo)
-    prop = nodes_of(writer)[f"{node_id}::colore"]
+    prop = nodes_of(writer)[f"{node_id}::colore::0"]
     assert prop["data"].get("removed")
 
 
@@ -349,7 +349,7 @@ def test_a_field_the_room_keeps_is_reported_and_does_not_lose_the_others(writer)
     for o, f in zip(outcomes, made.op_fields):
         by_field.setdefault(f, []).append(o)
     assert any(o["reason"] == "stale" for o in by_field["colore"]), by_field["colore"]
-    assert back(writer)["colore"] == {"label": "grigio"}, "il più recente resta"
+    assert back(writer)["colore"] == [{"label": "grigio"}], "il più recente resta"
     assert back(writer)["misure"] == [{"qualia": "thickness", "value": "0,25",
                                        "unit": "m"}], "e l'altro campo è atterrato"
 

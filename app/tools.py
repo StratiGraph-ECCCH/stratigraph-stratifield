@@ -843,6 +843,52 @@ def make_create_su(graph_writer) -> ToolDescriptor:
 
 # ── 1bis · update_su — THE EIGHTH, and the first one a SCHEDA needs ─────────
 
+def _keep_other_readings(graph_writer: Any, scheda: Any, fields: Dict[str, Any],
+                         unit_id: str) -> Dict[str, Any]:
+    """UNA LETTURA PER CONDIZIONE (ICCD US 2021 5.0.0, 4 dicembre 2026).
+
+    «Allo stato asciutto è 10YR 6/3» detto su un'unità che ha già il colore
+    umido aggiunge la lettura asciutta: non toglie l'umida. Una lista di righe
+    con un elemento di riga (`row_elements`, SPEC §2.4) si aggiorna PER
+    CONDIZIONE — la riga detta sostituisce quella con la stessa condizione (o
+    senza, se non ne dice una), le altre restano. Il modulo della scheda
+    (`POST /v1/scheda`, che nomina la scheda negli slot) manda la lista intera
+    e non passa di qui."""
+    from .operazioni import values_from_graph
+    keyed = {}
+    for fid, value in fields.items():
+        try:
+            spec = scheda.field(fid)
+        except Exception:
+            continue
+        if (spec.get("type") == "term_list" and spec.get("row_elements")
+                and isinstance(value, list) and value):
+            keyed[fid] = tuple(spec["row_elements"])
+    if not keyed:
+        return fields
+    try:
+        before = values_from_graph(scheda, graph_writer.section(), unit_id)["values"]
+    except Exception:
+        return fields
+    out = dict(fields)
+    for fid, names in keyed.items():
+        said = [r for r in out[fid] if isinstance(r, dict)]
+        if len(said) != len(out[fid]):
+            continue
+        # AL SUO POSTO: una riga è il nodo `<unità>::<campo>::<indice>`, e la
+        # lettura che si cambia resta nel suo nodo (l'umida non diventa il
+        # nodo che era dell'asciutta)
+        key = lambda r: tuple(r.get(n) or None for n in names)  # noqa: E731
+        fresh = {key(r): r for r in said}
+        rows = []
+        for r in before.get(fid) or []:
+            if not isinstance(r, dict):
+                continue
+            rows.append(fresh.pop(key(r), r))
+        out[fid] = rows + list(fresh.values())
+    return out
+
+
 def make_update_su(graph_writer) -> ToolDescriptor:
     """Correct or complete a unit that already exists.
 
@@ -943,6 +989,11 @@ def make_update_su(graph_writer) -> ToolDescriptor:
         #
         # Il default è `human`: chi non dice niente ha scritto lui. Marcare AI
         # per difetto attribuirebbe a una macchina il lavoro di chi scava.
+        if not slots.get("scheda"):
+            # la voce (nessuna scheda nominata): una lettura per condizione.
+            # Il modulo nomina la sua scheda e manda la lista INTERA.
+            fields = _keep_other_readings(graph_writer, scheda, dict(fields),
+                                          node_id or unit_id_for(number))
         try:
             made, process, outcomes, landed, already, held = _through_the_recipe(
                 graph_writer, scheda, dict(fields), number=number,

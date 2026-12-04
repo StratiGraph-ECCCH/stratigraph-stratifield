@@ -62,7 +62,7 @@ def _row(v):
     ("us 12 quota 145,30", "quote", _row("145,30")),
     ("la quota della us 7 è -1,25", "quote", _row("-1,25")),
     ("la us 12 misura 2 per 1,5 metri", "misure", _row("2 per 1,5 metri")),
-    ("il colore della us 12 è bruno scuro", "colore", {"label": "bruno scuro"}),
+    ("il colore della us 12 è bruno scuro", "colore", [{"label": "bruno scuro"}]),
     ("la consistenza della us 12 è friabile", "consistenza", {"label": "friabile"}),
 ])
 def test_a_field_said_out_loud_reaches_update_su(registry, said, field, value):
@@ -156,7 +156,7 @@ def test_the_sentence_becomes_a_field_in_the_graph(writer, registry):
     assert result.ok, result.message
     assert result.data["updated"] == ["colore"]
     # una PropertyNode `color` appesa all'unità, come dice la ricetta ICCD
-    assert _back(writer)["colore"] == {"label": "bruno"}
+    assert _back(writer)["colore"] == [{"label": "bruno"}]
     assert "colore" not in writer.node("US12")["data"]
 
 
@@ -221,7 +221,7 @@ def test_two_things_said_in_two_sentences_are_two_fields(writer, registry):
                       registry=registry).ok
 
     values = _back(writer)
-    assert values["colore"] == {"label": "bruno"}
+    assert values["colore"] == [{"label": "bruno"}]
     # una riga senza qualia: la ricetta non ne dà una di difetto per `misure`,
     # e la riga porta il nome della casella (`measurements`) e lo DICE
     assert values["misure"] == [{"label": "2 per 1,5 metri",

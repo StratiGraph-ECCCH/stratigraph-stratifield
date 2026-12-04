@@ -440,6 +440,35 @@ def _normalise(ftype: str, value: Any) -> Any:
             else:
                 raise OperazioniError(f"elemento illeggibile: {item!r}")
         return items
+    if ftype == "term_list":
+        # una lista di termini (ICCD 5.0.0 COLORE, i colori di DAI): ogni riga
+        # è un termine, e può portare gli elementi della sua riga
+        # (`reading_condition`, SPEC §2.4) — controllati dal piano contro il
+        # vocabolario dichiarato
+        if isinstance(value, (str, dict)):
+            # UN termine (una parola, o {concept, label}) è una riga: la stessa
+            # cosa detta più corta — e non si spezza niente (ICCD fino alla
+            # 4.1.0 il colore era un termine solo, e così arriva ancora)
+            value = [value]
+        if not isinstance(value, list):
+            raise OperazioniError(
+                f"vuole una lista ({ftype}) ed è arrivato un "
+                f"{type(value).__name__}: {str(value)[:60]!r}")
+        rows = []
+        for item in value:
+            if _is_empty(item):
+                continue
+            if isinstance(item, (str, int, float)):
+                rows.append({"label": str(item).strip()})
+                continue
+            if not isinstance(item, dict):
+                raise OperazioniError(f"un termine è {{concept, label}}: è arrivato {item!r}")
+            row = {k: str(v).strip() for k, v in item.items()
+                   if isinstance(v, (str, int, float)) and str(v).strip()}
+            if not row.get("concept") and not row.get("label"):
+                raise OperazioniError(f"un termine senza concetto né etichetta: {item!r}")
+            rows.append(row)
+        return rows
     if ftype == "term":
         if isinstance(value, dict):
             concept = str(value.get("concept") or "").strip()
@@ -1095,7 +1124,19 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
                     mark["uncontrolled"] = True
                 if item.get("label"):
                     mark["label"] = item["label"]
-            if each and isinstance(item, dict):
+            if each and isinstance(item, dict) and ftype_of(scheda, fid) == "term_list":
+                # UN TERMINE IN LISTA (ICCD 5.0.0, COLORE): come il termine
+                # solo, una parola senza concetto si scrive per quel che è
+                # (`uncontrolled`) — e una riga può dire la CONDIZIONE in cui è
+                # stata letta (`row_element`, SPEC §2.4): un valore del suo
+                # vocabolario, o niente
+                if not item.get("concept"):
+                    env["item"] = {**item, "concept": item.get("label")}
+                    mark["uncontrolled"] = True
+                if item.get("label"):
+                    mark["label"] = item["label"]
+                _check_row_elements(scheda, fid, item)
+            elif each and isinstance(item, dict):
                 if item.get("label"):
                     mark["label"] = item["label"]
                 if _is_empty(item.get("qualia")):
@@ -1174,6 +1215,28 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
                         ctx.add_node(merged_node)
                         continue
                     op("add_node", id=minted, node=node)
+                    if before_node and each and ftype_of(scheda, fid) == "term_list":
+                        # il termine di una riga che c'era (7.5YR 4/3 → 5/4):
+                        # un campo con il suo orologio, come per la definizione
+                        # — un `add_node` che fonde nello stesso secondo decide
+                        # per valore
+                        if node.get("description") != before_node.get("description"):
+                            op("update_field", node_id=minted, field="description",
+                               value=node.get("description"))
+                    if before_node:
+                        # la condizione di una riga che c'era (umido → asciutto,
+                        # o non più detta): un campo, con il suo orologio —
+                        # un `add_node` che fonde non toglie una chiave
+                        for path in row_element_paths(entry):
+                            key = path.split(".", 1)[1]
+                            now, was = data.get(key), before_data.get(key)
+                            if now == was:
+                                continue
+                            if _is_empty(now):
+                                op("update_field", node_id=minted, field=path, remove=True)
+                                node["data"].pop(key, None)
+                            else:
+                                op("update_field", node_id=minted, field=path, value=now)
                     ctx.add_node(node)
                 elif emitted["op"] == "add_edge":
                     _add_edge(op, ctx, emitted["source"], emitted["edge_type"],
@@ -1295,6 +1358,77 @@ def _is_noop(ctx: _Context, op: Dict[str, Any]) -> bool:
 
 def ftype_is_term(scheda: Scheda, fid: str) -> bool:
     return str(scheda.field(fid).get("type") or "") == "term"
+
+
+def ftype_of(scheda: Scheda, fid: str) -> str:
+    try:
+        return str(scheda.field(fid).get("type") or "")
+    except Exception:
+        return ""
+
+
+def row_element_paths(entry: Dict[str, Any]) -> List[str]:
+    """Gli elementi che una RIGA porta sul suo nodo (`property.row_element`
+    della ricetta, SPEC §2.4): `["data.reading_condition"]` per COLORE di ICCD
+    5.0.0. L'indirizzo è quello della ricetta (`em_json`)."""
+    found = (entry.get("property") or {}).get("row_element") or {}
+    return [str((spec or {}).get("em_json") or f"data.{name}")
+            for name, spec in found.items()]
+
+
+def _check_row_elements(scheda: Scheda, fid: str, item: Dict[str, Any]) -> None:
+    """Una condizione che il vocabolario della riga non ha non si scrive."""
+    from .scheda import row_element_values
+    spec_f = scheda.field(fid)
+    declared = spec_f.get("row_elements") or (spec_f.get("graph") or {}).get("row_element") or {}
+    for name, spec in declared.items():
+        said = item.get(name)
+        if _is_empty(said):
+            continue
+        values = row_element_values(str((spec or {}).get("scheme") or ""), "en")
+        if values and str(said) not in {v["key"] for v in values}:
+            raise OperazioniError(
+                f"«{said}» non è un valore di {spec.get('scheme')} "
+                f"({', '.join(v['key'] for v in values)})")
+
+
+def row_elements_from_words(scheda: Scheda, fid: str, words: str,
+                            lang: str) -> Dict[str, str]:
+    """Le parole che qualificano una riga detta a voce («allo stato umido»)
+    lette come gli elementi della riga (`{"reading_condition": "moist"}`).
+
+    Dalle etichette e dai sinonimi (skos:altLabel) del vocabolario dell'elemento:
+    nessuna lista di parole nel codice. Prima la frase intera, poi un'etichetta
+    a parole intere dentro la frase, la più lunga; altrimenti niente."""
+    from .scheda import row_element_values
+    try:
+        spec_f = scheda.field(fid)
+        declared = (spec_f.get("row_elements")
+                    or (spec_f.get("graph") or {}).get("row_element") or {})
+    except Exception:
+        return {}
+    said = re.sub(r"\s+", " ", str(words or "").strip().lower())
+    if not said:
+        return {}
+    out: Dict[str, str] = {}
+    for name, spec in declared.items():
+        best: Optional[Tuple[int, str]] = None
+        for value in row_element_values(str((spec or {}).get("scheme") or ""), lang):
+            for word in [value.get("label")] + list(value.get("altLabels") or []):
+                word = re.sub(r"\s+", " ", str(word or "").strip().lower())
+                if not word:
+                    continue
+                if word == said:
+                    best = (10_000, value["key"])
+                    break
+                if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", said):
+                    if best is None or len(word) > best[0]:
+                        best = (len(word), value["key"])
+            if best and best[0] == 10_000:
+                break
+        if best:
+            out[name] = best[1]
+    return out
 
 
 def concept_vocabulary_of(scheda: Scheda, fid: str) -> Dict[str, str]:
@@ -1614,10 +1748,16 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
                     # un TERMINE, anche in lista: il concetto (o la parola
                     # dichiarata tale), non una riga di misura — `each` lo ha
                     # anche `term_list`, e prima di stanotte nessuna scheda lo usava
-                    rows.append({"label": mark.get("label") or said}
-                                if mark.get("uncontrolled")
-                                else {"concept": said,
-                                      **({"label": mark["label"]} if mark.get("label") else {})})
+                    row = ({"label": mark.get("label") or said}
+                           if mark.get("uncontrolled")
+                           else {"concept": said,
+                                 **({"label": mark["label"]} if mark.get("label") else {})})
+                    # la condizione in cui la riga è stata letta (ICCD 5.0.0)
+                    for path in row_element_paths(entry):
+                        key = path.split(".", 1)[1]
+                        if not _is_empty(data.get(key)):
+                            row[key] = data[key]
+                    rows.append(row)
                 elif bool(entry.get("each")):
                     row: Dict[str, Any] = {}
                     if not mark.get("qualia_missing"):
@@ -1729,6 +1869,9 @@ def spoken_value(scheda: Scheda, fid: str, text: str) -> Any:
         return [said]
     if ftype == "term":
         return {"label": said}
+    if ftype == "term_list":
+        # UNA parola detta: una riga della lista (ICCD 5.0.0, COLORE)
+        return [{"label": said}]
     return said
 
 

@@ -267,6 +267,55 @@ const itemText = (item) => (item && typeof item === "object")
   ? String(item.label || item.name || item.value || item.concept || item.url || "")
   : String(item ?? "");
 
+/* GLI ELEMENTI DI UNA RIGA (ICCD US 2021 5.0.0, 4 dicembre 2026): COLORE è una
+ * lista di letture, e ogni lettura può dire la condizione in cui è stata
+ * fatta — `field.row_elements` = {reading_condition: {scheme, values: [{key,
+ * label}]}}, le parole già nella lingua della scheda (arrivano con la
+ * definizione, quindi anche offline). */
+const rowElements = (field) => Object.entries((field && field.row_elements) || {});
+
+function rowConditionWords(item, field) {
+  if (!item || typeof item !== "object") return [];
+  const out = [];
+  for (const [name, spec] of rowElements(field)) {
+    const key = item[name];
+    if (!key) continue;
+    const found = ((spec && spec.values) || []).find((v) => v.key === key);
+    out.push(found ? found.label : String(key));
+  }
+  return out;
+}
+
+/** Un termine di una lista come si legge sulla carta: «10YR 6/3 (asciutto)». */
+export function rowText(item, field) {
+  const words = rowConditionWords(item, field);
+  return itemText(item) + (words.length ? ` (${words.join(", ")})` : "");
+}
+
+/* Il tocco che cambia la condizione: non detta → il primo valore → … → non
+ * detta. Un bottone per elemento, accanto al valore. */
+function rowElementButtons(item, field, onChange) {
+  const out = [];
+  for (const [name, spec] of rowElements(field)) {
+    const values = (spec && spec.values) || [];
+    if (!values.length) continue;
+    const at = values.findIndex((v) => v.key === item[name]);
+    const label = at >= 0 ? values[at].label : tr("w.row_unsaid");
+    const b = el("button", { class: "w-cond" + (at >= 0 ? " on" : ""), type: "button",
+                             "data-row-element": name, title: tr("w.row_condition"),
+                             "aria-label": `${tr("w.row_condition")}: ${label}`, text: label });
+    b.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const next = at + 1 < values.length ? values[at + 1].key : null;
+      const changed = { ...item };
+      if (next) changed[name] = next; else delete changed[name];
+      onChange(changed);
+    });
+    out.push(b);
+  }
+  return out;
+}
+
 const tail = (text) => {
   const said = String(text || "");
   const cut = said.replace(/[?#].*$/, "").split(/[\\/]/).filter(Boolean);
@@ -319,7 +368,8 @@ export function valueView(field, value, def) {
              || field.type === "term_list") {
     for (const item of asList(value)) {
       box.append(el("span", { class: "w-chip" + (field.type === "resource_ref_list" ? " w-file" : ""),
-                              text: field.type === "resource_ref_list" ? tail(itemText(item)) : itemText(item) }));
+                              text: field.type === "resource_ref_list" ? tail(itemText(item))
+                                : field.type === "term_list" ? rowText(item, field) : itemText(item) }));
     }
   } else if (field.type === "quantity_list") {
     for (const row of asList(value)) {
@@ -484,11 +534,16 @@ function drawTerm(ctx) {
 
   if (many && chosen.length) {
     const chips = el("div", { class: "w-chips" });
-    for (const term of chosen) {
+    chosen.forEach((term, i) => {
+      // per INDICE: due letture dello stesso colore, umida e asciutta, sono
+      // due righe — togliere una non toglie l'altra
       chips.append(el("span", { class: "w-chip" }, el("span", { text: itemText(term) }),
+        ...rowElementButtons(term, field, (changed) => {
+          const rows = chosen.slice(); rows[i] = changed; put(rows); ctx.draw();
+        }),
         removeButton(`${tr("w.remove")} ${itemText(term)}`,
-          () => { put(chosen.filter((x) => !same(x, term))); ctx.draw(); })));
-    }
+          () => { put(chosen.filter((_, j) => j !== i)); ctx.draw(); })));
+    });
     host.append(chips);
   }
 

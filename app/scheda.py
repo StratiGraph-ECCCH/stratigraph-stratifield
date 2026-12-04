@@ -445,6 +445,20 @@ class Scheda:
                 out["concept_vocabulary_norm"] = str(concept["scheme"])
         if out["type"] == "quantity_list":
             out["measures"] = self._measures_for_browser(fid, lang)
+        # GLI ELEMENTI DI UNA RIGA (SPEC §2.4 `row_element`, ICCD US 2021
+        # 5.0.0): COLORE è una lista di letture, ciascuna con la condizione in
+        # cui è stata letta. I valori viaggiano con le loro parole nella lingua
+        # della scheda, così il Foglio li mostra e li cambia con un tocco anche
+        # senza rete (la definizione è in cache, il vocabolario forse no).
+        # Compiled forms carry `row_elements`; a YAML source the graph binding.
+        rows = f.get("row_elements") or (f.get("graph") or {}).get("row_element") or {}
+        if rows:
+            out["row_elements"] = {
+                name: {"scheme": str((spec or {}).get("scheme") or ""),
+                       "values": [{"key": v["key"], "label": v["label"]}
+                                  for v in row_element_values(
+                                      str((spec or {}).get("scheme") or ""), lang)]}
+                for name, spec in rows.items()}
         return out
 
     def _measures_for_browser(self, fid: str, lang: str) -> Dict[str, Any]:
@@ -901,6 +915,23 @@ def package_of(scheda: "Scheda") -> Optional[Dict[str, str]]:
     Said in the list so the phone can name it (MICRO-PL13)."""
     found = list(getattr(scheda, "packages", None) or [])
     return dict(found[0]) if found else None
+
+
+def row_element_values(scheme_id: str, lang: str) -> List[Dict[str, Any]]:
+    """I valori di un elemento di riga (`em-reading-condition`: moist, dry),
+    `[{key, label, altLabels}]` nella lingua data, o [] se il vocabolario non
+    c'è. La CHIAVE è l'ultimo pezzo dell'IRI del concetto, ciò che il nodo
+    scrive (`data.reading_condition: "moist"`, node datamodel 1.6.58)."""
+    found = vocabulary(scheme_id, lang) if scheme_id else None
+    out = []
+    for c in (found or {}).get("concepts") or []:
+        key = re.split(r"[/#]", str(c.get("concept") or "").rstrip("/#"))[-1]
+        if not key:
+            continue
+        out.append({"key": key,
+                    "label": c.get("label") or c.get("label_there") or key,
+                    "altLabels": list(c.get("altLabels") or [])})
+    return out
 
 
 def vocabulary(scheme_id: str, lang: str) -> Optional[Dict[str, Any]]:

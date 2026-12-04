@@ -594,7 +594,7 @@ def test_E4_a_door_that_does_not_answer_keeps_the_queue(tmp_path):
     assert len(field.bridge) == len(plan.ops), "niente perso, tutto in coda"
     assert field.last_rest["stopped"].startswith("OSError")
     assert O.values_from_graph(iccd(), field.fallback.section(), "US12")[
-        "values"]["colore"] == {"label": "bruno"}, (
+        "values"]["colore"] == [{"label": "bruno"}], (
         "il nodo sa rispondere su ciò che ha appena scritto")
 
 
