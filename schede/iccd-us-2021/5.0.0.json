@@ -198,21 +198,21 @@
     ],
     "digest": "sha256:7741b9ac190b00cf41328e0439f05d11a044e3ad33546fb8bd52a3b8afdb3b2e",
     "datamodel": {
-      "nodes": "1.6.60",
-      "node_registry": "1.6.60",
+      "nodes": "1.6.61",
+      "node_registry": "1.6.61",
       "connections": "1.6.62",
-      "visual_rules": "1.6.51",
+      "visual_rules": "1.6.52",
       "qualia": "1.6.22",
       "translations": "1.28",
-      "digest": "sha256:befc5a42643676aae904cd15f9e3ebd03672c9e6cf8786449d69ea9eba5d518a",
+      "digest": "sha256:66fa092c2be0d7e6c9426d9e3e053a5b4a8a1f630aaebd6bd525390a3a9f8e47",
       "files": {
         "nodes": {
-          "digest": "sha256:5086b3066193828611f4d2d3cc56130546a8744b5f613356c3856f8c61b361e8",
-          "version": "1.6.60"
+          "digest": "sha256:13da9136fc60b36385930649b73b0210446fb31ae670380a32d742a82f137775",
+          "version": "1.6.61"
         },
         "node_registry": {
-          "digest": "sha256:ebf3a701ba8e0594405e96d0493823137a44b795826924a75e037d79b9f115e3",
-          "version": "1.6.60"
+          "digest": "sha256:507fbfa10d062dc792a388b04493afc20a0b4c45933769ce1013765bfa5eb42a",
+          "version": "1.6.61"
         },
         "connections": {
           "digest": "sha256:24654e3c453149577dc7d2bce07353c9ae737d295ad9b3271d07e6864aa8bdc4",
@@ -223,10 +223,10 @@
           "version": "1.6.22"
         }
       },
-      "em_ttl": "1.6.32",
-      "s3dgraphy": "1.6.0.dev161",
+      "em_ttl": "1.6.33",
+      "s3dgraphy": "1.6.0.dev162",
       "taken_from": {
-        "git_commit": "6d98663ffd45d902f9912c86edb4880dd047b9b0",
+        "git_commit": "684bbcd3e52e4383e8beb2b657115442b89f8196",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"
