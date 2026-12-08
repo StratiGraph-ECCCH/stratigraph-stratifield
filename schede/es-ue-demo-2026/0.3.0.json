@@ -38,10 +38,10 @@
       "nodes": "1.6.68",
       "node_registry": "1.6.68",
       "connections": "1.6.65",
-      "visual_rules": "1.6.60",
+      "visual_rules": "1.6.61",
       "qualia": "1.6.25",
       "translations": "1.30",
-      "digest": "sha256:f5829b6e837076862b3c8b3919d441a6c392752c3ac39a4de66e4222196ddb62",
+      "digest": "sha256:29b83d84236a038041af61702ec9583398c07eab0bf1201f3f74c5ba91ac2021",
       "files": {
         "nodes": {
           "digest": "sha256:e48bb89dd64b9d6451f94c44b61f9a35b95d610f47a81ecee40893f8718e9f36",
@@ -61,9 +61,9 @@
         }
       },
       "em_ttl": "1.6.36",
-      "s3dgraphy": "1.6.0.dev171",
+      "s3dgraphy": "1.6.0.dev173",
       "taken_from": {
-        "git_commit": "fe45dabda3150379a9b28939d3ba017275a70f1b",
+        "git_commit": "a30aedbd6b55803c86d2642991fb7977a55bb9f0",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"
