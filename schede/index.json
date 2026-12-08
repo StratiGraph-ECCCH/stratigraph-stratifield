@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.64",
-            "connections": "1.6.64",
-            "qualia": "1.6.24",
+            "nodes": "1.6.68",
+            "connections": "1.6.65",
+            "qualia": "1.6.25",
             "em_ttl": "1.6.36",
-            "digest": "sha256:1bbdc01964d7c93ae12bcbb32bcfce30146c892d11feb05007796af915c85c4b"
+            "digest": "sha256:f5829b6e837076862b3c8b3919d441a6c392752c3ac39a4de66e4222196ddb62"
           }
         }
       },
@@ -121,11 +121,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.64",
-            "connections": "1.6.64",
-            "qualia": "1.6.24",
+            "nodes": "1.6.68",
+            "connections": "1.6.65",
+            "qualia": "1.6.25",
             "em_ttl": "1.6.36",
-            "digest": "sha256:1bbdc01964d7c93ae12bcbb32bcfce30146c892d11feb05007796af915c85c4b"
+            "digest": "sha256:f5829b6e837076862b3c8b3919d441a6c392752c3ac39a4de66e4222196ddb62"
           }
         }
       },
@@ -143,11 +143,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.64",
-            "connections": "1.6.64",
-            "qualia": "1.6.24",
+            "nodes": "1.6.68",
+            "connections": "1.6.65",
+            "qualia": "1.6.25",
             "em_ttl": "1.6.36",
-            "digest": "sha256:1bbdc01964d7c93ae12bcbb32bcfce30146c892d11feb05007796af915c85c4b"
+            "digest": "sha256:f5829b6e837076862b3c8b3919d441a6c392752c3ac39a4de66e4222196ddb62"
           }
         }
       },
@@ -339,11 +339,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.64",
-            "connections": "1.6.64",
-            "qualia": "1.6.24",
+            "nodes": "1.6.68",
+            "connections": "1.6.65",
+            "qualia": "1.6.25",
             "em_ttl": "1.6.36",
-            "digest": "sha256:1bbdc01964d7c93ae12bcbb32bcfce30146c892d11feb05007796af915c85c4b"
+            "digest": "sha256:f5829b6e837076862b3c8b3919d441a6c392752c3ac39a4de66e4222196ddb62"
           }
         }
       },
