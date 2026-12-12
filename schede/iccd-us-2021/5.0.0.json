@@ -198,35 +198,35 @@
     ],
     "digest": "sha256:7741b9ac190b00cf41328e0439f05d11a044e3ad33546fb8bd52a3b8afdb3b2e",
     "datamodel": {
-      "nodes": "1.6.69",
-      "node_registry": "1.6.69",
-      "connections": "1.6.66",
-      "visual_rules": "1.6.64",
+      "nodes": "1.6.73",
+      "node_registry": "1.6.73",
+      "connections": "1.6.70",
+      "visual_rules": "1.6.67",
       "qualia": "1.6.26",
-      "translations": "1.31",
-      "digest": "sha256:36965adf498227208400c9575d3badad68f71f44cbd1616a5f5c608f365dad46",
+      "translations": "1.34",
+      "digest": "sha256:ff01080d29409171224277e7dd212a6b2d40e1e2b3c71ec71a07aa3dcc78dd91",
       "files": {
         "nodes": {
-          "digest": "sha256:5c34cdcedd81584db0955089c3c01c232e3725f82a206fe2a0649715752e44d5",
-          "version": "1.6.69"
+          "digest": "sha256:c0858d800eb68e0d5d66edf76e3cd0ba97aeaa2a90dbd66040c23ae1424310fb",
+          "version": "1.6.73"
         },
         "node_registry": {
-          "digest": "sha256:4d30b329c6bab6d97243e47e5885e8bb874753b12448a7619697f7fb18cee614",
-          "version": "1.6.69"
+          "digest": "sha256:56550d248002a4f18c93eb5c2dedd431f0a8a7f304d446ea9e39cb93dacbf642",
+          "version": "1.6.73"
         },
         "connections": {
-          "digest": "sha256:09bd122e3684e46622fd1fc38944e7ee466736da272b39e62a936b9db4f55ed6",
-          "version": "1.6.66"
+          "digest": "sha256:5a449565926c6cd0f1c2a261db0c48f1ec916a9b9b2242f479e33d8f69004df2",
+          "version": "1.6.70"
         },
         "qualia": {
           "digest": "sha256:423e4e4cc6d90f164e86121edd0d76bd88faa43de45c9fc38f8a5e6d13f388e2",
           "version": "1.6.26"
         }
       },
-      "em_ttl": "1.6.36",
-      "s3dgraphy": "1.6.0.dev191",
+      "em_ttl": "1.6.38",
+      "s3dgraphy": "1.6.0.dev192",
       "taken_from": {
-        "git_commit": "0b6f3a42d49f557910766b5a51455bb045831968",
+        "git_commit": "e1b41f5d8fd0e2039165107c074381a512a309b8",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"

@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.69",
-            "connections": "1.6.66",
+            "nodes": "1.6.73",
+            "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.36",
-            "digest": "sha256:36965adf498227208400c9575d3badad68f71f44cbd1616a5f5c608f365dad46"
+            "em_ttl": "1.6.38",
+            "digest": "sha256:ff01080d29409171224277e7dd212a6b2d40e1e2b3c71ec71a07aa3dcc78dd91"
           }
         }
       },
@@ -121,11 +121,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.69",
-            "connections": "1.6.66",
+            "nodes": "1.6.73",
+            "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.36",
-            "digest": "sha256:36965adf498227208400c9575d3badad68f71f44cbd1616a5f5c608f365dad46"
+            "em_ttl": "1.6.38",
+            "digest": "sha256:ff01080d29409171224277e7dd212a6b2d40e1e2b3c71ec71a07aa3dcc78dd91"
           }
         }
       },
@@ -143,11 +143,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.69",
-            "connections": "1.6.66",
+            "nodes": "1.6.73",
+            "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.36",
-            "digest": "sha256:36965adf498227208400c9575d3badad68f71f44cbd1616a5f5c608f365dad46"
+            "em_ttl": "1.6.38",
+            "digest": "sha256:ff01080d29409171224277e7dd212a6b2d40e1e2b3c71ec71a07aa3dcc78dd91"
           }
         }
       },
@@ -339,11 +339,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.69",
-            "connections": "1.6.66",
+            "nodes": "1.6.73",
+            "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.36",
-            "digest": "sha256:36965adf498227208400c9575d3badad68f71f44cbd1616a5f5c608f365dad46"
+            "em_ttl": "1.6.38",
+            "digest": "sha256:ff01080d29409171224277e7dd212a6b2d40e1e2b3c71ec71a07aa3dcc78dd91"
           }
         }
       },
