@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.73",
+            "nodes": "1.6.74",
             "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.38",
-            "digest": "sha256:c18364e71c40f4536f128f9111705e339b99fd3f5ac907b31c03bd79986b84fa"
+            "em_ttl": "1.6.39",
+            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
           }
         }
       },
@@ -121,11 +121,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.73",
+            "nodes": "1.6.74",
             "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.38",
-            "digest": "sha256:c18364e71c40f4536f128f9111705e339b99fd3f5ac907b31c03bd79986b84fa"
+            "em_ttl": "1.6.39",
+            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
           }
         }
       },
@@ -143,11 +143,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.73",
+            "nodes": "1.6.74",
             "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.38",
-            "digest": "sha256:c18364e71c40f4536f128f9111705e339b99fd3f5ac907b31c03bd79986b84fa"
+            "em_ttl": "1.6.39",
+            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
           }
         }
       },
@@ -339,11 +339,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.73",
+            "nodes": "1.6.74",
             "connections": "1.6.70",
             "qualia": "1.6.26",
-            "em_ttl": "1.6.38",
-            "digest": "sha256:c18364e71c40f4536f128f9111705e339b99fd3f5ac907b31c03bd79986b84fa"
+            "em_ttl": "1.6.39",
+            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
           }
         }
       },
