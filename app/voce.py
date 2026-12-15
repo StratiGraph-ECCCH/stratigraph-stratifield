@@ -67,6 +67,29 @@ def source_of(raw: Optional[Dict[str, Any]], *, path: str, phrase: str) -> Dict[
     return out
 
 
+#: THE KEY THE NODE WRITES THE PROVENANCE UNDER (stratigraph-server `b1c53d1`,
+#: `app/mcp.py::PROVENANCE`). Two words for two things: the tools take the
+#: argument `source` (what we SEND, `source_of` above, unchanged), the node
+#: writes it as `provenance` on every operation (what we READ back). Inside an
+#: operation `source` belongs to an edge: where it starts.
+PROVENANCE = "provenance"
+
+
+def provenance_of(op: Dict[str, Any]) -> Dict[str, Any]:
+    """Where a written (or proposed) operation came from: the recording, the
+    seconds of the sentence, the engine, the path, the phrase. `{}` if none.
+
+    Reads `provenance`; falls back on a `source` that is a DICT — the rows
+    written before 15 December 2026 (the bench of the 18th). A `source` that is
+    a string is the origin of an edge, ALWAYS, and is never read as provenance.
+    Every reader in StratiField goes through here."""
+    found = (op or {}).get(PROVENANCE)
+    if isinstance(found, dict):
+        return dict(found)
+    old = (op or {}).get("source")
+    return dict(old) if isinstance(old, dict) else {}
+
+
 # ── the model, when no phrase fits ───────────────────────────────────────────
 
 def _tool_card(tool: Dict[str, Any]) -> Dict[str, Any]:

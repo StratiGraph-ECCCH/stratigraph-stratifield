@@ -47,6 +47,14 @@ never an edge. A negated one is not written. Every proposal carries its
 sources: the recording, the seconds of its sentence, the version of the
 transcript and the engine that made it.
 
+Two words for one thing, on purpose. StratiField **sends** it as the tools'
+argument `source`; the node **writes** it on every operation as `provenance`
+(stratigraph-server `b1c53d1`), because inside an operation `source` belongs to
+an edge: where it starts. Whatever reads it back goes through
+`app/voce.py::provenance_of`, which also reads a `source` that is a dictionary
+(rows written before 15 December 2026). A `source` that is a string is always
+the origin of an edge.
+
 The diary itself as a node of the graph (a `DocumentNode` that a field journal
 can be told apart by) waits for a term in stratigraph-templates; until then the
 diary is its recording and its transcript versions in the room's bucket, listed
