@@ -1,6 +1,6 @@
 """Le regole che non scrivono il falso (30 novembre 2026).
 
-Il banco di prova di WP7/T7.3 — 224 frasi in sette lingue, `frasario/frasi-t73.csv`
+Il banco di prova di WP7/T7.3 — 224 frasi in sette lingue, `tests/dati/frasi-t73.csv`
 — ha misurato quattro modi in cui `rules_parse` scriveva il falso nel grafo di
 qualcuno: un numero d'unità preso dalle cifre di un codice Munsell (S4), un
 rapporto AGGIUNTO da una frase che chiedeva di toglierlo (A57), una parola
@@ -40,7 +40,7 @@ import misura_frasario                                             # noqa: E402
 
 ORCID = "0000-0002-1825-0097"
 ATTESE = ROOT / "tests" / "dati" / "frasi_t73_attese.csv"
-FRASI = ROOT / "frasario" / "frasi-t73.csv"
+FRASI = ROOT / "tests" / "dati" / "frasi-t73.csv"
 
 
 def _rows(path):

@@ -65,6 +65,10 @@ COPY schede ./schede
 # …and the VOCABULARIES they name (`sync-schede.sh`, 2026-10-22): a `term` box
 # offers its scheme's concepts in a trench, where the node is the only server.
 COPY vocabolari ./vocabolari
+# …and the PHRASEBOOK (`sync-phrasebook.sh`, 18 December 2026): what can be
+# said in the field, compiled in stratigraph-templates. The voice reads it on
+# the node, where there may be no route to anything.
+COPY phrasebook ./phrasebook
 
 # The licence text travels WITH the software, and not only in the repository.
 # Publishing an image IS distributing, which is the act the GPL's obligations

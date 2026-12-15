@@ -104,7 +104,7 @@ class IntentModel(Protocol):
 # narrow in the direction that matters: a rule that does not find something
 # leaves the slot EMPTY and the node asks; a rule that finds too much writes the
 # false in somebody's graph. The bench of 224 sentences from WP7/T7.3
-# (`frasario/frasi-t73.csv`, `tests/test_le_regole_che_non_scrivono_il_falso.py`)
+# (`tests/dati/frasi-t73.csv`, `tests/test_le_regole_che_non_scrivono_il_falso.py`)
 # measured four ways the second happened, and each guard below is one of them.
 
 #: LE PAROLE CHE NOMINANO UN'UNITÀ (30 novembre 2026, S4 del banco di prova).

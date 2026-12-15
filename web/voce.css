@@ -1,0 +1,174 @@
+/* LA VOCE IN DUE TEMPI (18 dicembre 2026) — la pagina da campo delle tavole
+ * «StratiField at the excavation». Bottoni grandi, pochi elementi, usabile con
+ * le mani sporche: un bersaglio è alto almeno 56 px, il testo da rileggere è
+ * grande, e i due bottoni della conferma non si confondono.
+ *
+ * Solo ruoli del tema (`--sg-*`): nessun colore scritto qui. */
+
+.voce { display: grid; gap: var(--sg-space-3); margin-bottom: var(--sg-space-4); }
+.voce-head { display: grid; gap: var(--sg-space-2); }
+.voce-where { display: flex; gap: var(--sg-space-2); align-items: center; }
+.voce-room {
+  font: var(--sg-weight-subtitle) var(--sg-text-sm)/1.3 var(--sg-font-mono);
+  color: var(--sg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1 1 auto;
+}
+.voce-area {
+  flex: 0 0 auto; min-height: 48px; min-width: 9rem; font-size: var(--sg-text-lg);
+  font-weight: var(--sg-weight-subtitle); border-radius: var(--sg-radius);
+  border: 1px solid var(--sg-line); background: var(--sg-surface); color: var(--sg-text);
+  padding: 0 var(--sg-space-3);
+}
+.voce-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px;
+  border-radius: var(--sg-radius-pill); background: var(--sg-surface-sunk);
+  border: 1px solid var(--sg-line);
+}
+.voce-tab {
+  min-height: 44px; border: 0; border-radius: var(--sg-radius-pill); background: none;
+  color: var(--sg-muted); font: var(--sg-weight-subtitle) var(--sg-text-base)/1 var(--sg-font-sans);
+  cursor: pointer;
+}
+.voce-tab[aria-pressed="true"] { background: var(--sg-accent); color: var(--sg-bg); }
+.voce-active {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--sg-space-2) var(--sg-space-3); border-radius: var(--sg-radius);
+  background: var(--sg-surface); border: 1px solid var(--sg-line);
+  font-size: var(--sg-text-base); font-weight: var(--sg-weight-subtitle);
+}
+.voce-body { display: grid; gap: var(--sg-space-3); }
+.voce-big {
+  min-height: 64px; width: 100%; border-radius: var(--sg-radius-lg);
+  font: var(--sg-weight-headline) var(--sg-text-lg)/1.2 var(--sg-font-sans);
+  cursor: pointer;
+}
+.voce-big:disabled { opacity: .55; cursor: default; }
+.voce-big.voce-stop, button.primary.voce-rec {
+  background: var(--sg-terracotta); color: var(--sg-bg); border: 0;
+}
+.voce-big.voce-yes, button.primary.voce-yes {
+  background: var(--sg-ok); color: var(--sg-deep-charcoal); border: 0;
+}
+.voce-edit {
+  background: var(--sg-surface); color: var(--sg-text); border: 1px solid var(--sg-line);
+}
+.voce-half { min-height: 52px; flex: 1 1 0; font-size: var(--sg-text-base); border-radius: var(--sg-radius); }
+.voce-listening {
+  display: flex; gap: var(--sg-space-3); align-items: center; justify-content: center;
+  min-height: 52px; border-radius: var(--sg-radius-pill); background: var(--sg-accent-quiet);
+  color: var(--sg-deep-charcoal); font-size: var(--sg-text-lg); font-weight: var(--sg-weight-subtitle);
+}
+.voce-wave { display: inline-flex; gap: 3px; align-items: center; height: 28px; }
+.voce-wave i {
+  display: block; width: 4px; height: 30%; border-radius: 2px; background: var(--sg-accent);
+  animation: voce-wave 1s ease-in-out infinite;
+}
+.voce-wave i:nth-child(2n) { animation-delay: .15s; }
+.voce-wave i:nth-child(3n) { animation-delay: .3s; }
+.voce-wave i:nth-child(5n) { animation-delay: .45s; }
+@keyframes voce-wave { 0%, 100% { height: 25%; } 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .voce-wave i { animation: none; height: 60%; } }
+.voce-live {
+  min-height: 56px; padding: var(--sg-space-3); border-radius: var(--sg-radius);
+  border: 1px dashed var(--sg-line); background: var(--sg-surface);
+  font-size: var(--sg-text-xl); color: var(--sg-muted);
+}
+.voce-provisional { text-align: center; font-style: italic; }
+.voce-heard { font-weight: var(--sg-weight-subtitle); font-size: var(--sg-text-base); }
+.voce-text {
+  width: 100%; box-sizing: border-box; padding: var(--sg-space-3);
+  font: var(--sg-weight-subtitle) var(--sg-text-xl)/1.35 var(--sg-font-sans);
+  border-radius: var(--sg-radius); border: 2px solid var(--sg-accent);
+  background: var(--sg-surface); color: var(--sg-text); resize: vertical;
+}
+.voce-diary-text { font-size: var(--sg-text-lg); }
+.voce-card {
+  display: grid; gap: var(--sg-space-2); padding: var(--sg-space-3);
+  border-radius: var(--sg-radius-lg); background: var(--sg-surface);
+  border: 1px solid var(--sg-line); box-shadow: var(--sg-shadow);
+}
+.voce-card h3 { margin: 0; font-size: var(--sg-text-base); color: var(--sg-muted); }
+.voce-readback {
+  padding: var(--sg-space-3); border-radius: var(--sg-radius); border: 1px solid var(--sg-line);
+  background: var(--sg-bg); font: var(--sg-weight-headline) var(--sg-text-xl)/1.3 var(--sg-font-sans);
+}
+.voce-answer { font-weight: var(--sg-weight-subtitle); font-size: var(--sg-text-base); }
+.voce-delicate, .voce-refused { color: var(--sg-warn); }
+.voce-uncertain, .voce-info {
+  padding: var(--sg-space-2) var(--sg-space-3); border-radius: var(--sg-radius);
+  background: var(--sg-accent-quiet); color: var(--sg-deep-charcoal);
+}
+.voce-via { font-family: var(--sg-font-mono); font-size: var(--sg-text-xs); }
+.voce-outcome.ok { border-color: var(--sg-ok); }
+.voce-done { font-size: var(--sg-text-lg); color: var(--sg-ok-ink); }
+.voce-linked { color: var(--sg-muted); font-style: italic; margin: 0; }
+.voce-feedback {
+  display: flex; flex-wrap: wrap; gap: var(--sg-space-2); align-items: center;
+  padding-top: var(--sg-space-2); border-top: 1px solid var(--sg-line);
+  color: var(--sg-muted); font-size: var(--sg-text-sm);
+}
+.voce-feedback > span { flex: 1 0 100%; }
+.voce-thumb {
+  width: auto; flex: 0 0 auto;
+  min-width: 64px; min-height: 44px; font-size: var(--sg-text-lg); border-radius: var(--sg-radius);
+  border: 1px solid var(--sg-line); background: var(--sg-surface); cursor: pointer;
+}
+.voce-feedback input { flex: 1 1 8rem; width: auto; min-height: 44px; }
+.voce-mock {
+  padding: var(--sg-space-2) var(--sg-space-3); border-radius: var(--sg-radius);
+  border: 1px dashed var(--sg-warn); background: var(--sg-surface-sunk);
+}
+.voce-mock p { margin: 0 0 var(--sg-space-1); color: var(--sg-warn); }
+.voce-mock label { display: grid; gap: var(--sg-space-1); font-size: var(--sg-text-sm); }
+.voce-mock input { min-height: 40px; font-size: var(--sg-text-base); }
+.voce-clock {
+  text-align: center; font: var(--sg-weight-headline) var(--sg-text-xl)/1 var(--sg-font-mono);
+}
+.voce-playline { display: flex; gap: var(--sg-space-3); align-items: center;
+  font: var(--sg-weight-subtitle) var(--sg-text-lg)/1 var(--sg-font-mono); }
+.voce-play {
+  width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--sg-accent);
+  color: var(--sg-bg); font-size: var(--sg-text-lg); cursor: pointer;
+}
+.voce-ready {
+  padding: var(--sg-space-2) var(--sg-space-3); border-radius: var(--sg-radius);
+  background: var(--sg-accent-quiet); color: var(--sg-deep-charcoal); font-weight: var(--sg-weight-headline);
+  font-size: var(--sg-text-lg); text-align: center;
+}
+.voce-draftmark {
+  padding: var(--sg-space-1) var(--sg-space-3); border-radius: var(--sg-radius);
+  background: var(--sg-surface-sunk); color: var(--sg-warn); text-align: center;
+  font-weight: var(--sg-weight-subtitle);
+}
+.voce-draft-text { font-size: var(--sg-text-lg); line-height: 1.45; }
+.voce-sentence { cursor: pointer; border-radius: var(--sg-radius-sm); }
+.voce-sentence:hover, .voce-sentence:focus { background: var(--sg-accent-quiet); }
+.voce-change { font-size: var(--sg-text-lg); font-weight: var(--sg-weight-headline); }
+.voce-change del { color: var(--sg-warn); }
+.voce-change ins { text-decoration: none; background: var(--sg-accent-quiet); padding: 0 4px;
+  color: var(--sg-deep-charcoal);
+  border-radius: var(--sg-radius-sm); }
+.voce-pick {
+  display: flex; gap: var(--sg-space-3); align-items: center; min-height: 52px;
+  padding: var(--sg-space-2) var(--sg-space-3); border: 1px solid var(--sg-line);
+  border-radius: var(--sg-radius); font-size: var(--sg-text-base); cursor: pointer;
+}
+.voce-pick input { width: 28px; height: 28px; flex: 0 0 auto; }
+.voce-list h3 { margin: 0 0 var(--sg-space-2); font-size: var(--sg-text-sm); color: var(--sg-muted); }
+.voce-row {
+  display: flex; justify-content: space-between; gap: var(--sg-space-2); align-items: center;
+  padding: var(--sg-space-2) 0; border-bottom: 1px solid var(--sg-line);
+  font-family: var(--sg-font-mono); font-size: var(--sg-text-sm);
+}
+.voce-thanks { margin: 0; }
+
+/* QUANDO LA VOCE NUOVA C'È, i gesti di prima della voce si tolgono di torno
+ * nel pannello Detta: il bottone «tieni premuto», la casella e il suo invio.
+ * Foto, Dove sono e la conversazione restano. */
+body[data-voce="on"] #work > #rec,
+body[data-voce="on"] #work > #typed,
+body[data-voce="on"] #work > #send,
+body[data-voce="on"] #work > #hint,
+body[data-voce="on"] #work > #commands-in,
+body[data-voce="on"] #work > #said,
+body[data-voce="on"] #work > #examples { display: none; }

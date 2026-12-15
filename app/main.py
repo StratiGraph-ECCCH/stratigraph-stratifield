@@ -42,7 +42,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import (APIRouter, Body, FastAPI, File, Form, HTTPException,
-                     Request, UploadFile)
+                     Request, UploadFile, WebSocket, WebSocketDisconnect)
 from fastapi.responses import HTMLResponse, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
@@ -62,7 +62,8 @@ from .intent import describe as intent_describe
 from .intent import (accept_external as _accept_external, asking_as,
                      intent_model_from_env, last_call)
 from .speech import describe as stt_describe
-from .speech import stt_from_env
+from .speech import stt_from_env, voice_from_env, describe_voice
+from . import frasario, nodo, voce
 from .tools import build_registry, is_recording, make_deposit_dictation
 from .scrivani import NotTrusted, Scrivani
 from .writer import AccessRefused, LocalWriter, RoomRefused, RoomWriter
@@ -215,6 +216,9 @@ LOCAL = LocalWriter(container_path(),
 WRITER = writer_from_env(spool=LARDER, local=LOCAL)
 
 STT = stt_from_env()
+#: I DUE MOTORI DI ARC (18 dicembre 2026): `None` dove il nodo non li nomina.
+#: Mai un sostituto silenzioso: senza streaming la pagina offre di scrivere.
+STREAMING, OFFLINE = voice_from_env()
 
 #: LO STORE CHE I TOOL VEDONO. Se questo nodo ha una dispensa è quella, e non
 #: il bucket S3: `Spool` implementa lo stesso `AssetStore`, quindi nessun tool sa la
@@ -300,6 +304,12 @@ class Health(BaseModel):
     #: campi per fare una cosa sola.
     server_hint: str = ""
     speech: str = "passthrough"
+    #: LA VOCE IN DUE TEMPI (18 dicembre 2026): i due motori di ARC, streaming
+    #: (il comando) e offline (il diario), ciascuno con `available`, `engine` e
+    #: `mock` — un finto si dice, perché la pagina mostri la casella del testo
+    #: da far «sentire» e nessuno scambi una prova per una misura. E il
+    #: frasario che le regole leggono (`phrasebook/`, versione e digest).
+    voice: Dict[str, Any] = Field(default_factory=dict)
     #: Kept, and DERIVED from the line below: a probe that only ever asked
     #: "is there one?" must not break the day the answer got longer.
     intent_model: bool = False
@@ -451,6 +461,8 @@ def _health() -> Health:
         server_hint=(getattr(WRITER, "base_url", "")
                      or (os.environ.get("EM_SERVER_URL") or "").strip()),
         speech=stt_describe(STT),
+        voice={**describe_voice(STREAMING, OFFLINE),
+               "phrasebook": frasario.version()},
         intent_model=INTENT_MODEL is not None,
         intent=intent_describe(INTENT_MODEL),
         capabilities=_capabilities(),
@@ -1571,6 +1583,431 @@ def _deposit_dictation(scope: "Scope", raw: bytes, audio: UploadFile,
     return {"ok": result.ok, "message": result.message,
             **{k: v for k, v in (result.data or {}).items()
                if k in ("resource_id", "sha256", "us", "media_type", "stamp")}}
+
+
+# ── LA VOCE IN DUE TEMPI (18 dicembre 2026) ──────────────────────────────────
+#
+# Le tavole di Daniel Tejerina, «StratiField at the excavation», e la riunione
+# T7.3 con ARC del 15 dicembre. Una voce non diventa MAI un'operazione in un
+# colpo solo:
+#
+#   1 · ascolto (`WS /v1/voce/ascolto`): ARC in streaming, parziali che possono
+#       ancora cambiare e un finale — niente agisce;
+#   2 · CONFERMA DEL TESTO: la pagina mostra il finale in una casella che si
+#       corregge a dito; solo il testo confermato arriva qui sotto;
+#   3 · la proposta (`POST /v1/voce/proponi`): frasario o centralino, poi lo
+#       strumento MCP del nodo, che costruisce la rilettura;
+#   4 · CONFERMA DELL'AZIONE (`POST /v1/voce/proposte/{id}`): un tocco, e il
+#       nodo scrive con la persona come autore.
+#
+# Il diario (`/v1/diario…`) fa la stessa strada a frasi, dopo la revisione.
+
+
+def _voice_scope(request: Request) -> "Scope":
+    """Lo `_scope` di ogni rotta della voce, con la stanza OBBLIGATORIA: le
+    proposte nascono accanto a una stanza del nodo, o non nascono."""
+    scope = _scope(request)
+    if not scope.room:
+        raise HTTPException(status_code=409, detail=(
+            "La voce propone nella stanza di un nodo: scegli prima una stanza."))
+    return scope
+
+
+def _node_refused(exc: "nodo.NodeError") -> HTTPException:
+    status = exc.status if 400 <= (exc.status or 0) < 500 else 502
+    return HTTPException(status_code=status, detail=str(exc))
+
+
+@app.websocket("/v1/voce/ascolto")
+async def voce_ascolto(socket: WebSocket) -> None:
+    """L'ASCOLTO, in streaming: il browser manda l'audio, ARC risponde con i
+    parziali e un finale, e questa rotta li passa com'erano (`app/arc.py` è
+    l'unico che sa la loro forma).
+
+    Un WebSocket del browser non porta header: la firma arriva nel PRIMO
+    messaggio, `{token, language, mock_text?}`, e si verifica come in ogni altra
+    rotta prima che un byte d'audio vada da qualche parte. Poi pezzi binari, e
+    `{"stop": true}` quando la persona tocca Stop. Il finale è soltanto TESTO:
+    la pagina lo fa rileggere e confermare, e questa rotta non propone niente.
+    """
+    import asyncio
+    import queue as _queue
+    import time as _time
+
+    await socket.accept()
+    try:
+        first = await socket.receive_json()
+    except Exception:                              # noqa: BLE001
+        await socket.close(code=1003)
+        return
+    first = first if isinstance(first, dict) else {}
+    try:
+        if authenticator.settings.enforcing:
+            principal = authenticator.verify(str(first.get("token") or ""))
+            who = principal_orcid(principal)
+        else:
+            who = None
+    except HTTPException as refused:
+        await socket.send_json({"type": "error", "message": str(refused.detail)})
+        await socket.close(code=1008)
+        return
+    if STREAMING is None:
+        await socket.send_json({"type": "error", "message": (
+            "Questo nodo non ha un motore di ascolto in streaming "
+            "(EM_STRATIFIELD_ARC_STREAM_URL): scrivi la frase.")})
+        await socket.close(code=1000)
+        return
+    language = str(first.get("language") or COMMAND_LANGUAGE)
+    mock_text = str(first.get("mock_text") or "") if STREAMING.mock else ""
+    chunks: "_queue.Queue[Optional[bytes]]" = _queue.Queue()
+    loop = asyncio.get_running_loop()
+    began = _time.monotonic()
+    server = (first.get("server") or _node_server() or "").rstrip("/")
+    room = str(first.get("room") or "")
+    bearer = str(first.get("token") or "")
+
+    def run() -> None:
+        try:
+            for heard in STREAMING.listen(language, iter(chunks.get, None),
+                                          mock_text=mock_text):
+                asyncio.run_coroutine_threadsafe(
+                    socket.send_json(heard.as_dict()), loop).result(10)
+                if heard.final:
+                    break
+        except Exception as exc:                   # noqa: BLE001
+            asyncio.run_coroutine_threadsafe(socket.send_json(
+                {"type": "error", "message": str(exc)}), loop).result(10)
+        finally:
+            # IL CONTO (`POST /v1/ask/usage`): i secondi che il motore ha
+            # ascoltato, a nome di chi parlava. Mai un errore del comando.
+            if who and server and bearer:
+                asking_as(server=server, bearer=bearer, room=room)
+                nodo.usage(getattr(STREAMING, "engine", "") or "arc-asr",
+                           _time.monotonic() - began)
+
+    worker = loop.run_in_executor(None, run)
+    try:
+        while not worker.done():
+            receive = asyncio.ensure_future(socket.receive())
+            done, _ = await asyncio.wait({receive, worker},
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if receive not in done:
+                receive.cancel()
+                break
+            message = receive.result()
+            if message.get("type") == "websocket.disconnect":
+                break
+            if message.get("bytes"):
+                chunks.put(message["bytes"])
+            elif message.get("text"):
+                try:
+                    said = json.loads(message["text"])
+                except ValueError:
+                    said = {}
+                if isinstance(said, dict) and said.get("stop"):
+                    chunks.put(None)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        chunks.put(None)
+        try:
+            await asyncio.wait_for(worker, timeout=15)
+        except Exception:                          # noqa: BLE001
+            pass
+        try:
+            await socket.close()
+        except Exception:                          # noqa: BLE001
+            pass
+
+
+@v1.post("/voce/registrazione", tags=["voce"])
+async def voce_registrazione(request: Request,
+                             audio: UploadFile = File(...),
+                             mode: str = Form(default="command"),
+                             recorded_at: Optional[str] = Form(default=None),
+                             duration_seconds: Optional[float] = Form(default=None),
+                             us: Optional[str] = Form(default=None)) -> Dict[str, Any]:
+    """LA REGISTRAZIONE, DEPOSITATA col suo modo dichiarato (`command` o
+    `diary`): i byte nella dispensa, una risorsa della stanza, il timbro. È la
+    stessa strada di `/v1/listen` (`tools.make_deposit_dictation`), e il suo
+    digest è il `source.object` delle proposte che ne nascono.
+
+    L'audio dei comandi si conserva (decisione 5 di E.D. del 15 dicembre: la
+    registrazione è la garanzia dell'atto). Il diario si manda da qui quando la
+    persona tocca «Send and transcribe»: fino a lì resta sul telefono."""
+    scope = _voice_scope(request)
+    raw = await audio.read()
+    if not raw or not is_recording(raw, audio.content_type, audio.filename):
+        raise HTTPException(status_code=400, detail=(
+            "Questo non è audio: una registrazione si deposita, un testo si "
+            "conferma nella casella."))
+    slots: Dict[str, Any] = {"audio": raw, "media_type": audio.content_type,
+                             "filename": audio.filename,
+                             "mode": (mode or "").strip().lower()}
+    if us:
+        slots["us"] = us
+    if recorded_at:
+        slots["recorded_at"] = recorded_at
+    if duration_seconds:
+        slots["duration_seconds"] = duration_seconds
+    result = invoke(make_deposit_dictation(scope.writer, STORE), slots, scope.who)
+    if not result.ok:
+        raise HTTPException(status_code=400, detail=result.message)
+    data = result.data or {}
+    return {"ok": True, "message": result.message, "ref": data.get("sha256"),
+            "resource_id": data.get("resource_id"), "mode": slots["mode"],
+            "media_type": data.get("media_type")}
+
+
+class VoceProponi(BaseModel):
+    """Il testo CONFERMATO dalla persona, e da dove viene."""
+    text: str
+    #: la lingua in cui il testo è stato detto (e letto indietro)
+    language: str = ""
+    #: l'unità attiva sulla pagina: il soggetto di «copre la US 106»
+    active: str = ""
+    #: l'area scelta in alto: dove nasce un'unità che non dice la sua
+    area: str = ""
+    #: `{object, start, end, transcript_version, engine}` — la registrazione
+    source: Dict[str, Any] = Field(default_factory=dict)
+
+
+@v1.post("/voce/proponi", tags=["voce"])
+def voce_proponi(request: Request, body: VoceProponi = Body(...)) -> Dict[str, Any]:
+    """DAL TESTO CONFERMATO, LA PROPOSTA: frasario o centralino, poi lo
+    strumento MCP del nodo. Niente si scrive: la risposta porta la rilettura di
+    ogni proposta e il suo id, per la conferma."""
+    _voice_scope(request)
+    try:
+        return voce.propose(body.text, language=body.language or COMMAND_LANGUAGE,
+                            active=body.active, area=body.area, source=body.source)
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+
+
+class VoceAtto(BaseModel):
+    action: str = "confirm"
+    #: il gesto che conferma: `touch` dal bottone. Mai `voice` da qui.
+    gesture: str = "touch"
+
+
+@v1.post("/voce/proposte/{proposal_id}", tags=["voce"])
+def voce_proposta(proposal_id: str, request: Request,
+                  body: VoceAtto = Body(...)) -> Dict[str, Any]:
+    """CONFERMA o SCARTA una proposta. Conferma = il nodo scrive, e l'autore è
+    chi ha toccato. «Modifica» sulla pagina è uno scarto seguito dal testo
+    rimesso nella casella: la proposta vecchia non resta ad aspettare."""
+    _voice_scope(request)
+    action = (body.action or "").strip().lower()
+    if action not in ("confirm", "discard"):
+        raise HTTPException(status_code=400, detail="action: confirm | discard")
+    gesture = (body.gesture or "touch").strip().lower()
+    if gesture == "voice":
+        raise HTTPException(status_code=400, detail=(
+            "Da questa pagina si conferma con un tocco: la voce non conferma."))
+    try:
+        if action == "confirm":
+            return voce.confirm(proposal_id, gesture=gesture)
+        return voce.discard(proposal_id)
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+
+
+class VoceRiscontro(BaseModel):
+    phrase_id: str = ""
+    worked: bool
+    note: str = ""
+    text: str = ""
+    #: `rules` o `llm`: un riscontro su una frase capita da un modello non ha
+    #: una frase del frasario, e si manda con l'id `llm`
+    path: str = ""
+
+
+@v1.post("/voce/riscontro", tags=["voce"])
+def voce_riscontro(request: Request, body: VoceRiscontro = Body(...)) -> Dict[str, Any]:
+    """IL RISCONTRO DI UN TOCCO: 👍 / 👎 e una nota facoltativa, alla rotta dei
+    riscontri del nodo (`POST /v1/phrasebook/feedback`), per la task force del
+    frasario. Senza una frase del frasario il riscontro dice la strada."""
+    _voice_scope(request)
+    phrase = body.phrase_id or (f"path:{body.path}" if body.path else "path:none")
+    try:
+        told = nodo.feedback(phrase, body.worked, note=body.note.strip(),
+                             text=body.text.strip())
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+    return {"ok": True, "node": told}
+
+
+# ── il diario ───────────────────────────────────────────────────────────────
+
+@v1.get("/diario", tags=["voce"])
+def diario_elenco(request: Request) -> Dict[str, Any]:
+    """I diari della stanza, dall'elenco delle registrazioni del NODO
+    (`GET /v1/rooms/{room}/recordings`): ciò che le persone della stanza
+    possono vedere, e niente altro."""
+    scope = _voice_scope(request)
+    try:
+        found = nodo.recordings()
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+    return {"room": scope.room,
+            "diaries": [r for r in found if r.get("mode") == "diary"],
+            "commands": sum(1 for r in found if r.get("mode") == "command")}
+
+
+class DiarioTrascrivi(BaseModel):
+    language: str = ""
+    #: SOLO per il finto di ARC: il testo che «sente». Ignorato da un motore vero.
+    mock_text: str = ""
+
+
+@v1.post("/diario/{ref}/trascrivi", tags=["voce"])
+def diario_trascrivi(ref: str, request: Request,
+                     body: DiarioTrascrivi = Body(...)) -> Dict[str, Any]:
+    """«SEND AND TRANSCRIBE», la seconda metà: il nodo dà l'indirizzo a
+    scadenza, l'offline di ARC legge l'audio da lì (i byte non passano da
+    StratiField), e la trascrizione si deposita come versione 1. È una BOZZA:
+    «Transcript ready · Draft for review»."""
+    scope = _voice_scope(request)
+    if OFFLINE is None:
+        raise HTTPException(status_code=501, detail=(
+            "Questo nodo non ha un motore di trascrizione offline "
+            "(EM_STRATIFIELD_ARC_OFFLINE_URL). L'audio resta nella stanza."))
+    engine = getattr(OFFLINE, "engine", "") or "arc-asr-offline"
+    # «SEND» VUOL DIRE ADESSO: la dispensa fa salire i byte che aspettano (mai
+    # dentro il gesto di chi registra — ma questo È il gesto di mandare), perché
+    # il nodo dà un indirizzo solo per byte che ha.
+    deliver = getattr(STORE, "deliver", None)
+    if callable(deliver):
+        try:
+            deliver()
+        except Exception as exc:                   # noqa: BLE001
+            log.warning("la dispensa non ha consegnato prima della trascrizione: %s", exc)
+    try:
+        given = nodo.address(ref, engine)
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+    from .arc import ArcError
+    try:
+        heard = OFFLINE.transcribe_url(
+            str(given.get("url") or ""), language=body.language or COMMAND_LANGUAGE,
+            mock_text=body.mock_text if OFFLINE.mock else "")
+    except ArcError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    engine = heard.engine or engine
+    from .tools import make_deposit_transcript
+    result = invoke(make_deposit_transcript(scope.writer, STORE),
+                    {"transcript_of": ref, "text": heard.text, "version": 1,
+                     "engine": engine, "segments": heard.segments,
+                     "language": heard.language or body.language}, scope.who)
+    if not result.ok:
+        raise HTTPException(status_code=400, detail=result.message)
+    return {"ok": True, "ref": ref, "version": 1, "engine": engine,
+            "mock": heard.mock, "text": heard.text, "segments": heard.segments,
+            "signed_by": given.get("signed_by"),
+            "transcript": (result.data or {}).get("sha256")}
+
+
+@v1.get("/diario/{ref}/trascrizione", tags=["voce"])
+def diario_trascrizione(ref: str, request: Request,
+                        checksum: str = "") -> Dict[str, Any]:
+    """Una versione della trascrizione, letta dalla dispensa di qui o, se
+    non c'è, dalla stanza (`GET /v1/rooms/{room}/asset/{ref}`)."""
+    _voice_scope(request)
+    if not checksum.startswith("sha256:"):
+        raise HTTPException(status_code=400, detail="checksum: sha256:<hex>")
+    raw = None
+    try:
+        raw = STORE.get(checksum)
+    except Exception:                              # noqa: BLE001
+        raw = None
+    if raw:
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise HTTPException(status_code=502, detail="trascrizione illeggibile") from None
+    try:
+        return nodo.call("GET", f"/v1/rooms/{nodo._r(nodo.room())}/asset/{checksum}")
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+
+
+class DiarioRevisione(BaseModel):
+    text: str
+    #: la versione da cui la persona è partita
+    previous: int = 1
+    engine: str = ""
+    language: str = ""
+    #: i tempi della versione di partenza: la revisione li conserva, perché
+    #: «Replay» e le proposte leggono le frasi contro l'audio
+    segments: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+@v1.post("/diario/{ref}/revisione", tags=["voce"])
+def diario_revisione(ref: str, request: Request,
+                     body: DiarioRevisione = Body(...)) -> Dict[str, Any]:
+    """«SAVE REVISION»: una versione nuova, la precedente resta. L'autore
+    della revisione è chi l'ha salvata (il D7 di `make_deposit_transcript`)."""
+    scope = _voice_scope(request)
+    from .tools import make_deposit_transcript
+    version = max(int(body.previous or 1), 1) + 1
+    result = invoke(make_deposit_transcript(scope.writer, STORE),
+                    {"transcript_of": ref, "text": body.text, "version": version,
+                     "engine": body.engine, "segments": body.segments,
+                     "language": body.language, "revision": True,
+                     "previous": f"v{body.previous}"}, scope.who)
+    if not result.ok:
+        raise HTTPException(status_code=400, detail=result.message)
+    return {"ok": True, "ref": ref, "version": version,
+            "transcript": (result.data or {}).get("sha256"),
+            "message": result.message}
+
+
+class DiarioProposte(BaseModel):
+    text: str
+    version: int = 1
+    engine: str = ""
+    language: str = ""
+    area: str = ""
+    segments: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+@v1.post("/diario/{ref}/proposte", tags=["voce"])
+def diario_proposte(ref: str, request: Request,
+                    body: DiarioProposte = Body(...)) -> Dict[str, Any]:
+    """«THE REVISED TEXT GENERATES PROPOSALS»: frase per frase, ognuna col suo
+    posto nella registrazione. I rapporti incerti restano incerti (una nota
+    sull'unità, mai un arco)."""
+    _voice_scope(request)
+    try:
+        return voce.propose_diary(
+            body.text, language=body.language or COMMAND_LANGUAGE, area=body.area,
+            recording=ref, version=f"v{body.version}", engine=body.engine,
+            segments=body.segments)
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+
+
+class DiarioScelta(BaseModel):
+    ids: List[str] = Field(default_factory=list)
+    #: `accept` (Accept selected) o `keep` (Keep diary only)
+    action: str = "accept"
+
+
+@v1.post("/diario/proposte", tags=["voce"])
+def diario_scelta(request: Request, body: DiarioScelta = Body(...)) -> Dict[str, Any]:
+    """«ACCEPT SELECTED» / «KEEP DIARY ONLY», in un gesto. «Keep diary only»
+    scarta le proposte di QUESTO diario (gli `ids`), non quelle di altri."""
+    _voice_scope(request)
+    action = (body.action or "").strip().lower()
+    if action not in ("accept", "keep"):
+        raise HTTPException(status_code=400, detail="action: accept | keep")
+    if not body.ids:
+        return {"ok": True, "node": None, "message": "Nessuna proposta scelta."}
+    try:
+        return voce.act_on(body.ids, keep_diary_only=action == "keep")
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
 
 
 class PhotoBody(BaseModel):

@@ -1,0 +1,892 @@
+/* LA VOCE IN DUE TEMPI (NIGHT 18 dicembre 2026) — la pagina da campo delle
+ * tavole di Daniel Tejerina, «StratiField at the excavation» (slide 5–8 della
+ * riunione T7.3 con ARC del 15 dicembre).
+ *
+ * Pochi elementi, bottoni grandi, usabile con le mani sporche:
+ *
+ *   in alto     la stanza e l'AREA (selettore)
+ *   sotto       Command | Diary
+ *   al centro   un solo bottone grande: Start listening (o Record, nel diario)
+ *
+ * IL COMANDO (tavole 1/4 e 2/4). Una voce non diventa mai un'operazione in un
+ * colpo solo:
+ *   1 · in ascolto: l'onda, «Listening…», la trascrizione PROVVISORIA (può
+ *       ancora cambiare, non agisce su niente), Stop;
+ *   2 · CONFERMA DEL TESTO: il finale in una casella che si corregge a dito,
+ *       «Ho sentito: …», e «Conferma il testo»;
+ *   3 · la proposta, costruita dallo strumento del nodo («SU 105 covers SU
+ *       106»), e CONFERMA DELL'AZIONE: Conferma o Modifica, con un tocco;
+ *   4 · l'esito («US 105 creata · Unità attiva: US 105», «Rapporto salvato ·
+ *       Audio legato alla registrazione»), e il riscontro di un tocco 👍 / 👎.
+ * L'UNITÀ ATTIVA resta in vista e fa da contesto alla frase dopo.
+ *
+ * IL DIARIO (tavole 3/4 e 4/4): Record → Stop and save (l'audio resta sul
+ * telefono, in IndexedDB, finché non è al sicuro) → Send and transcribe (il
+ * bucket del nodo, poi l'offline di ARC dall'indirizzo a scadenza) →
+ * «Transcript ready · Draft for review», Replay ed Edit → Save revision (una
+ * versione nuova, la precedente resta) → Proposals for review, a caselle,
+ * Accept selected / Keep diary only.
+ *
+ * Questo modulo non parla al grafo e non sa il formato di ARC: chiama le rotte
+ * `/v1/voce/…` e `/v1/diario/…` del nodo di StratiField, firmate da
+ * `SG.request`. Il riconoscitore del browser non c'è: l'ascolto è di ARC. */
+
+const SG = () => window.SG || {};
+const $ = (id) => document.getElementById(id);
+const t = (k, v) => (SG().t ? SG().t(k, v) : k);
+
+const AREA_KEY = "sg.voce.area.v1";
+const MODE_KEY = "sg.voce.mode.v1";
+const ACTIVE_KEY = "sg.voce.active.v1";
+const DB_NAME = "sg-voce";
+const DB_STORE = "diari";
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else if (k === "class") node.className = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
+  return node;
+}
+
+function read(key, fallback = "") {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function keep(key, value) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* */ }
+}
+
+/** mm:ss — il tempo di una registrazione, come nella tavola 3/4. Pura. */
+export function clock(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** La lingua in cui si parla: quella della pagina se il frasario la ha
+ *  (en, it), altrimenti quella dei comandi del nodo. Pura. */
+export function spokenLanguage(locale, commandLanguage) {
+  const base = String(locale || "").split("-")[0];
+  return ["en", "it"].includes(base) ? base : (commandLanguage || "it");
+}
+
+/** «US 105» dagli argomenti di una chiamata. Pura. */
+export function unitLabel(args) {
+  if (!args) return "";
+  if (args.number !== undefined) return `${args.kind || "US"} ${args.number}`;
+  return args.unit ? `US ${args.unit}` : "";
+}
+
+/** Le parole cambiate fra due versioni, per la tavola 4/4 («SU 170 → SU 107»):
+ *  a parità di parole, posizione per posizione; altrimenti niente (il testo
+ *  nuovo si legge da sé). Pura. */
+export function changedWords(before, after) {
+  const a = String(before || "").split(/\s+/).filter(Boolean);
+  const b = String(after || "").split(/\s+/).filter(Boolean);
+  if (a.length !== b.length) return [];
+  const out = [];
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) out.push([a[i], b[i]]);
+  return out;
+}
+
+/** Il primo istante di una frase nel testo, dai tempi delle parole. Pura. */
+export function sentenceStart(sentence, segments) {
+  const words = String(sentence || "").toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
+  const said = (segments || []).map((s) => String(s.text || "").toLowerCase()
+    .replace(/[^\p{L}\p{N}']/gu, ""));
+  for (const w of words) {
+    const at = said.indexOf(w);
+    if (at >= 0) return Number(segments[at].start) || 0;
+  }
+  return null;
+}
+
+// ── IndexedDB: l'audio del diario resta sul telefono finché non è al sicuro ──
+
+function db() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error("no IndexedDB")); return; }
+    const open = indexedDB.open(DB_NAME, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(DB_STORE, { keyPath: "id" });
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+}
+async function dbPut(item) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction(DB_STORE, "readwrite");
+    tx.objectStore(DB_STORE).put(item);
+    tx.oncomplete = () => resolve(item);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function dbAll() {
+  try {
+    const d = await db();
+    return await new Promise((resolve) => {
+      const out = d.transaction(DB_STORE).objectStore(DB_STORE).getAll();
+      out.onsuccess = () => resolve(out.result || []);
+      out.onerror = () => resolve([]);
+    });
+  } catch { return []; }
+}
+async function dbDelete(id) {
+  try {
+    const d = await db();
+    d.transaction(DB_STORE, "readwrite").objectStore(DB_STORE).delete(id);
+  } catch { /* resta: meglio un doppione che un diario perso */ }
+}
+
+// ── il modulo ────────────────────────────────────────────────────────────────
+
+export function mount({ host } = {}) {
+  const root = host || $("voce");
+  if (!root) return null;
+
+  const s = {
+    mode: read(MODE_KEY, "command") === "diary" ? "diary" : "command",
+    area: read(AREA_KEY, ""),
+    active: read(ACTIVE_KEY, ""),
+    places: [],
+    health: null,
+    phase: "idle",
+    partial: "",
+    text: "",
+    final: null,
+    source: {},
+    told: null,
+    outcome: null,
+    error: "",
+    mockText: "",
+    feedback: null,
+    // il diario
+    d: { phase: "idle", started: 0, seconds: 0, blob: null, url: "", local: null,
+         ref: "", version: 0, engine: "", text: "", segments: [], previous: "",
+         proposals: [], chosen: new Set(), done: null, list: [], mock: "",
+         error: "" },
+  };
+  let recorder = null;
+  let socket = null;
+  let chunks = [];
+  let began = 0;
+  let ticker = null;
+  let audio = null;
+
+  const voice = () => (s.health && s.health.voice) || {};
+  const stream = () => voice().stream || {};
+  const offline = () => voice().offline || {};
+  const language = () => spokenLanguage(SG().locale, s.health && s.health.command_language);
+  const room = () => ((SG().where && SG().where()) || {}).room || "";
+
+  async function json(path, body, method = "POST") {
+    const init = { method, headers: { "Content-Type": "application/json" } };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    const res = await SG().request(path, method === "GET" ? {} : init);
+    let told = {};
+    try { told = await res.json(); } catch { /* */ }
+    if (!res.ok) {
+      const why = (told && (told.detail || told.message)) || `HTTP ${res.status}`;
+      throw new Error(typeof why === "string" ? why : JSON.stringify(why));
+    }
+    return told;
+  }
+
+  async function warm() {
+    try {
+      const res = await fetch(`${SG().node || "."}/health`);
+      s.health = await res.json();
+    } catch { s.health = s.health || null; }
+    try {
+      const res = await SG().request("/v1/room/places", {});
+      if (res.ok) s.places = ((await res.json()).places || []);
+    } catch { /* senza rete: l'area si scrive */ }
+    paint();
+  }
+
+  // ── l'intestazione: stanza, area, Command | Diary ─────────────────────────
+
+  function header() {
+    const names = s.places.map((p) => String(p.name || p.label || p.id || "")).filter(Boolean);
+    const pick = el("select", { id: "voce-area", class: "voce-area",
+                                "aria-label": t("v.area") });
+    pick.append(el("option", { value: "", text: t("v.area_any") }));
+    for (const name of names) {
+      const letter = (name.match(/\b(?:area|settore|sector)\s+(\S+)/i) || [])[1] || name;
+      pick.append(el("option", { value: letter, text: name, selected: s.area === letter }));
+    }
+    if (s.area && !names.some((n) => n.endsWith(` ${s.area}`) || n === s.area)) {
+      pick.append(el("option", { value: s.area, text: `${t("v.area")} ${s.area}`, selected: true }));
+    }
+    pick.append(el("option", { value: "\u0000other", text: "…" }));
+    pick.addEventListener("change", () => {
+      let v = pick.value;
+      if (v === "\u0000other") v = (window.prompt(t("v.area")) || "").trim();
+      s.area = v;
+      keep(AREA_KEY, v);
+      paint();
+    });
+    const tab = (mode, label) => el("button", {
+      type: "button", class: "voce-tab", "data-vmode": mode,
+      "aria-pressed": String(s.mode === mode), text: label,
+      onclick: () => { s.mode = mode; keep(MODE_KEY, mode); paint();
+                       if (mode === "diary") void listDiaries(); },
+    });
+    return el("div", { class: "voce-head" },
+      el("div", { class: "voce-where" },
+        el("span", { class: "voce-room", text: room() || "—" }), pick),
+      el("div", { class: "voce-switch", role: "group" },
+        tab("command", t("v.command")), tab("diary", t("v.diary"))));
+  }
+
+  function activeLine() {
+    return el("div", { class: "voce-active", id: "voce-active" },
+      s.active ? t("v.active", { unit: s.active }) : t("v.no_active"),
+      s.active ? el("button", { type: "button", class: "linkish", text: "×",
+                                "aria-label": t("v.no_active"),
+                                onclick: () => { s.active = ""; keep(ACTIVE_KEY, ""); paint(); } })
+        : null);
+  }
+
+  function mockBox(value, onInput) {
+    return el("div", { class: "voce-mock" },
+      el("p", { class: "hint", text: t("v.mock") }),
+      el("label", {}, el("span", { text: t("v.mock_text") }),
+        el("input", { type: "text", id: "voce-mock-text", value,
+                      oninput: (e) => onInput(e.target.value) })));
+  }
+
+  // ── IL COMANDO ────────────────────────────────────────────────────────────
+
+  async function startListening() {
+    if (!room()) { s.error = t("v.no_room"); paint(); return; }
+    s.error = ""; s.partial = ""; s.final = null; s.told = null; s.outcome = null;
+    s.feedback = null; s.source = {};
+    s.phase = "listening";
+    chunks = [];
+    began = Date.now();
+    paint();
+    const base = String(SG().node || location.href.replace(/[^/]*$/, ""))
+      .replace(/^http/, "ws").replace(/\/+$/, "");
+    try { await (SG().freshToken ? SG().freshToken() : null); } catch { /* */ }
+    socket = new WebSocket(`${base}/v1/voce/ascolto`);
+    socket.binaryType = "arraybuffer";
+    socket.onopen = () => {
+      const where = (SG().where && SG().where()) || {};
+      socket.send(JSON.stringify({ token: SG().token || "", language: language(),
+                                   mock_text: s.mockText || "", room: where.room || "",
+                                   server: where.server || "" }));
+    };
+    socket.onmessage = (e) => {
+      let m = {};
+      try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === "partial") { s.partial = m.text || ""; paintLive(); }
+      else if (m.type === "final") {
+        s.final = m;
+        s.partial = m.text || "";
+        paintLive();
+        if (s.phase === "stopping") toText();
+      } else if (m.type === "error") {
+        s.error = m.message || ""; stopMic(); s.phase = "idle"; paint();
+      }
+    };
+    socket.onclose = () => { if (s.phase === "stopping") toText(); };
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recorder = new MediaRecorder(mic);
+      recorder.ondataavailable = (e) => {
+        if (!e.data.size) return;
+        chunks.push(e.data);
+        if (socket && socket.readyState === 1) {
+          void e.data.arrayBuffer().then((buf) => { try { socket.send(buf); } catch { /* */ } });
+        }
+      };
+      recorder.onstop = () => mic.getTracks().forEach((track) => track.stop());
+      recorder.start(250);
+    } catch {
+      // nessun microfono: il finto rende comunque la sua frase; un motore
+      // vero non sentirà niente, e la casella del testo resta da scrivere
+      recorder = null;
+    }
+  }
+
+  function stopMic() {
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  }
+
+  function stopListening() {
+    stopMic();
+    s.phase = "stopping";
+    paint();
+    try { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ stop: true })); } catch { /* */ }
+    if (s.final) toText();
+    else setTimeout(() => { if (s.phase === "stopping") toText(); }, 6000);
+  }
+
+  function toText() {
+    if (s.phase !== "stopping") return;
+    const seconds = (Date.now() - began) / 1000;
+    s.text = (s.final && s.final.text) || s.partial || "";
+    s.source = { transcript_version: "final",
+                 engine: (s.final && s.final.engine) || stream().engine || "" };
+    s.phase = "text";
+    try { if (socket) socket.close(); } catch { /* */ }
+    socket = null;
+    paint();
+    // L'AUDIO DEL COMANDO SI CONSERVA (decisione 5 del 15 dicembre): sale
+    // mentre la persona rilegge, e il suo digest diventa `source.object`.
+    window.setTimeout(() => { void depositCommand(seconds); }, 0);
+  }
+
+  async function depositCommand(seconds) {
+    if (!chunks.length) return;
+    const form = new FormData();
+    form.append("audio", new Blob(chunks, { type: chunks[0].type || "audio/webm" }), "command.webm");
+    form.append("mode", "command");
+    form.append("recorded_at", new Date(began).toISOString());
+    form.append("duration_seconds", String(seconds));
+    try {
+      const res = await SG().request("/v1/voce/registrazione", { method: "POST", body: form });
+      if (!res.ok) return;
+      const told = await res.json();
+      if (told.ref) { s.source.object = told.ref; s.source.start = 0; s.source.end = seconds; }
+    } catch { /* il comando resta senza audio: si dice nell'esito */ }
+  }
+
+  async function confirmText() {
+    const box = $("voce-text");
+    s.text = (box ? box.value : s.text).trim();
+    if (!s.text) return;
+    s.phase = "proposing"; s.error = "";
+    paint();
+    try {
+      s.told = await json("/v1/voce/proponi", { text: s.text, language: language(),
+                                               active: (s.active.match(/\d+/) || [""])[0],
+                                               area: s.area, source: s.source });
+      s.phase = "proposal";
+    } catch (e) {
+      s.error = String(e.message || e); s.phase = "text";
+    }
+    paint();
+  }
+
+  async function confirmAction() {
+    const props = (s.told && s.told.proposals) || [];
+    s.phase = "confirming"; paint();
+    const done = [];
+    try {
+      for (const p of props) {
+        await json(`/v1/voce/proposte/${encodeURIComponent(p.id)}`,
+                   { action: "confirm", gesture: "touch" });
+        done.push(p);
+        if (p.tool === "create_unit") {
+          s.active = unitLabel(p.arguments);
+          keep(ACTIVE_KEY, s.active);
+        }
+      }
+      s.outcome = { ok: true, done };
+    } catch (e) {
+      s.outcome = { ok: false, done, error: String(e.message || e) };
+    }
+    s.phase = "done";
+    s.feedback = { phrase: s.told.phrase || "", path: s.told.path || "", text: s.text,
+                   sent: false };
+    paint();
+  }
+
+  async function editAction() {
+    // MODIFICA: la proposta non resta ad aspettare — si scarta, e il testo
+    // torna nella casella
+    for (const p of (s.told && s.told.proposals) || []) {
+      try { await json(`/v1/voce/proposte/${encodeURIComponent(p.id)}`, { action: "discard" }); }
+      catch { /* scade da sola in sette giorni */ }
+    }
+    s.feedback = { phrase: (s.told && s.told.phrase) || "", path: (s.told && s.told.path) || "",
+                   text: s.text, sent: false };
+    s.told = null;
+    s.phase = "text";
+    paint();
+  }
+
+  async function sendFeedback(worked) {
+    if (!s.feedback || s.feedback.sent) return;
+    const note = ($("voce-note") || {}).value || "";
+    try {
+      await json("/v1/voce/riscontro", { phrase_id: s.feedback.phrase, path: s.feedback.path,
+                                        worked, note, text: s.feedback.text });
+      s.feedback.sent = true;
+    } catch (e) { s.feedback.error = String(e.message || e); }
+    paint();
+  }
+
+  function feedbackRow() {
+    if (!s.feedback) return null;
+    if (s.feedback.sent) return el("p", { class: "hint voce-thanks", text: t("v.thanks") });
+    return el("div", { class: "voce-feedback" },
+      el("span", { text: t("v.worked") }),
+      el("button", { type: "button", class: "voce-thumb", "data-thumb": "up", text: "👍",
+                     onclick: () => sendFeedback(true) }),
+      el("button", { type: "button", class: "voce-thumb", "data-thumb": "down", text: "👎",
+                     onclick: () => sendFeedback(false) }),
+      el("input", { type: "text", id: "voce-note", placeholder: t("v.note") }));
+  }
+
+  function paintLive() {
+    const live = $("voce-live");
+    if (live) live.textContent = s.partial || "…";
+  }
+
+  function commandView() {
+    const out = [];
+    const st = stream();
+    if (s.phase === "idle") {
+      if (st.mock) out.push(mockBox(s.mockText, (v) => { s.mockText = v; }));
+      out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-start",
+                              disabled: !st.available, text: t("v.start"),
+                              onclick: () => void startListening() }));
+      if (!st.available) out.push(el("p", { class: "hint", text: t("v.no_stream") }));
+      out.push(el("button", { type: "button", class: "linkish", id: "voce-write",
+                              text: t("v.write"),
+                              onclick: () => { s.text = ""; s.source = {}; s.phase = "text"; paint(); } }));
+    } else if (s.phase === "listening" || s.phase === "stopping") {
+      out.push(el("div", { class: "voce-listening" },
+        el("span", { class: "voce-wave", "aria-hidden": "true" },
+          ...Array.from({ length: 7 }, () => el("i"))),
+        el("span", { text: t("v.listening") })));
+      out.push(el("div", { class: "voce-live", id: "voce-live", text: s.partial || "…" }));
+      out.push(el("p", { class: "hint voce-provisional", text: t("v.provisional") }));
+      out.push(el("button", { type: "button", class: "voce-big voce-stop", id: "voce-stop",
+                              disabled: s.phase === "stopping", text: t("v.stop"),
+                              onclick: () => stopListening() }));
+    } else if (s.phase === "text" || s.phase === "proposing") {
+      out.push(el("label", { class: "voce-heard", for: "voce-text", text: t("v.heard") }));
+      const box = el("textarea", { id: "voce-text", class: "voce-text", rows: "3",
+                                   lang: language() });
+      box.value = s.text;
+      out.push(box);
+      out.push(el("p", { class: "hint", text: t("v.heard_hint") }));
+      out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-confirm-text",
+                              disabled: s.phase === "proposing",
+                              text: s.phase === "proposing" ? t("v.proposing") : t("v.confirm_text"),
+                              onclick: () => void confirmText() }));
+      out.push(el("button", { type: "button", class: "linkish", text: t("v.again"),
+                              onclick: () => { s.phase = "idle"; paint(); } }));
+      out.push(feedbackRow());
+    } else if (s.phase === "proposal" || s.phase === "confirming") {
+      out.push(proposalView());
+    } else if (s.phase === "done") {
+      out.push(outcomeView());
+    }
+    return out;
+  }
+
+  function proposalView() {
+    const told = s.told || {};
+    const props = told.proposals || [];
+    const card = el("div", { class: "voce-card", id: "voce-proposal" },
+      el("h3", { text: t("v.review") }));
+    for (const p of props) {
+      card.append(el("div", { class: "voce-readback", "data-tool": p.tool, text: p.readback }));
+      if (p.risk === "delicate") card.append(el("p", { class: "hint voce-delicate", text: t("v.delicate") }));
+      if (p.uncertain) card.append(el("p", { class: "hint voce-uncertain", text: t("v.uncertain") }));
+    }
+    for (const a of told.answers || []) {
+      card.append(el("div", { class: "voce-readback voce-answer", text: a.readback }));
+    }
+    for (const h of told.held || []) {
+      card.append(el("p", { class: "hint", text: t("v.not_written",
+        { what: `${h.unit} ${h.relation} ${h.other}`.trim() }) }));
+    }
+    for (const r of told.refused || []) {
+      card.append(el("p", { class: "hint voce-refused", text: t("v.refused", { why: r.message }) }));
+    }
+    const via = told.path === "llm"
+      ? t("v.via_llm", { model: (told.answered_by && told.answered_by.id) || "?" })
+      : t("v.via_rules", { phrase: told.phrase || "—" });
+    card.append(el("p", { class: "hint voce-via", text: via }));
+    if (props.length) {
+      card.append(el("button", { type: "button", class: "primary voce-big voce-yes",
+                                 id: "voce-confirm", disabled: s.phase === "confirming",
+                                 text: t("v.confirm"), onclick: () => void confirmAction() }));
+    } else if (!(told.answers || []).length) {
+      card.append(el("p", { class: "hint", text: t("v.nothing") }));
+    }
+    card.append(el("button", { type: "button", class: "voce-big voce-edit", id: "voce-edit",
+                               text: t("v.edit"), onclick: () => void editAction() }));
+    return card;
+  }
+
+  function outcomeView() {
+    const o = s.outcome || {};
+    const box = el("div", { class: `voce-card voce-outcome ${o.ok ? "ok" : "ko"}`, id: "voce-outcome" });
+    for (const p of o.done || []) {
+      const title = p.tool === "create_unit" ? t("v.created", { unit: unitLabel(p.arguments) })
+        : (p.tool === "add_relation" ? t("v.rel_saved") : t("v.saved"));
+      box.append(el("div", { class: "voce-done" }, el("b", { text: "✓ " + title })));
+      if (p.tool !== "create_unit") box.append(el("div", { class: "voce-readback", text: p.readback }));
+    }
+    if (o.error) box.append(el("p", { class: "hint voce-refused", text: t("v.refused", { why: o.error }) }));
+    if ((o.done || []).length && s.source.object) {
+      box.append(el("p", { class: "voce-linked", text: t("v.audio_linked") }));
+    }
+    box.append(feedbackRow());
+    box.append(el("button", { type: "button", class: "primary voce-big", id: "voce-next",
+                              text: t("v.next"),
+                              onclick: () => { s.phase = "idle"; s.feedback = null; paint(); } }));
+    return box;
+  }
+
+  // ── IL DIARIO ─────────────────────────────────────────────────────────────
+
+  async function listDiaries() {
+    if (!room()) return;
+    try {
+      const told = await json("/v1/diario", undefined, "GET");
+      s.d.list = told.diaries || [];
+    } catch { s.d.list = []; }
+    s.d.local = (await dbAll()).filter((x) => x.room === room());
+    paint();
+  }
+
+  async function record() {
+    if (!room()) { s.d.error = t("v.no_room"); paint(); return; }
+    s.d = { ...s.d, phase: "recording", started: Date.now(), seconds: 0, error: "",
+            done: null, proposals: [], text: "", ref: "" };
+    chunks = [];
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recorder = new MediaRecorder(mic);
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = () => mic.getTracks().forEach((track) => track.stop());
+      recorder.start(1000);
+    } catch { recorder = null; }
+    ticker = setInterval(() => {
+      s.d.seconds = (Date.now() - s.d.started) / 1000;
+      const c = $("voce-clock");
+      if (c) c.textContent = clock(s.d.seconds);
+    }, 500);
+    paint();
+  }
+
+  async function stopAndSave() {
+    clearInterval(ticker);
+    s.d.seconds = (Date.now() - s.d.started) / 1000;
+    const stopped = new Promise((resolve) => {
+      if (!recorder || recorder.state === "inactive") { resolve(); return; }
+      recorder.addEventListener("stop", () => resolve(), { once: true });
+      recorder.stop();
+    });
+    await stopped;
+    const type = (chunks[0] && chunks[0].type) || "audio/webm";
+    // senza microfono (un banco, un desktop): un secondo di silenzio vero,
+    // perché il nodo deposita SOLO ciò che suona (`tools.is_recording`)
+    const blob = chunks.length ? new Blob(chunks, { type }) : silentWav(1);
+    const item = { id: `d${Date.now()}`, room: room(), area: s.area, at: new Date(s.d.started).toISOString(),
+                   seconds: s.d.seconds, blob };
+    try { await dbPut(item); } catch { /* resta in memoria: si dice */ }
+    s.d.blob = blob;
+    s.d.url = URL.createObjectURL(blob);
+    s.d.item = item;
+    s.d.phase = "saved";
+    paint();
+  }
+
+  async function sendAndTranscribe() {
+    const item = s.d.item;
+    if (!item) return;
+    s.d.phase = "sending"; s.d.error = ""; paint();
+    try {
+      const form = new FormData();
+      form.append("audio", item.blob, item.blob.type.includes("wav") ? "diary.wav" : "diary.webm");
+      form.append("mode", "diary");
+      form.append("recorded_at", item.at);
+      form.append("duration_seconds", String(item.seconds));
+      const res = await SG().request("/v1/voce/registrazione", { method: "POST", body: form });
+      const told = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(told.detail || `HTTP ${res.status}`);
+      s.d.ref = told.ref;
+      s.d.phase = "transcribing"; paint();
+      const tr = await json(`/v1/diario/${encodeURIComponent(s.d.ref)}/trascrivi`,
+                            { language: language(), mock_text: s.d.mock || "" });
+      s.d.text = tr.text || ""; s.d.segments = tr.segments || [];
+      s.d.version = tr.version || 1; s.d.engine = tr.engine || "";
+      s.d.previous = s.d.text;
+      s.d.phase = "draft";
+      // AL SICURO SUL NODO: ora, e non prima, il telefono può lasciarlo andare
+      await dbDelete(item.id);
+    } catch (e) {
+      s.d.error = String(e.message || e);
+      s.d.phase = s.d.ref ? "saved" : "saved";
+    }
+    paint();
+  }
+
+  function replay(from) {
+    if (!s.d.url) return;
+    if (!audio) audio = new Audio();
+    if (audio.src !== s.d.url) audio.src = s.d.url;
+    try { audio.currentTime = from || 0; } catch { /* */ }
+    void audio.play().catch(() => {});
+  }
+
+  async function saveRevision() {
+    const box = $("voce-diary-text");
+    const text = (box ? box.value : s.d.text).trim();
+    if (!text || text === s.d.text) { s.d.phase = "draft"; paint(); return; }
+    try {
+      const told = await json(`/v1/diario/${encodeURIComponent(s.d.ref)}/revisione`,
+                              { text, previous: s.d.version, engine: s.d.engine,
+                                language: language(), segments: s.d.segments });
+      s.d.previous = s.d.text;
+      s.d.text = text;
+      s.d.version = told.version;
+      s.d.revised = told.message;
+      s.d.phase = "revised";
+    } catch (e) { s.d.error = String(e.message || e); }
+    paint();
+  }
+
+  async function makeProposals() {
+    s.d.phase = "proposing"; s.d.error = ""; paint();
+    try {
+      const told = await json(`/v1/diario/${encodeURIComponent(s.d.ref)}/proposte`,
+                              { text: s.d.text, version: s.d.version, engine: s.d.engine,
+                                language: language(), area: s.area, segments: s.d.segments });
+      s.d.proposals = told.proposals || [];
+      s.d.held = told.held || [];
+      s.d.refused = told.refused || [];
+      s.d.chosen = new Set();
+      s.d.phase = "proposals";
+    } catch (e) { s.d.error = String(e.message || e); s.d.phase = "revised"; }
+    paint();
+  }
+
+  async function decide(action) {
+    const ids = action === "accept" ? [...s.d.chosen]
+      : s.d.proposals.map((p) => p.id);
+    try {
+      await json("/v1/diario/proposte", { ids, action });
+      s.d.done = { action, accepted: s.d.proposals.filter((p) => action === "accept" && s.d.chosen.has(p.id)) };
+      s.d.phase = "done";
+      s.feedback = { phrase: "", path: "rules", text: s.d.text.slice(0, 400), sent: false };
+    } catch (e) { s.d.error = String(e.message || e); }
+    paint();
+  }
+
+  async function openDiary(rec) {
+    const last = (rec.transcripts || []).slice().sort((a, b) => (b.version || 0) - (a.version || 0))[0];
+    s.d = { ...s.d, ref: rec.ref, phase: "draft", text: "", segments: [], version: 0,
+            engine: "", url: "", blob: null, error: "", proposals: [], done: null };
+    if (last && last.checksum) {
+      try {
+        const told = await json(`/v1/diario/${encodeURIComponent(rec.ref)}/trascrizione?checksum=${encodeURIComponent(last.checksum)}`, undefined, "GET");
+        s.d.text = told.text || ""; s.d.segments = told.segments || [];
+        s.d.version = told.version || last.version || 1; s.d.engine = told.engine || last.engine || "";
+        s.d.previous = s.d.text;
+      } catch (e) { s.d.error = String(e.message || e); }
+    } else {
+      s.d.phase = "untranscribed";
+    }
+    paint();
+  }
+
+  function draftText() {
+    // le frasi si toccano: «Replay» del passaggio, dai tempi delle parole
+    const wrap = el("div", { class: "voce-draft-text", id: "voce-draft", lang: language() });
+    const parts = s.d.text.match(/[^.!?;]+[.!?;]?/g) || [s.d.text];
+    for (const sentence of parts) {
+      const at = sentenceStart(sentence, s.d.segments);
+      wrap.append(el("span", { class: "voce-sentence", title: at === null ? "" : clock(at),
+                               onclick: () => replay(at || 0) }, sentence));
+    }
+    return wrap;
+  }
+
+  function diaryView() {
+    const d = s.d;
+    const out = [];
+    const off = offline();
+    if (d.error) out.push(el("p", { class: "hint voce-refused", text: d.error }));
+    if (d.phase === "idle") {
+      out.push(el("button", { type: "button", class: "primary voce-big voce-rec", id: "voce-record",
+                              text: t("d.record"), onclick: () => void record() }));
+      out.push(diaryList());
+    } else if (d.phase === "recording") {
+      out.push(el("div", { class: "voce-card voce-recording" },
+        el("div", { class: "voce-listening" },
+          el("span", { class: "voce-wave", "aria-hidden": "true" },
+            ...Array.from({ length: 11 }, () => el("i"))),
+          el("span", { text: t("d.recording") })),
+        el("div", { class: "voce-clock", id: "voce-clock", text: clock(d.seconds) })));
+      out.push(el("button", { type: "button", class: "voce-big voce-stop", id: "voce-stop-save",
+                              text: t("d.stop_save"), onclick: () => void stopAndSave() }));
+    } else if (["saved", "sending", "transcribing"].includes(d.phase)) {
+      const card = el("div", { class: "voce-card", id: "voce-saved" },
+        el("b", { text: "✓ " + t("d.saved_phone") }),
+        el("div", { class: "voce-playline" },
+          el("button", { type: "button", class: "voce-play", text: "▶",
+                         onclick: () => replay(0) }),
+          el("span", { text: clock(d.seconds) })),
+        el("p", { class: "hint", text: t("d.held_phone") }));
+      out.push(card);
+      if (off.mock) out.push(mockBox(d.mock, (v) => { d.mock = v; }));
+      if (!off.available) out.push(el("p", { class: "hint", text: t("d.no_offline") }));
+      out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-send",
+                              disabled: d.phase !== "saved",
+                              text: d.phase === "sending" ? t("d.sending")
+                                : d.phase === "transcribing" ? t("d.transcribing") : t("d.send"),
+                              onclick: () => void sendAndTranscribe() }));
+    } else if (d.phase === "draft" || d.phase === "revised") {
+      const card = el("div", { class: "voce-card", id: "voce-transcript" },
+        el("div", { class: "voce-ready", text: t("d.ready") }),
+        el("div", { class: "voce-draftmark", text: d.phase === "revised"
+          ? `v${d.version}` : t("d.draft") }));
+      if (d.phase === "revised") {
+        for (const [a, b] of changedWords(d.previous, d.text)) {
+          card.append(el("div", { class: "voce-change" }, el("del", { text: a }), " → ",
+                         el("ins", { text: b })));
+        }
+        if (d.revised) card.append(el("p", { class: "hint", text: t("d.rev_saved", { v: d.version }) }));
+      }
+      card.append(draftText());
+      card.append(el("div", { class: "row" },
+        el("button", { type: "button", class: "voce-half", id: "voce-replay", text: t("d.replay"),
+                       disabled: !d.url, onclick: () => replay(0) }),
+        el("button", { type: "button", class: "voce-half", id: "voce-diary-edit", text: t("d.edit"),
+                       onclick: () => { d.phase = "editing"; paint(); } })));
+      out.push(card);
+      out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-make",
+                              text: t("d.make_proposals"), onclick: () => void makeProposals() }));
+    } else if (d.phase === "editing") {
+      const box = el("textarea", { id: "voce-diary-text", class: "voce-text voce-diary-text",
+                                   rows: "8", lang: language() });
+      box.value = d.text;
+      out.push(el("div", { class: "voce-card" }, el("h3", { text: t("d.edit_title") }), box));
+      out.push(el("button", { type: "button", class: "primary voce-big voce-yes", id: "voce-save-rev",
+                              text: t("d.save_rev"), onclick: () => void saveRevision() }));
+    } else if (d.phase === "proposing" || d.phase === "proposals") {
+      const card = el("div", { class: "voce-card", id: "voce-diary-proposals" },
+        el("h3", { text: t("d.proposals") }));
+      if (d.proposals.some((p) => p.uncertain)) {
+        card.append(el("div", { class: "voce-info", text: "ⓘ " + t("v.uncertain") }));
+      }
+      for (const p of d.proposals) {
+        const box = el("input", { type: "checkbox", "data-pid": p.id,
+                                  checked: d.chosen.has(p.id) });
+        box.addEventListener("change", () => {
+          if (box.checked) d.chosen.add(p.id); else d.chosen.delete(p.id);
+        });
+        card.append(el("label", { class: "voce-pick" }, box,
+          el("span", {}, ...pickLine(p))));
+      }
+      for (const r of d.refused || []) {
+        card.append(el("p", { class: "hint voce-refused", text: t("v.refused", { why: r.message }) }));
+      }
+      for (const h of d.held || []) {
+        card.append(el("p", { class: "hint", text: t("v.not_written",
+          { what: `${h.unit} ${h.relation} ${h.other}`.trim() }) }));
+      }
+      if (!d.proposals.length && d.phase === "proposals") {
+        card.append(el("p", { class: "hint", text: t("d.nothing") }));
+      }
+      out.push(card);
+      out.push(el("button", { type: "button", class: "primary voce-big voce-yes", id: "voce-accept",
+                              disabled: !d.proposals.length, text: t("d.accept"),
+                              onclick: () => void decide("accept") }));
+      out.push(el("button", { type: "button", class: "voce-big voce-edit", id: "voce-keep",
+                              text: t("d.keep"), onclick: () => void decide("keep") }));
+    } else if (d.phase === "done") {
+      const card = el("div", { class: "voce-card voce-outcome ok", id: "voce-diary-done" },
+        el("b", { text: t("d.updated") }));
+      for (const p of (d.done && d.done.accepted) || []) {
+        card.append(el("div", { class: "voce-done" }, "✓ ", ...pickLine(p)));
+      }
+      card.append(el("p", { class: "voce-linked", text: "🎙 " + t("d.kept") }));
+      card.append(feedbackRow());
+      out.push(card);
+      out.push(el("button", { type: "button", class: "primary voce-big", text: t("v.next"),
+                              onclick: () => { s.d.phase = "idle"; s.feedback = null; void listDiaries(); } }));
+    } else if (d.phase === "untranscribed") {
+      out.push(el("p", { class: "hint", text: t("d.no_offline") }));
+      out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-send",
+                              text: t("d.send"), onclick: async () => {
+                                d.phase = "transcribing"; paint();
+                                try {
+                                  const tr = await json(`/v1/diario/${encodeURIComponent(d.ref)}/trascrivi`,
+                                                        { language: language(), mock_text: d.mock || "" });
+                                  Object.assign(d, { text: tr.text, segments: tr.segments || [],
+                                                     version: tr.version, engine: tr.engine,
+                                                     previous: tr.text, phase: "draft" });
+                                } catch (e) { d.error = String(e.message || e); d.phase = "untranscribed"; }
+                                paint();
+                              } }));
+    }
+    return out;
+  }
+
+  /** Una riga della tavola 4/4: «US 108: rapporto ancora da verificare», o la
+   *  rilettura del nodo così com'è (che nomina già l'unità). */
+  function pickLine(p) {
+    const unit = `US ${(p.arguments || {}).unit || ""}`.trim();
+    if (p.uncertain) return [el("b", { text: `${unit}: ` }), t("d.uncertain_tag")];
+    return [String(p.readback || "").startsWith(unit) ? p.readback
+      : `${unit}: ${p.readback || ""}`];
+  }
+
+  function diaryList() {
+    const box = el("div", { class: "voce-list", id: "voce-diaries" },
+      el("h3", { text: t("d.list") }));
+    for (const item of s.d.local || []) {
+      box.append(el("div", { class: "voce-row" },
+        el("span", { text: `${item.at.slice(0, 16).replace("T", " ")} · ${clock(item.seconds)} · 📱` }),
+        el("button", { type: "button", class: "linkish", text: t("d.send"),
+                       onclick: () => { s.d.item = item; s.d.blob = item.blob;
+                                        s.d.url = URL.createObjectURL(item.blob);
+                                        s.d.seconds = item.seconds; s.d.phase = "saved"; paint(); } })));
+    }
+    for (const rec of s.d.list || []) {
+      box.append(el("div", { class: "voce-row" },
+        el("span", { text: `${String(rec.at || "").slice(0, 16).replace("T", " ")} · `
+          + `${clock(rec.duration_seconds)} · ${t("d.versions", { n: (rec.transcripts || []).length })}` }),
+        el("button", { type: "button", class: "linkish", text: t("d.open"),
+                       onclick: () => void openDiary(rec) })));
+    }
+    if (!(s.d.list || []).length && !(s.d.local || []).length) {
+      box.append(el("p", { class: "hint", text: t("d.none") }));
+    }
+    return box;
+  }
+
+  // ── la pittura ────────────────────────────────────────────────────────────
+
+  function paint() {
+    if (!root.isConnected) return;
+    const body = s.mode === "diary" ? diaryView() : commandView();
+    const parts = [header(), activeLine()];
+    if (s.error && s.mode === "command") parts.push(el("p", { class: "hint voce-refused", text: s.error }));
+    root.replaceChildren(...parts, el("div", { class: "voce-body" }, ...body));
+    document.body.dataset.voce = "on";
+  }
+
+  void warm();
+  return { paint, warm, state: s };
+}
+
+/** Un WAV di silenzio di `seconds` secondi, 8 kHz mono — solo per i banchi senza
+ *  microfono: il nodo deposita ciò che SUONA, e un WAV vuoto suona. */
+function silentWav(seconds) {
+  const rate = 8000;
+  const n = Math.round(rate * seconds);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i += 1) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  return new Blob([buf], { type: "audio/wav" });
+}

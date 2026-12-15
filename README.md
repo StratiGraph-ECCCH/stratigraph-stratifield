@@ -187,41 +187,45 @@ only old names logs one WARNING line at startup listing them.
 
 ## Hearing: the transcription engine, and the node says which
 
-**The node's transcription engine is ARC's speech service.** It is registered in
-the node's AI suite under the role `transcription` and StratiField asks the node
-for it through the switchboard, the same way it already asks for
-`sheet_and_commands` and `translation` with the `node:` provider: the node picks
-the engine, StratiField never holds its address or its key. ARC's work comes
-from ATRIUM — Atrium Voice Notetaking, where a context sheet is filled in by
-voice, and the Justredi Transcript Editor, where a recording and its transcript
-are replayed together and corrected — and StratiField uses those tools and
-integrates with them; it does not re-implement them. The REST contract (the
-address of the recording in the bucket in, text with confidence and word
-timings out) is being agreed with ARC, and until it is wired the call by role
-for `transcription` is the next step, not a road this code already takes.
+**The voice in two times** (18 December 2026, after the T7.3 meeting with ARC of
+15 December, drawn by Daniel Tejerina in the plates «StratiField at the
+excavation»). A voice never becomes an operation in one go: first **the text is
+confirmed** — the final transcript is an editable box, a number heard wrong is
+corrected with a finger — then **the act is confirmed**, on the sentence the
+node's MCP tool reads back. The page, the routes and the reasons are in
+[docs/VOICE.md](docs/VOICE.md).
 
-**A local engine stays in the code as a development fallback**:
-`EM_STRATIFIELD_WHISPER_MODEL` names a model on disk
-and `POST /v1/listen` transcribes with it. It exists so that the flow can be
-tested on a laptop; it is not the node's engine. The seam is `app/speech.py`,
-and `/health` declares which engine is answering.
+**ARC gives the engines, two of them, and they stay two**: streaming (a short
+command: partials, then a final) and offline (a diary: read later from an
+address the node hands out, never from bytes passed along). Their interfaces are
+in `app/speech.py`; **the only file that knows ARC's message format is
+`app/arc.py`**, so when ARC publishes its documentation one file changes. Until
+then StratiField talks to the fake of the server's dev stack
+(`stratigraph-server/dev-stack/arc-asr-mock/`, provisional by declaration), and
+the page says so in orange: a fake renders the sentence it is given, it does not
+listen.
+
+| variable | what it names |
+|---|---|
+| `EM_STRATIFIELD_ARC_STREAM_URL` | the streaming engine, `ws://…/stream` |
+| `EM_STRATIFIELD_ARC_OFFLINE_URL` | the offline engine, `http://…/transcribe` |
+| `EM_STRATIFIELD_ARC_ENGINE` | the engine's id on the node's list of models (it goes into `source.engine`) |
+| `EM_STRATIFIELD_ARC_MOCK` | `1` when the engine is the dev stack's fake |
+
+`/health` says which engines answer and whether they are fake (`voice`), and
+which phrasebook the rules read.
+
+**The browser's own recogniser is gone.** On Chrome it shipped the audio to a
+server nobody in the project chose, and the voice of the field is ARC's.
+
+**A local engine stays in the code as a development fallback, never by
+default**: `EM_STRATIFIELD_WHISPER_MODEL` names a model on disk and
+`POST /v1/listen` transcribes with it, for the desk's older road. It exists so
+that the flow can be tested on a laptop; it is not the node's engine.
 
 **The node may carry the models; the device stays thin.** An FCN is a mini-PC
 switched on at the dig: it is the right place for a frugal model. A borrowed
 tablet is not.
-
-| road | what chooses it | what it needs | with no network |
-|---|---|---|---|
-| **the node transcribes** | `/health` says `speech: "whisper (…)"` (the value the node publishes for the local engine) | today the local development engine, `EM_STRATIFIELD_WHISPER_MODEL`; on a node, ARC's speech service by role; a microphone on the device | **works** — the engine is a LAN away, and the LAN is the node's own wifi |
-| **the browser transcribes** | `/health` says `speech: "passthrough"` and the browser has `SpeechRecognition` | nothing on the node | **does not work.** On Chrome the recording goes to a REMOTE recogniser. The page says so instead of «I did not hear anything» |
-| **you type** | neither of the above | nothing | works |
-
-The page asks `/health` on every poll, so a node that gains a model is followed
-rather than remembered. And the language it transcribes in is **the node's**, not
-the reader's: `/v1/tools` publishes `command_language`, because the commands are
-the node's phrasebook (today Italian) and transcribing Italian speech with a
-Polish model produces words — the wrong ones — and presents itself as «the
-assistant misunderstands me».
 
 ## Interpreting: the rules first, a model second
 

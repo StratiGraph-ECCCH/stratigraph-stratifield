@@ -26,6 +26,7 @@ import { mount as mountChat } from "./chat.js";
 import { mount as mountDesk, openingSection, SECTION_KEY, sectionOf, sectionToKeep } from "./scrivania.js";
 import { valueView } from "./widgets.js";
 import { fieldStateLine, mount as mountField } from "./campo.js";
+import { mount as mountVoce } from "./voce.js";
 
 const $ = (id) => document.getElementById(id);
 const SG = () => window.SG || {};
@@ -1890,6 +1891,8 @@ function wireShell() {
   void deskUI.warm();
   // IN CAMPO (15 novembre): le quattro voci e la Consegna
   fieldUI = mountField({ state, pullRoom, showSection });
+  // LA VOCE IN DUE TEMPI (18 dicembre 2026): la pagina da campo delle tavole
+  mountVoce({ host: $("voce") });
   // la riga dello stato in campo, per la pagina (`checkSays`)
   window.SGField = { stateLine: fieldStateLine };
 

@@ -5,7 +5,20 @@ Whisper / whisper.cpp / Kyutai run **downstream on the Field Computing Node**,
 offline-served and adapted to archaeological vocabularies, and ARC's ATRIUM
 already captures voice and hands over a transcript.
 
-So what lives here is the seam and two implementations of it:
+THE VOICE IN TWO TIMES (18 December 2026, T7.3 meeting with ARC of 15
+December). ARC gives two engines, and they stay two: **streaming** (a short
+command, partials then a final, while the person speaks) and **offline** (a
+diary, read later from an address the node hands out). Their interfaces are
+`StreamingSTT` and `OfflineSTT` below; the only implementation that knows ARC's
+format is `app/arc.py`. Neither engine ever ACTS: what they return is a text
+that a person reads back, corrects and confirms before anything is proposed.
+
+The browser's own recogniser (Web Speech API) is gone from the page: on Chrome
+it ships the audio to a server nobody in the project chose. Whisper stays, as a
+DEVELOPMENT engine only, never by default — it runs when a model path is named.
+
+Beside those, the older seam (`SpeechToText`, `/v1/listen`) and its two
+implementations:
 
 * **passthrough** — the transcript was produced elsewhere. This is not a test
   stub: it is the ATRIUM case, which is a first-class deployment, and it is why
@@ -34,6 +47,45 @@ class SpeechToText(Protocol):
         ...
 
 
+class StreamingSTT(Protocol):
+    """Audio as it comes in, partials then ONE final. `app.arc.ArcStreaming`."""
+
+    def listen(self, language: str, chunks: Any = (), *,
+               mock_text: str = "") -> Any:
+        ...
+
+
+class OfflineSTT(Protocol):
+    """An ADDRESS in, a text with word timings out. `app.arc.ArcOffline`.
+
+    The engine reads the audio from the node's bucket through an address that
+    expires (`POST /v1/rooms/{room}/recordings/{ref}/address`): the bytes do not
+    travel through StratiField."""
+
+    def transcribe_url(self, address: str, *, language: str = "",
+                       mock_text: str = "") -> Any:
+        ...
+
+
+def voice_from_env(environ: Optional[Dict[str, str]] = None):
+    """`(streaming, offline)` — ARC's engines when the node names them, `None`
+    for each it does not. Never a silent substitute: a node without a streaming
+    engine says so, and the page offers typing."""
+    from .arc import offline_from_env, streaming_from_env
+    return streaming_from_env(environ), offline_from_env(environ)
+
+
+def describe_voice(streaming: Any, offline: Any) -> Dict[str, Any]:
+    """For `/health`: which engines are listening, and whether they are FAKE."""
+    def one(engine: Any) -> Dict[str, Any]:
+        if engine is None:
+            return {"available": False, "engine": "", "mock": False}
+        return {"available": True, "engine": getattr(engine, "engine", "") or "",
+                "mock": bool(getattr(engine, "mock", False)),
+                "describe": engine.describe()}
+    return {"stream": one(streaming), "offline": one(offline)}
+
+
 class PassthroughSTT:
     """The transcript already exists — ATRIUM produced it, or a person typed it.
 
@@ -60,7 +112,8 @@ class PassthroughSTT:
 
 
 class WhisperSTT:
-    """The node's engine. Config-gated, and it fails at CONSTRUCTION.
+    """A DEVELOPMENT engine (18 December 2026: the node's engines are ARC's).
+    Config-gated, and it fails at CONSTRUCTION.
 
     Same rule as the object store: a service that comes up claiming a capability
     it does not have is worse than one that refuses to come up. The model path

@@ -88,6 +88,29 @@ ALLOWED = {
     "timbro.py": "il NODO: la porta che lega un timbro ai suoi byte "
                  "(…/objects/{ref}/stamp) e, a un 409, la lettura del timbro "
                  "che il nodo ha già (…/dtc, …/asset), col token dello scrivano",
+    # 2026-12-18 · LA VOCE IN DUE TEMPI, e IL CANCELLO È SCATTATO DUE VOLTE.
+    #
+    # `arc.py` parla coi due motori di ARC (streaming e offline): legge un testo,
+    # non scrive niente da nessuna parte. L'offline riceve un INDIRIZZO a
+    # scadenza, mai i byte e mai un token.
+    #
+    # `nodo.py` è la conversazione che questa tabella vuole: la superficie MCP
+    # del nodo (`POST /v1/mcp`, `tools/call`), le sue proposte (`…/proposals`),
+    # le registrazioni, il centralino, i riscontri sul frasario. È una SECONDA
+    # STRADA VERSO LA STANZA, e si dice: uno strumento MCP PROPONE e non
+    # scrive; la conferma di una persona fa scrivere il NODO, con le sue
+    # operazioni firmate, `via: mcp`, il `source` e il gesto. StratiField non
+    # compone operazioni CRDT su questa strada (lo tiene il test qui sotto) — ma
+    # ciò che la stanza riceve passa ora da due porte: lo scrivano (la
+    # scrivania, la scheda, `/v1/say`) e le proposte (la voce del campo).
+    # Deciso dal prompt del 18 dicembre («poi strumento MCP del nodo … solo la
+    # conferma scrive»); se e quando la scrivania passi anche lei dalle
+    # proposte è una decisione aperta del referto.
+    "arc.py": "i motori di ARC: streaming (WebSocket) e offline (REST, che "
+              "riceve un indirizzo a scadenza): legge testo, non scrive",
+    "nodo.py": "il NODO a nome della persona: strumenti MCP (che PROPONGONO), "
+               "conferma delle proposte (scrive il nodo), registrazioni, "
+               "indirizzi, centralino, riscontri — la voce del campo",
 }
 
 #: I GENERI DI NODO DTC CHE `tools.py` COSTRUISCE, e perché. Dichiarati qui per

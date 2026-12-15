@@ -34,6 +34,7 @@ defend three years later, when it matters.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -1729,6 +1730,79 @@ _ISO_INSTANT = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?")
 
 
+#: i due modi della voce (riunione T7.3 del 15 dicembre 2026), come li legge il
+#: nodo (`MODE_WORDS` di `stratigraph-server/app/recordings.py`)
+VOICE_MODES = ("command", "diary")
+
+
+def make_deposit_transcript(graph_writer, asset_store) -> ToolDescriptor:
+    """Una TRASCRIZIONE, depositata come versione nuova — mai una riscrittura.
+
+    Il testo (e i tempi delle parole, che servono a rileggerlo contro l'audio)
+    va nella dispensa come un file JSON, e nasce una risorsa che lo punta con i
+    tre dati che l'elenco delle registrazioni del nodo legge: `transcript_of`
+    (il digest dell'audio), `engine` (chi l'ha fatta: il motore, o la persona
+    che l'ha corretta) e `version`. La versione di prima resta com'era: una
+    revisione è un file nuovo e una risorsa nuova (tavola 4/4, «Save revision»).
+
+    Il D7 dice chi: la prima versione è del motore, chiesta da chi registra;
+    una revisione è di chi l'ha corretta. La derivazione nel DTC (decisione 4
+    di E.D. del 15 dicembre) resta da scrivere: oggi il nodo legge questi tre
+    campi sulla risorsa, e il referto del 18 dicembre lo dice.
+    """
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        of = str(slots.get("transcript_of") or "").strip()
+        if not of.startswith("sha256:"):
+            return ToolResult(ok=False, message="Di quale registrazione è questa trascrizione?")
+        text = str(slots.get("text") or "")
+        if not text.strip():
+            return ToolResult(ok=False, message="La trascrizione è vuota: non la deposito.")
+        try:
+            version = int(slots.get("version") or 1)
+        except (TypeError, ValueError):
+            version = 1
+        engine = str(slots.get("engine") or "").strip()
+        body = {"transcript_of": of, "version": version, "engine": engine,
+                "language": str(slots.get("language") or ""),
+                "text": text, "segments": list(slots.get("segments") or []),
+                "revised_by": author if slots.get("revision") else None,
+                "previous": slots.get("previous") or None}
+        raw = json.dumps(body, ensure_ascii=False, indent=1).encode("utf-8")
+        stored = asset_store.put(raw, "application/json")
+        digest = stored["sha256"]
+        resource_id = f"stanza.transcript.{digest[:12]}"
+        data: Dict[str, Any] = {
+            "url": stored.get("url") or stored["ref"], "checksum": stored["ref"],
+            "residency": "reference", "media_type": "application/json",
+            "transcript_of": of, "version": version, "engine": engine,
+            "created_by": author, "created_at": _now()}
+        if slots.get("previous"):
+            data["previous"] = str(slots["previous"])
+        resource = {"id": resource_id, "node_type": "resource",
+                    "name": f"trascrizione v{version}", "data": data}
+        process = _process_node(
+            "revise_transcript" if slots.get("revision") else "deposit_transcript",
+            author, resource_id,
+            (f"trascrizione v{version} di {of[:19]}…"
+             + (" — rivista" if slots.get("revision") else f" — motore {engine}")))
+        delta = GraphDelta(nodes=[resource], edges=[], process=process,
+                           author=author)
+        graph_writer.apply(delta)
+        _note_write()
+        return ToolResult(ok=True, message=f"Trascrizione v{version} depositata.",
+                          delta=delta,
+                          data={"resource_id": resource_id, "sha256": stored["ref"],
+                                "version": version, "engine": engine})
+
+    return ToolDescriptor(
+        name="deposit_transcript", intents=[], input_schema=[
+            Slot("transcript_of", "id", True, "il digest della registrazione"),
+            Slot("text", "text", True, "il testo")],
+        description="Una trascrizione, come versione nuova accanto alle altre.",
+        service="local", handler=handler)
+
+
 def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
     """L'audio di una dettatura diventa una RISORSA del grafo di qui.
 
@@ -1772,18 +1846,38 @@ def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
         stored = asset_store.put(bytes(audio), media_type)
         digest = stored["sha256"]
         resource_id = f"{unit_id if linked else 'stanza'}.dictation.{digest[:12]}"
+        # IL MODO, DICHIARATO (18 dicembre 2026; decisione 3 di E.D. del 15):
+        # `command` o `diary` nella `technique` dell'atto — e la stessa parola
+        # sulla risorsa, che è dove l'elenco delle registrazioni del nodo la
+        # legge (`stratigraph-server/app/recordings.py`). Senza modo resta
+        # «dettatura», come prima: il nodo dice `unknown`, e non indovina.
+        mode = str(slots.get("mode") or "").strip().lower()
+        mode = mode if mode in VOICE_MODES else ""
+        technique = mode or "dettatura"
         data: Dict[str, Any] = {
             "url": stored.get("url") or stored["ref"],
             "checksum": stored["ref"], "residency": "reference",
             "media_type": stored.get("media_type") or media_type,
             "created_by": author, "created_at": _now()}
+        if mode:
+            data["technique"] = mode
+        try:
+            seconds = float(slots.get("duration_seconds") or 0)
+        except (TypeError, ValueError):
+            seconds = 0.0
+        if seconds > 0:
+            data["duration_seconds"] = round(seconds, 2)
+        recorded = str(slots.get("recorded_at") or "").strip()
+        if _ISO_INSTANT.fullmatch(recorded):
+            data["recorded_at"] = recorded
         # LA RICEVUTA DEL MODELLO (decisione del 30 novembre): se a capire la
         # frase è stato il nodo, la sua `call_ref` viaggia con la risorsa.
         call_ref = str(slots.get("model_call") or "").strip()
         if call_ref:
             data["transformation"] = {"model_call": call_ref}
+        word = {"command": "comando", "diary": "diario"}.get(mode, "dettatura")
         resource = {"id": resource_id, "node_type": "resource",
-                    "name": (f"dettatura US {number}" if linked else "dettatura"),
+                    "name": (f"{word} US {number}" if linked else word),
                     "data": data}
         edges: List[Dict[str, Any]] = []
         if linked:
@@ -1798,7 +1892,7 @@ def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
             name="registrazione della dettatura",
             description=("dettatura" + (f" · US {number}" if linked else "")
                          + (f" · {recorded_at}" if facts else "")),
-            technique="dettatura", facts=facts)
+            technique=technique, facts=facts)
         process = _process_node(
             "deposit_dictation", author,
             f"{resource_id}",
@@ -1831,7 +1925,11 @@ def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
                            "quando è cominciata la registrazione (ISO 8601)"),
                       Slot("model_call", "string", False,
                            "la ricevuta del nodo, se un modello ha capito"),
-                      Slot("sha256", "string", False, "il digest atteso")],
+                      Slot("sha256", "string", False, "il digest atteso"),
+                      Slot("mode", "string", False,
+                           "command | diary — il modo della voce, dichiarato"),
+                      Slot("duration_seconds", "number", False,
+                           "quanto dura la registrazione, in secondi")],
         description="La registrazione nella dispensa, risorsa dell'unità o "
                     "della stanza, col suo timbro.",
         service="s3dgraphy", handler=handler)

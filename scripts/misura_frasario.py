@@ -1,26 +1,36 @@
 #!/usr/bin/env python3
-"""Il banco di prova del frasario: che cosa fa OGGI il nodo con le frasi di T7.3.
+"""Il banco di prova del frasario — due banchi, uno per ciascuna strada.
 
-Passa ogni frase di `frasario/frasi-t73.csv` da `intent.rules_parse` (le regole,
-senza modello: sul campo il modello può non esserci) e scrive che cosa ne esce
-nelle colonne `oggi_strumento`, `oggi_slot`, `oggi_esito`. Le altre colonne non
-si toccano: le frasi sono copie di quelle dei partner.
+**Il frasario v0.1 (di difetto, 18 dicembre 2026).** Le 276 frasi di
+`phrasebook/phrases.json` (stratigraph-templates, vendorizzato) passano dalle
+regole che lo leggono (`app/frasario.py`), ciascuna CONFRONTATA SENZA SE STESSA
+nell'indice: una frase che riconosce sé stessa non misura niente. Esiti:
 
-L'esito si legge contro gli esiti ATTESI, che stanno accanto ai test
-(`tests/dati/frasi_t73_attese.csv`, chiave `frase_id` + `lingua` + `testo`):
+* `regole`              — le regole riempiono la chiamata, e lo strumento è uno
+                          di quelli che la frase dichiara (`tool`);
+* `regole, strumento sbagliato` — riempiono una chiamata con un altro strumento;
+* `centralino, famiglia giusta` — le regole si fermano (parole libere) e il
+                          testo va al centralino con la famiglia giusta come
+                          scelta chiusa;
+* `centralino, famiglia sbagliata` / `centralino, senza famiglia`;
+* per le frasi SENZA strumento (F05, F06 che aspettano il datamodel; F09, F12
+  che non sono strumenti): `fuori, giusto` se le regole non scrivono niente,
+  `regole su una frase senza strumento` altrimenti.
 
-* `giusta`     — strumento e slot come attesi, scrive subito (comando breve);
-* `proposta`   — dettatura spezzata per campo, chiede conferma prima di scrivere;
-* `fermata`    — cancellazione o negazione riconosciuta, niente scritto;
-* `non capita` — nessuna regola la prende;
-* `sbagliata`  — scrive (o propone) qualcosa di diverso dall'atteso.
+Conta per lingua e per famiglia.
+
+**Il banco T7.3 delle regole della scrivania (`--t73`).** Quello di prima:
+`tests/dati/frasi-t73.csv` da `intent.rules_parse`, contro gli attesi di
+`tests/dati/frasi_t73_attese.csv`. Le regole di `/v1/say` restano per chi
+lavora al tavolo, e il loro banco resta con loro.
 
 Uso:
 
-    .venv/bin/python scripts/misura_frasario.py            # aggiorna il CSV e conta
-    .venv/bin/python scripts/misura_frasario.py --conta    # conta soltanto
-    .venv/bin/python scripts/misura_frasario.py --attese   # riscrive gli attesi da ciò che
-                                                           # fa oggi (da RILEGGERE a mano)
+    .venv/bin/python scripts/misura_frasario.py              # il frasario v0.1
+    .venv/bin/python scripts/misura_frasario.py --csv out.csv  # …e riga per riga
+    .venv/bin/python scripts/misura_frasario.py --t73        # il banco T7.3
+    .venv/bin/python scripts/misura_frasario.py --t73 --conta
+    .venv/bin/python scripts/misura_frasario.py --t73 --attese
 """
 
 from __future__ import annotations
@@ -36,7 +46,7 @@ from typing import Any, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-FRASI = ROOT / "frasario" / "frasi-t73.csv"
+FRASI = ROOT / "tests" / "dati" / "frasi-t73.csv"
 ATTESE = ROOT / "tests" / "dati" / "frasi_t73_attese.csv"
 COLONNE_ATTESE = ["frase_id", "lingua", "testo", "esito", "strumento", "slot"]
 
@@ -98,12 +108,80 @@ def _same_slots(a: str, b: str) -> bool:
         return a == b
 
 
+def measure_phrasebook(phrase: Dict[str, Any]) -> Dict[str, Any]:
+    """Un esito per una frase del frasario v0.1, con la frase fuori
+    dall'indice (vedi il docstring)."""
+    from app import frasario
+
+    # uno strumento che il nodo non offre (F05, F06: aspettano il datamodel)
+    # vale come nessuno strumento: le regole devono tacere
+    expected = [t for t in phrase.get("tool") or []
+                if t in frasario.available_tools()]
+    lang = str(phrase.get("language") or "")
+    found = frasario.read(phrase["text"], language=lang, leave_out=phrase)
+    tools = [c["tool"] for c in found.calls]
+    if not expected:
+        verdict = ("regole su una frase senza strumento"
+                   if tools and found.path == "rules" else "fuori, giusto")
+    elif found.path == "rules" and tools:
+        # una nota incerta (describe_unit) è la risposta giusta a un rapporto
+        # detto con il dubbio: conta come giusta dove la frase è di F03
+        ok = all(t in expected or (t == "describe_unit" and phrase.get("family") == "F03")
+                 for t in tools)
+        verdict = "regole" if ok else "regole, strumento sbagliato"
+    elif not found.family:
+        verdict = "centralino, senza famiglia"
+    elif found.family == phrase.get("family") or any(
+            frasario.family_of(t) == found.family for t in expected):
+        verdict = "centralino, famiglia giusta"
+    else:
+        verdict = "centralino, famiglia sbagliata"
+    return {"id": phrase.get("id"), "language": lang,
+            "family": phrase.get("family"), "expected": "|".join(expected),
+            "got": "|".join(tools), "path": found.path,
+            "closest": found.phrase_id, "score": round(found.score, 3),
+            "verdict": verdict, "text": phrase["text"]}
+
+
+def main_phrasebook(csv_out: Optional[str]) -> int:
+    from app import frasario
+
+    rows = [measure_phrasebook(p) for p in frasario.phrases() if p.get("text")]
+    by_lang: Dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    by_family: Dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    total: collections.Counter = collections.Counter()
+    for r in rows:
+        by_lang[r["language"]][r["verdict"]] += 1
+        by_family[r["family"]][r["verdict"]] += 1
+        total[r["verdict"]] += 1
+    told = frasario.version()
+    print(f"frasario {told['version']} · {told['digest'][:19]}… · {len(rows)} frasi")
+    print("TOTALE", dict(sorted(total.items())))
+    print("\nper lingua")
+    for k, c in sorted(by_lang.items()):
+        print(f"  {k:6} {sum(c.values()):4}", dict(sorted(c.items())))
+    print("\nper famiglia")
+    for k, c in sorted(by_family.items()):
+        print(f"  {k:6} {sum(c.values()):4}", dict(sorted(c.items())))
+    if csv_out:
+        with open(csv_out, "w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--t73", action="store_true",
+                    help="il banco T7.3 delle regole della scrivania")
+    ap.add_argument("--csv", default="", help="il frasario v0.1, riga per riga")
     ap.add_argument("--conta", action="store_true", help="non riscrive il CSV")
     ap.add_argument("--attese", action="store_true",
                     help="riscrive gli attesi da ciò che fa oggi")
     args = ap.parse_args(argv)
+    if not args.t73:
+        return main_phrasebook(args.csv or None)
 
     reg = registry()
     with FRASI.open(encoding="utf-8", newline="") as fh:

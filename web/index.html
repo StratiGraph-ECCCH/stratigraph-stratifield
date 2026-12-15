@@ -32,6 +32,7 @@
 <link rel="stylesheet" href="./foglio.css">
 <link rel="stylesheet" href="./scrivania.css">
 <link rel="stylesheet" href="./campo.css">
+<link rel="stylesheet" href="./voce.css">
 </head>
 <body>
 <!-- ══ LA CONCHIGLIA ═══════════════════════════════════════════════════════
@@ -206,6 +207,11 @@
 
     <!-- The three gestures of the MVP. -->
     <section id="work" hidden>
+      <!-- LA VOCE IN DUE TEMPI (18 dicembre 2026), come nelle tavole di Daniel
+           Tejerina: stanza e area, Command | Diary, un bottone grande, il testo
+           da rileggere, la proposta da confermare. La dipinge `web/voce.js`;
+           i gesti di prima restano sotto, per chi lavora al tavolo. -->
+      <div id="voce" class="voce"></div>
       <button class="primary" id="rec">🎙 Hold and speak</button>
       <div class="row">
         <button id="shoot">📷 Photo</button>
@@ -905,6 +911,72 @@ const STRINGS = {
     "flt.no_number": "No number",
     "index.unnumberedNote": "{n} units have no number yet: they open and are written from their id; add the number when you can.",
     "unit.conflict_read": "Another unit has its type and number in the same area: opened from its id, for reading.",
+    "v.command": "Command",
+    "v.diary": "Diary",
+    "v.area": "Area",
+    "v.area_any": "No area",
+    "v.start": "🎙 Start listening",
+    "v.listening": "Listening…",
+    "v.provisional": "Provisional transcript: it can still change, and it does nothing.",
+    "v.stop": "■ Stop",
+    "v.heard": "I heard:",
+    "v.heard_hint": "Read it, correct with your finger a number heard wrong, then confirm the text. Nothing is proposed before.",
+    "v.confirm_text": "✓ Confirm the text",
+    "v.again": "Say it again",
+    "v.write": "Write it instead",
+    "v.no_stream": "This node has no listening engine: write the sentence.",
+    "v.mock": "FAKE engine (dev stack): it renders the sentence written here, it does not listen.",
+    "v.mock_text": "What the fake will hear",
+    "v.proposing": "Preparing the proposal…",
+    "v.review": "Review",
+    "v.confirm": "✓ Confirm",
+    "v.edit": "✎ Edit",
+    "v.delicate": "Delicate: it changes what is already written. It is confirmed with a touch, never with the voice.",
+    "v.uncertain": "Relationship still to be checked: kept as a note, not as a relationship.",
+    "v.not_written": "Not written (negated): {what}",
+    "v.nothing": "No tool does what this sentence says. Nothing was proposed.",
+    "v.refused": "The node said no: {why}",
+    "v.created": "{unit} created",
+    "v.saved": "Saved",
+    "v.rel_saved": "Relationship saved",
+    "v.active": "Active unit: {unit}",
+    "v.no_active": "No active unit",
+    "v.audio_linked": "🎙 Audio linked to the record",
+    "v.via_rules": "phrasebook · {phrase}",
+    "v.via_llm": "model · {model}",
+    "v.worked": "Did it work?",
+    "v.note": "A note (optional)",
+    "v.thanks": "Thank you: sent to the phrasebook task force.",
+    "v.next": "Next",
+    "v.no_room": "Choose a room first: proposals are born beside a room.",
+    "d.record": "● Record",
+    "d.recording": "Recording",
+    "d.stop_save": "■ Stop and save",
+    "d.saved_phone": "Audio saved on phone",
+    "d.held_phone": "It stays on this phone until it is safe on the node.",
+    "d.send": "⇪ Send and transcribe",
+    "d.sending": "Sending to the node…",
+    "d.transcribing": "Transcribing…",
+    "d.no_offline": "This node has no offline transcription engine: the audio stays in the room.",
+    "d.ready": "✓ Transcript ready",
+    "d.draft": "Draft for review",
+    "d.replay": "🔊 Replay",
+    "d.edit": "✎ Edit",
+    "d.edit_title": "Edit transcript",
+    "d.save_rev": "✓ Save revision",
+    "d.rev_saved": "Revision v{v} saved: the previous one stays.",
+    "d.make_proposals": "Make the proposals from the text",
+    "d.proposals": "Proposals for review",
+    "d.uncertain_tag": "relationship still to be checked",
+    "d.nothing": "The text proposes nothing: it stays as the diary.",
+    "d.accept": "Accept selected",
+    "d.keep": "Keep diary only",
+    "d.updated": "✓ Diary updated",
+    "d.kept": "Audio and revisions retained",
+    "d.list": "Diaries of this room",
+    "d.none": "No diary in this room yet.",
+    "d.versions": "{n} versions",
+    "d.open": "Open",
   },
   it: {
     "app.subtitle": "assistente di campo",
@@ -1392,6 +1464,72 @@ const STRINGS = {
     "flt.no_number": "Senza numero",
     "index.unnumberedNote": "{n} unità non hanno ancora un numero: si aprono e si scrivono dal loro id; aggiungilo quando puoi.",
     "unit.conflict_read": "Un'altra unità ha il suo tipo e il suo numero nella stessa area: aperta dal suo id, in lettura.",
+    "v.command": "Comando",
+    "v.diary": "Diario",
+    "v.area": "Area",
+    "v.area_any": "Nessuna area",
+    "v.start": "🎙 Inizia ad ascoltare",
+    "v.listening": "Ascolto…",
+    "v.provisional": "Trascrizione provvisoria: può ancora cambiare, e non fa niente.",
+    "v.stop": "■ Stop",
+    "v.heard": "Ho sentito:",
+    "v.heard_hint": "Rileggi, correggi a dito un numero sentito male, poi conferma il testo. Prima non si propone niente.",
+    "v.confirm_text": "✓ Conferma il testo",
+    "v.again": "Ridillo",
+    "v.write": "Scrivilo invece",
+    "v.no_stream": "Questo nodo non ha un motore di ascolto: scrivi la frase.",
+    "v.mock": "Motore FINTO (dev stack): rende la frase scritta qui, non ascolta.",
+    "v.mock_text": "Che cosa sente il finto",
+    "v.proposing": "Preparo la proposta…",
+    "v.review": "Rileggi",
+    "v.confirm": "✓ Conferma",
+    "v.edit": "✎ Modifica",
+    "v.delicate": "Delicata: cambia ciò che è già scritto. Si conferma con un tocco, mai con la voce.",
+    "v.uncertain": "Rapporto ancora da verificare: resta una nota, non un rapporto.",
+    "v.not_written": "Non scritto (negato): {what}",
+    "v.nothing": "Nessuno strumento fa ciò che dice questa frase. Non è stato proposto niente.",
+    "v.refused": "Il nodo ha detto di no: {why}",
+    "v.created": "{unit} creata",
+    "v.saved": "Salvato",
+    "v.rel_saved": "Rapporto salvato",
+    "v.active": "Unità attiva: {unit}",
+    "v.no_active": "Nessuna unità attiva",
+    "v.audio_linked": "🎙 Audio legato alla registrazione",
+    "v.via_rules": "frasario · {phrase}",
+    "v.via_llm": "modello · {model}",
+    "v.worked": "Ha funzionato?",
+    "v.note": "Una nota (facoltativa)",
+    "v.thanks": "Grazie: mandato alla task force del frasario.",
+    "v.next": "Avanti",
+    "v.no_room": "Scegli prima una stanza: le proposte nascono accanto a una stanza.",
+    "d.record": "● Registra",
+    "d.recording": "Registrazione",
+    "d.stop_save": "■ Ferma e salva",
+    "d.saved_phone": "Audio salvato sul telefono",
+    "d.held_phone": "Resta su questo telefono finché non è al sicuro sul nodo.",
+    "d.send": "⇪ Invia e trascrivi",
+    "d.sending": "Invio al nodo…",
+    "d.transcribing": "Trascrivo…",
+    "d.no_offline": "Questo nodo non ha un motore di trascrizione offline: l'audio resta nella stanza.",
+    "d.ready": "✓ Trascrizione pronta",
+    "d.draft": "Bozza da rileggere",
+    "d.replay": "🔊 Riascolta",
+    "d.edit": "✎ Modifica",
+    "d.edit_title": "Modifica la trascrizione",
+    "d.save_rev": "✓ Salva la revisione",
+    "d.rev_saved": "Revisione v{v} salvata: la precedente resta.",
+    "d.make_proposals": "Fai le proposte dal testo",
+    "d.proposals": "Proposte da rileggere",
+    "d.uncertain_tag": "rapporto ancora da verificare",
+    "d.nothing": "Il testo non propone niente: resta il diario.",
+    "d.accept": "Accetta le scelte",
+    "d.keep": "Tieni solo il diario",
+    "d.updated": "✓ Diario aggiornato",
+    "d.kept": "Audio e revisioni conservati",
+    "d.list": "I diari di questa stanza",
+    "d.none": "Ancora nessun diario in questa stanza.",
+    "d.versions": "{n} versioni",
+    "d.open": "Apri",
   },
   // >>> ui_strings.py
   // GENERATO da scripts/ui_strings.py leggendo StratiGraph_UI_strings.xlsx
@@ -4960,10 +5098,15 @@ window.SGReady = new Promise((resolve) => { SG_READY = resolve; });
 boot();
 
 // ── speak ───────────────────────────────────────────────────────────────────
-// The browser's own recogniser when it has one (it is free and it is on the
-// device); the node's engine otherwise, by sending the recording. Either way
-// the sentence goes to the same route.
-// THREE ROADS, and THE NODE SAYS WHICH — not this page. Same discipline as
+// LA VOCE IN DUE TEMPI (18 dicembre 2026) sta in `web/voce.js`: l'ascolto è
+// di ARC (streaming per il comando, offline per il diario), il testo si
+// rilegge e si conferma, poi si conferma l'azione. Quello che resta qui sotto
+// è la strada di prima della scrivania (`/v1/listen`, `/v1/say`).
+//
+// IL RICONOSCITORE DEL BROWSER NON C'È PIÙ (riunione T7.3 del 15 dicembre):
+// su Chrome manda l'audio a un server che nessuno nel progetto ha scelto, e
+// la voce del campo è di ARC. Restano due strade, e il nodo dice quale:
+// TWO ROADS, and THE NODE SAYS WHICH — not this page. Same discipline as
 // `/v1/auth-config` and the front door's `/v1/node`: a capability is declared by
 // whoever has it, and a surface shows what is there and names what is missing.
 //
@@ -4973,38 +5116,28 @@ boot();
 //       → record, and send AUDIO to `POST /v1/listen`. This is the road that
 //         works in a trench with no uplink, because the model is on the node, a
 //         LAN away. The node can carry models; the device stays thin.
-//   2 · the node does not     (`speech: "passthrough"`)
-//       → the browser's own recogniser, and send TEXT to `/say`, as before.
-//         SAID OUT LOUD: on Chrome that recogniser ships the audio to a REMOTE
-//         server, so it does not work without network — and when it fails the
-//         page says that, instead of "I did not hear anything".
-//   3 · neither
+//   2 · it does not
 //       → type. And the page says so, rather than offering a button that does
 //         nothing.
 //
 // The rule this is one case of: **if the node has an AI you have functions; if
 // it does not, you do not — and the page says so.**
 let SPEECH_ROAD = "type";
-let recognition = null;
 let recorder = null;
 let RECORDED_AT = "";
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const canRecord = () => Boolean(navigator.mediaDevices
                                 && navigator.mediaDevices.getUserMedia
                                 && window.MediaRecorder);
 
 function recognitionHint() {
   if (SPEECH_ROAD === "node") return t("hint.nodeListens");
-  if (SPEECH_ROAD === "browser") return t("hint.type");
   return t("hint.noListen");
 }
 
 /** Which road, from what the node SAYS it has. Called on every `/health`. */
 function chooseSpeechRoad(health) {
   const engine = String((health && health.speech) || "");
-  const road = engine.startsWith("whisper") && canRecord() ? "node"
-             : (!engine.startsWith("whisper") && SR) ? "browser"
-             : "type";
+  const road = engine.startsWith("whisper") && canRecord() ? "node" : "type";
   if (road === SPEECH_ROAD) return;
   SPEECH_ROAD = road;
   $("rec").disabled = road === "type";
@@ -5012,40 +5145,9 @@ function chooseSpeechRoad(health) {
   $("hint").textContent = recognitionHint();
 }
 
-/** IL BOTTONE DICE IL GESTO DELLA SUA STRADA (31 ottobre, iPhone vero): sulla
- *  strada del browser si TOCCA una volta, su quella del nodo si TIENE premuto.
- *  «Tieni premuto» su Safari faceva tenere premuto, e iOS selezionava il testo
- *  del bottone invece di ascoltare. */
+/** Il gesto della strada del nodo: si TIENE premuto. */
 function recordLabel() {
-  return SPEECH_ROAD === "browser" ? t("action.recordTap") : t("action.record");
-}
-
-// ── road 2 · the browser hears ──────────────────────────────────────────────
-if (SR) {
-  recognition = new SR();
-  recognition.interimResults = false;
-  recognition.onresult = (e) => {
-    const said = e.results[0][0].transcript;
-    saidBox.textContent = t("heard") + said;
-    send("/v1/say", { transcript: said }, said);
-  };
-  // `network` is the error Chrome raises when it cannot reach its own
-  // recogniser. Reporting it as "I did not hear anything" is what sends
-  // somebody looking at the microphone instead of at the uplink.
-  recognition.onerror = (e) => {
-    const offline = e && (e.error === "network" || !navigator.onLine);
-    show(false, t(offline ? "notHeard.offline" : "notHeard"), "", LOCALE);
-  };
-}
-
-function listenInBrowser() {
-  if (!recognition) return;
-  // The recognition language is the NODE's, not the chrome's: the commands are
-  // the node's phrasebook, and transcribing Italian speech with a Polish model
-  // produces words — the wrong ones — and looks like "it misunderstands me".
-  recognition.lang = nodeLanguage();
-  saidBox.textContent = t("listening");
-  try { recognition.start(); } catch { /* already listening */ }
+  return t("action.record");
 }
 
 // ── road 1 · the node hears ─────────────────────────────────────────────────
@@ -5080,7 +5182,7 @@ function stopRecording() {
 
 /** The recording to the node, which transcribes it and acts in one request.
  *
- *  `language` is the NODE's, for the same reason `recognition.lang` is: it is
+ *  `language` is the NODE's, because it is
  *  the language the phrases are in. Before this it was not sent at all and the
  *  engine fell through to a default — which used to be a hard-coded "it". */
 async function sendRecording(blob, recordedAt) {
@@ -5105,8 +5207,8 @@ async function sendRecording(blob, recordedAt) {
 
 // ── DETTA IL RESTO (14 novembre, CHNT): la voce che AGGIUNGE a un testo ─────
 //
-// La stessa strada della dettatura di oggi — il riconoscitore del browser, o
-// la registrazione che il nodo trascrive (`/v1/listen`) — ma l'esito è il
+// La stessa strada della dettatura di oggi — la registrazione che il nodo
+// trascrive (`/v1/listen`) — ma l'esito è il
 // TESTO, non un comando: `only=text` chiede al nodo di trascrivere e basta.
 // Sulla strada del nodo si tocca per cominciare e si tocca per finire
 // (`dictateStop`): tenere premuto un bottone dentro una casella a tutto schermo
@@ -5116,19 +5218,6 @@ let DICTATING = null;
 function dictate(lang) {
   if (DICTATING) return DICTATING.promise;
   const said = lang || nodeLanguage();
-  if (SPEECH_ROAD === "browser" && SR) {
-    const once = new SR();
-    once.interimResults = false;
-    once.lang = said;
-    const promise = new Promise((resolve) => {
-      once.onresult = (e) => resolve(e.results[0][0].transcript || "");
-      once.onerror = () => resolve(null);
-      once.onend = () => resolve(null);
-    }).finally(() => { DICTATING = null; });
-    DICTATING = { promise, stop: () => { try { once.stop(); } catch {} } };
-    try { once.start(); } catch { DICTATING = null; return Promise.resolve(null); }
-    return promise;
-  }
   if (SPEECH_ROAD === "node") {
     const promise = (async () => {
       let stream;
@@ -5166,12 +5255,8 @@ window.SG.dictateStop = () => { if (DICTATING) DICTATING.stop(); };
 Object.defineProperty(window.SG, "canDictate", { get: () => SPEECH_ROAD !== "type" });
 Object.defineProperty(window.SG, "dictating", { get: () => Boolean(DICTATING) });
 
-// ── the gesture, whichever road it takes ────────────────────────────────────
-// Hold to record on the node's road, one touch on the browser's: the two are
-// different acts and pretending they are the same would make one of them lie.
-$("rec").addEventListener("click", () => {
-  if (SPEECH_ROAD === "browser") listenInBrowser();
-});
+// ── the gesture ─────────────────────────────────────────────────────────────
+// Hold to record on the node's road.
 for (const event of ["pointerdown"]) {
   $("rec").addEventListener(event, () => {
     if (SPEECH_ROAD === "node") void startRecording();

@@ -23,6 +23,7 @@ server's manual.
 :caption: Working in the field
 
 FIELD-NODE
+VOICE
 ```
 
 **Not written yet:** a day in the trench with StratiField on the phone — opening
