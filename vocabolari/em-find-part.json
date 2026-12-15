@@ -1,0 +1,82 @@
+{
+ "attribution": "Extended Matrix — vocabolario originato in StratiGraph WP3 (CNR-ISPC), deciso da E. Demetrescu il 15 dic 2026; termini dal frasario del task T7.3 (A31) e dalla pratica della Tabella Materiali ICCD, definizioni scritte qui.",
+ "authority": "Extended Matrix",
+ "concepts": [
+  {
+   "altLabels": {
+    "en": [
+     "bases"
+    ],
+    "it": [
+     "fondi"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-part/base",
+   "labels": {
+    "en": "base",
+    "it": "fondo"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "body",
+     "body sherds"
+    ],
+    "it": [
+     "frammento di parete",
+     "pareti"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-part/body",
+   "labels": {
+    "en": "body sherd",
+    "it": "parete"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "handles"
+    ],
+    "it": [
+     "anse"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-part/handle",
+   "labels": {
+    "en": "handle",
+    "it": "ansa"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "rims"
+    ],
+    "it": [
+     "orli"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-part/rim",
+   "labels": {
+    "en": "rim",
+    "it": "orlo"
+   }
+  }
+ ],
+ "fixture": false,
+ "format": 1,
+ "labels": {
+  "en": "Part counted in a bag of finds (rim, base, body, handle — Extended Matrix)",
+  "it": "Parte contata in un sacchetto di reperti (orlo, fondo, parete, ansa — Extended Matrix)"
+ },
+ "languages": [
+  "en",
+  "it"
+ ],
+ "license": "CC BY 4.0",
+ "scheme": "em-find-part",
+ "status": "resolvable",
+ "uri": "https://w3id.org/extendedmatrix/vocab/find-part/"
+}

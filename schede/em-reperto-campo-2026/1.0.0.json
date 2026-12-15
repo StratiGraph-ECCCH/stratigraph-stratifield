@@ -1,0 +1,807 @@
+{
+  "format": "stratigraph-templates/compiled-definition",
+  "format_version": "1",
+  "header": {
+    "id": "em-reperto-campo-2026",
+    "version": "1.0.0",
+    "standard": {
+      "authority": "Extended Matrix",
+      "code": "RA-CAMPO",
+      "version": "2026",
+      "kind": "field_model",
+      "title": {
+        "it": "Reperto — scheda leggera da campo (dai campi minimi ICCD RA)",
+        "en": "Find — light field record (from the minimum fields of ICCD RA)"
+      },
+      "license": "CC BY 4.0",
+      "attribution": "Extended Matrix — StratiGraph WP3, CNR-ISPC; campi derivati dalla normativa ICCD RA (MiC — ICCD)",
+      "source": "Campi minimi della scheda ICCD RA — Reperti Archeologici (MiC — ICCD) ridotti al campo; frasario T7.3 (A32, A34, A36, CARD-2, SFD-2); decisione di E.D. del 15 dic 2026 (MICRO-DM1)",
+      "invented": false
+    },
+    "source_language": "it",
+    "languages": [
+      "it",
+      "en"
+    ],
+    "vocabularies": [
+      {
+        "id": "iccd-ra-materia",
+        "authority": "ICCD",
+        "status": "resolvable",
+        "origin": "external",
+        "uri": "http://dati.beniculturali.it/vocabularies/materia_e_tecnica-ra/def/",
+        "license": "CC BY-SA 3.0 IT",
+        "binding_thes_id": "VC_MTC_RA"
+      },
+      {
+        "id": "em-record-status",
+        "authority": "Extended Matrix",
+        "status": "resolvable",
+        "origin": "originated",
+        "version": "0.1.0",
+        "uri": "https://w3id.org/extendedmatrix/vocab/record-status/",
+        "license": "CC BY 4.0"
+      }
+    ],
+    "digest": "sha256:f954ac4320e3ed821ebf06c40e940045f64c3c18caf0931929cd2cf0d0e9cf90",
+    "datamodel": {
+      "nodes": "1.6.77",
+      "node_registry": "1.6.77",
+      "connections": "1.6.72",
+      "visual_rules": "1.6.69",
+      "qualia": "1.6.27",
+      "translations": "1.35",
+      "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8",
+      "files": {
+        "nodes": {
+          "digest": "sha256:05121d67c62bef33ea5914860786170532f17d59c6f4bbf65424a72eea78db9a",
+          "version": "1.6.77"
+        },
+        "node_registry": {
+          "digest": "sha256:2f2a3f70ebfe8e86c434a5d11b5c9d0ff8f3bc9d88ed65a8071bbe136e597a30",
+          "version": "1.6.77"
+        },
+        "connections": {
+          "digest": "sha256:2be19adb5b6220afdcfc01f94fa8ed1eb82c1a42bdadf82b2d6d7f00390fa608",
+          "version": "1.6.72"
+        },
+        "qualia": {
+          "digest": "sha256:f257d1ea609bb4a85613e305be9429698ed47f23a87acca52688fab630e6314f",
+          "version": "1.6.27"
+        }
+      },
+      "em_ttl": "1.6.40",
+      "s3dgraphy": "1.6.0.dev197",
+      "taken_from": {
+        "git_commit": "11eff1f1fe134078a8dfd089e8cbea8cc66117c1",
+        "git_dirty": false
+      },
+      "snapshot": "registry/s3dgraphy-snapshot.json"
+    },
+    "compiled_by": {
+      "name": "stratigraph-templates",
+      "version": "0.1.0"
+    }
+  },
+  "visual": {
+    "identity": {
+      "human_key": [
+        "numero"
+      ],
+      "pattern": "Reperto {numero}",
+      "unit_field": "numero",
+      "uid": {
+        "policy": "minted_by_creator",
+        "opaque": true,
+        "display": "on_request",
+        "derive_from_human_key": false
+      },
+      "deduplication": "by_human_key_in_context"
+    },
+    "provenance": {
+      "per_field": true,
+      "authors": [
+        "human",
+        "ai"
+      ],
+      "states": [
+        "asserted",
+        "ai_drafted",
+        "human_validated"
+      ],
+      "clock": "s3dgraphy_crdt_field_clock"
+    },
+    "paragraphs": [
+      {
+        "id": "identificazione",
+        "labels": {
+          "it": "Identificazione",
+          "en": "Identification"
+        },
+        "fields": [
+          "numero",
+          "natura",
+          "unita",
+          "dal_sacchetto"
+        ]
+      },
+      {
+        "id": "descrizione",
+        "labels": {
+          "it": "Descrizione",
+          "en": "Description"
+        },
+        "fields": [
+          "oggetto",
+          "materiale",
+          "misure",
+          "stato_conservazione"
+        ]
+      },
+      {
+        "id": "recupero",
+        "labels": {
+          "it": "Recupero",
+          "en": "Recovery"
+        },
+        "fields": [
+          "recupero"
+        ]
+      },
+      {
+        "id": "annotazioni",
+        "labels": {
+          "it": "Osservazioni e documentazione",
+          "en": "Observations and documentation"
+        },
+        "fields": [
+          "osservazioni",
+          "fotografie"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "id": "numero",
+        "paragraph": "identificazione",
+        "type": "identifier",
+        "required": true,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "NUMERO DEL REPERTO",
+          "en": "FIND NUMBER"
+        }
+      },
+      {
+        "id": "natura",
+        "paragraph": "identificazione",
+        "type": "choice",
+        "required": true,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "REPERTO",
+          "en": "FIND"
+        },
+        "options": [
+          {
+            "value": "mobile",
+            "labels": {
+              "it": "MOBILE (SF)",
+              "en": "MOVABLE (SF)"
+            }
+          },
+          {
+            "value": "ricollocato",
+            "labels": {
+              "it": "RICOLLOCATO (RSF)",
+              "en": "REPOSITIONED (RSF)"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unita",
+        "paragraph": "identificazione",
+        "type": "unit_ref_list",
+        "required": true,
+        "repeatable": true,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "UNITÀ",
+          "en": "UNIT"
+        }
+      },
+      {
+        "id": "dal_sacchetto",
+        "paragraph": "identificazione",
+        "type": "text",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "lab",
+        "labels": {
+          "it": "DAL SACCHETTO",
+          "en": "FROM BAG"
+        }
+      },
+      {
+        "id": "oggetto",
+        "paragraph": "descrizione",
+        "type": "text",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "CLASSE O OGGETTO",
+          "en": "CLASS OR OBJECT"
+        }
+      },
+      {
+        "id": "materiale",
+        "paragraph": "descrizione",
+        "type": "term",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "MATERIA",
+          "en": "MATERIAL"
+        },
+        "vocabulary": {
+          "scheme": "iccd-ra-materia"
+        }
+      },
+      {
+        "id": "misure",
+        "paragraph": "descrizione",
+        "type": "quantity_list",
+        "required": false,
+        "repeatable": true,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "MISURE",
+          "en": "MEASUREMENTS"
+        }
+      },
+      {
+        "id": "stato_conservazione",
+        "paragraph": "descrizione",
+        "type": "text",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "STATO DI CONSERVAZIONE",
+          "en": "STATE OF PRESERVATION"
+        }
+      },
+      {
+        "id": "recupero",
+        "paragraph": "recupero",
+        "type": "choice",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "IN SITU O PRELEVATO",
+          "en": "IN SITU OR LIFTED"
+        },
+        "options": [
+          {
+            "value": "in_situ",
+            "labels": {
+              "it": "IN SITU",
+              "en": "IN SITU"
+            }
+          },
+          {
+            "value": "lifted",
+            "labels": {
+              "it": "PRELEVATO",
+              "en": "LIFTED"
+            }
+          }
+        ]
+      },
+      {
+        "id": "osservazioni",
+        "paragraph": "annotazioni",
+        "type": "longtext",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "OSSERVAZIONI",
+          "en": "OBSERVATIONS"
+        }
+      },
+      {
+        "id": "fotografie",
+        "paragraph": "annotazioni",
+        "type": "resource_ref_list",
+        "required": false,
+        "repeatable": true,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "FOTOGRAFIE",
+          "en": "PHOTOGRAPHS"
+        }
+      }
+    ],
+    "sheet": null,
+    "notes": {}
+  },
+  "recipe": {
+    "operations": [
+      "add_node",
+      "update_field",
+      "remove_node",
+      "add_edge",
+      "remove_edge"
+    ],
+    "unit": {
+      "resolve": {
+        "$unit": {
+          "find": {
+            "human_key": [
+              "numero"
+            ],
+            "rule": "by_human_key_in_context"
+          },
+          "create": true
+        }
+      },
+      "steps": [
+        {
+          "emit": {
+            "op": "add_node",
+            "node": {
+              "id": "$unit",
+              "node_type": "$unit.node_type",
+              "name": "$unit.name"
+            }
+          },
+          "when": "created"
+        }
+      ],
+      "name": {
+        "pattern": "Reperto {numero}",
+        "unit_field": "numero"
+      },
+      "node_type": {
+        "decided_by": "natura",
+        "table": {
+          "mobile": {
+            "class": "SpecialFindUnit",
+            "node_type": "SF"
+          },
+          "ricollocato": {
+            "class": "ReusedSpecialFind",
+            "node_type": "RSF"
+          }
+        },
+        "when_empty": "not decided by the definition",
+        "note": "decided when the unit is CREATED: update_field addresses name, description and data.* only, so an existing unit's node_type cannot be changed by an operation of this vocabulary"
+      },
+      "record_status": {
+        "em_json": "data.record_status",
+        "scheme": "em-record-status",
+        "values": [
+          "from_field",
+          "revised"
+        ],
+        "steps": [
+          {
+            "emit": {
+              "op": "update_field",
+              "node_id": "$unit",
+              "field": "data.record_status",
+              "value": "$record.status"
+            },
+            "when": "given"
+          }
+        ]
+      }
+    },
+    "fields": {
+      "numero": {
+        "verdict": "identity",
+        "steps": [],
+        "names": "$unit",
+        "designator": true
+      },
+      "natura": {
+        "verdict": "node_type",
+        "steps": [],
+        "decides": "unit.node_type",
+        "table": {
+          "mobile": {
+            "class": "SpecialFindUnit",
+            "node_type": "SF"
+          },
+          "ricollocato": {
+            "class": "ReusedSpecialFind",
+            "node_type": "RSF"
+          }
+        }
+      },
+      "unita": {
+        "verdict": "edge",
+        "each": true,
+        "resolve": {
+          "$item": {
+            "find": {
+              "human_key": "$item",
+              "kind": null
+            },
+            "when_missing": "not decided by the definition"
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "is_part_of",
+              "source": "$unit",
+              "target": "$item"
+            }
+          }
+        ],
+        "edge": {
+          "canonical": true,
+          "symmetric": false,
+          "reverse": "has_part",
+          "rdf": {
+            "predicate": "http://www.cidoc-crm.org/cidoc-crm/P46i_forms_part_of",
+            "extension": "http://www.cidoc-crm.org/extensions/crmarchaeo/AP21i_is_contained_in",
+            "inverse_extension": "https://w3id.org/em/ontology#reconstructsFrom",
+            "subject": "source",
+            "extension_when": {
+              "target_node_class": [
+                "StratigraphicUnit"
+              ]
+            },
+            "inverse_extension_when": {
+              "source_node_class": [
+                "SpecialFindUnit"
+              ],
+              "target_node_class": [
+                "VirtualSpecialFindUnit"
+              ]
+            }
+          }
+        }
+      },
+      "dal_sacchetto": {
+        "verdict": "property",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "from_container",
+                "description": "$value",
+                "data": {
+                  "property_type": "from_container"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "from_container",
+          "registered_qualia": true
+        }
+      },
+      "oggetto": {
+        "verdict": "property",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "definition",
+                "description": "$value",
+                "data": {
+                  "property_type": "definition"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "definition",
+          "registered_qualia": false
+        }
+      },
+      "materiale": {
+        "verdict": "vocabulary",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "material_type",
+                "description": "$value.concept",
+                "data": {
+                  "property_type": "material_type"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "material_type",
+          "registered_qualia": true
+        },
+        "scheme": "iccd-ra-materia"
+      },
+      "misure": {
+        "verdict": "property",
+        "each": true,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "$item.qualia",
+                "description": "$item.value",
+                "data": {
+                  "property_type": "$item.qualia",
+                  "units": "$item.unit"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "per_item_from": "$item.qualia",
+          "box": "measurements",
+          "accepts": [
+            "length",
+            "width",
+            "height",
+            "thickness",
+            "diameter",
+            "weight"
+          ]
+        }
+      },
+      "stato_conservazione": {
+        "verdict": "property",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "conservation_state",
+                "description": "$value",
+                "data": {
+                  "property_type": "conservation_state"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "conservation_state",
+          "registered_qualia": true
+        }
+      },
+      "recupero": {
+        "verdict": "property",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "recovery_state",
+                "description": "$value",
+                "data": {
+                  "property_type": "recovery_state"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "recovery_state",
+          "registered_qualia": true
+        }
+      },
+      "osservazioni": {
+        "verdict": "property",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "observations",
+                "description": "$value",
+                "data": {
+                  "property_type": "observations"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$unit",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "observations",
+          "registered_qualia": false
+        }
+      },
+      "fotografie": {
+        "verdict": "node",
+        "each": true,
+        "resolve": {
+          "$node": {
+            "find": {
+              "node_type": "document",
+              "any": [
+                {
+                  "name": "$item"
+                },
+                {
+                  "url": "$item"
+                }
+              ]
+            },
+            "create": true,
+            "when_missing": "created by url, never by name: a document is numbered by the door"
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$node",
+                "node_type": "document",
+                "name": "$item",
+                "data": {
+                  "url": "$item"
+                }
+              }
+            },
+            "when": "created"
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_documentation",
+              "source": "$unit",
+              "target": "$node"
+            }
+          }
+        ],
+        "node": {
+          "class": "DocumentNode",
+          "node_type": "document"
+        },
+        "edge": {
+          "canonical": true,
+          "symmetric": false,
+          "reverse": "is_documentation_of",
+          "rdf": {
+            "predicate": "http://www.cidoc-crm.org/cidoc-crm/P70i_is_documented_in",
+            "subject": "source"
+          }
+        }
+      }
+    },
+    "anchors": {},
+    "open": []
+  }
+}

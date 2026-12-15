@@ -1,0 +1,74 @@
+{
+ "attribution": "Extended Matrix — vocabolario originato in StratiGraph WP3 (CNR-ISPC), deciso da E. Demetrescu il 15 dic 2026; termini dal frasario del task T7.3 (stratigraph-templates phrasebook/phrases.csv, A37–A42, S5), definizioni scritte qui.",
+ "authority": "Extended Matrix",
+ "concepts": [
+  {
+   "concept": "https://w3id.org/extendedmatrix/vocab/sample-analysis/flotation",
+   "labels": {
+    "en": "flotation",
+    "it": "flottazione"
+   }
+  },
+  {
+   "altLabels": {
+    "it": [
+     "analisi micromorfologica"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/sample-analysis/micromorphology",
+   "labels": {
+    "en": "micromorphology",
+    "it": "micromorfologia"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "palynology",
+     "pollen analysis"
+    ],
+    "it": [
+     "analisi polliniche",
+     "palinologia"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/sample-analysis/pollen",
+   "labels": {
+    "en": "pollen",
+    "it": "pollini"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "C14",
+     "radiocarbon dating"
+    ],
+    "it": [
+     "C14",
+     "datazione al radiocarbonio",
+     "datazione radiocarbonica"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/sample-analysis/radiocarbon",
+   "labels": {
+    "en": "radiocarbon",
+    "it": "radiocarbonio"
+   }
+  }
+ ],
+ "fixture": false,
+ "format": 1,
+ "labels": {
+  "en": "Planned analysis of a sample (flotation, radiocarbon, micromorphology, pollen — Extended Matrix)",
+  "it": "Analisi prevista per un campione (flottazione, radiocarbonio, micromorfologia, pollini — Extended Matrix)"
+ },
+ "languages": [
+  "en",
+  "it"
+ ],
+ "license": "CC BY 4.0",
+ "scheme": "em-sample-analysis",
+ "status": "resolvable",
+ "uri": "https://w3id.org/extendedmatrix/vocab/sample-analysis/"
+}

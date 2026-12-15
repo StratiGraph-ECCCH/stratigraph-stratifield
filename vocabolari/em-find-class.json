@@ -1,0 +1,57 @@
+{
+ "attribution": "Extended Matrix — vocabolario originato in StratiGraph WP3 (CNR-ISPC), deciso da E. Demetrescu il 15 dic 2026; termini dal frasario del task T7.3 (A31–A36, CARD-2, SFD-2), definizioni scritte qui.",
+ "authority": "Extended Matrix",
+ "concepts": [
+  {
+   "altLabels": {
+    "en": [
+     "faunal remains"
+    ],
+    "it": [
+     "frammenti ossei animali",
+     "ossa animali"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-class/animal_bone",
+   "labels": {
+    "en": "animal bone",
+    "it": "osso animale"
+   }
+  },
+  {
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-class/glass",
+   "labels": {
+    "en": "glass",
+    "it": "vetro"
+   }
+  },
+  {
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-class/metal",
+   "labels": {
+    "en": "metal",
+    "it": "metallo"
+   }
+  },
+  {
+   "concept": "https://w3id.org/extendedmatrix/vocab/find-class/pottery",
+   "labels": {
+    "en": "pottery",
+    "it": "ceramica"
+   }
+  }
+ ],
+ "fixture": false,
+ "format": 1,
+ "labels": {
+  "en": "Class of the finds counted in a bag (pottery, glass, metal, animal bone — Extended Matrix)",
+  "it": "Classe dei reperti contati in un sacchetto (ceramica, vetro, metallo, osso animale — Extended Matrix)"
+ },
+ "languages": [
+  "en",
+  "it"
+ ],
+ "license": "CC BY 4.0",
+ "scheme": "em-find-class",
+ "status": "resolvable",
+ "uri": "https://w3id.org/extendedmatrix/vocab/find-class/"
+}

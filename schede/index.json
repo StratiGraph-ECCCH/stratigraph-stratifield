@@ -48,15 +48,115 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.74",
-            "connections": "1.6.70",
-            "qualia": "1.6.26",
-            "em_ttl": "1.6.39",
-            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
           }
         }
       },
       "latest": "0.3.0"
+    },
+    "em-campione-2026": {
+      "versions": {
+        "1.0.0": {
+          "path": "em-campione-2026/1.0.0.json",
+          "digest": "sha256:e537bd474ee7b0d8cdf9203c3578e8bb6af6f57f44c80009d7b0aa47a4ad7690",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "CAMPIONE",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.76",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:32b96fdc227865dd487768d18736698d9a1f57b04ceb470ded35e3e48135fa7c"
+          }
+        },
+        "1.0.1": {
+          "path": "em-campione-2026/1.0.1.json",
+          "digest": "sha256:4fcfd00681e444c58b625fb33748cd9f9c8d1f36fa9899f52bfc4c43adf31b42",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "CAMPIONE",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+          }
+        }
+      },
+      "latest": "1.0.1"
+    },
+    "em-reperto-campo-2026": {
+      "versions": {
+        "1.0.0": {
+          "path": "em-reperto-campo-2026/1.0.0.json",
+          "digest": "sha256:f954ac4320e3ed821ebf06c40e940045f64c3c18caf0931929cd2cf0d0e9cf90",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "RA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+          }
+        }
+      },
+      "latest": "1.0.0"
+    },
+    "em-sacchetto-campo-2026": {
+      "versions": {
+        "1.0.0": {
+          "path": "em-sacchetto-campo-2026/1.0.0.json",
+          "digest": "sha256:24fc6d994190484439100d16b1fd8663e73fc66ec278e36199ee468e8e872565",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "TMA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.76",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:32b96fdc227865dd487768d18736698d9a1f57b04ceb470ded35e3e48135fa7c"
+          }
+        },
+        "1.1.0": {
+          "path": "em-sacchetto-campo-2026/1.1.0.json",
+          "digest": "sha256:357f838469c98193e984b63d6b98a9f44638abb17457befaf96aeaefd415e04f",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "TMA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+          }
+        }
+      },
+      "latest": "1.1.0"
     },
     "es-ue-demo-2026": {
       "versions": {
@@ -121,11 +221,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.74",
-            "connections": "1.6.70",
-            "qualia": "1.6.26",
-            "em_ttl": "1.6.39",
-            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
           }
         }
       },
@@ -143,11 +243,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.74",
-            "connections": "1.6.70",
-            "qualia": "1.6.26",
-            "em_ttl": "1.6.39",
-            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
           }
         }
       },
@@ -339,15 +439,32 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.74",
-            "connections": "1.6.70",
-            "qualia": "1.6.26",
-            "em_ttl": "1.6.39",
-            "digest": "sha256:28e730b59f264dd41c4e9c15850ff8cf584af012edf2d664f11c5522dfb8f0f6"
+            "nodes": "1.6.76",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:32b96fdc227865dd487768d18736698d9a1f57b04ceb470ded35e3e48135fa7c"
+          }
+        },
+        "6.0.0": {
+          "path": "iccd-us-2021/6.0.0.json",
+          "digest": "sha256:85d7300b060095d7a4719d5c6568a2e883480ab4a7763baf00421b8f50ac7aad",
+          "standard": {
+            "authority": "ICCD",
+            "code": "US",
+            "version": "2021",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
           }
         }
       },
-      "latest": "5.0.0"
+      "latest": "6.0.0"
     }
   }
 }
