@@ -28,6 +28,7 @@ Uso:
 
     .venv/bin/python scripts/misura_frasario.py              # il frasario v0.1
     .venv/bin/python scripts/misura_frasario.py --csv out.csv  # …e riga per riga
+    .venv/bin/python scripts/misura_frasario.py --cancello     # exit 1 se ce n'è una sbagliata
     .venv/bin/python scripts/misura_frasario.py --t73        # il banco T7.3
     .venv/bin/python scripts/misura_frasario.py --t73 --conta
     .venv/bin/python scripts/misura_frasario.py --t73 --attese
@@ -143,7 +144,14 @@ def measure_phrasebook(phrase: Dict[str, Any]) -> Dict[str, Any]:
             "verdict": verdict, "text": phrase["text"]}
 
 
-def main_phrasebook(csv_out: Optional[str]) -> int:
+#: IL CANCELLO DEL RILASCIO (`./em.sh devrel`, 18 dic 2026): le frasi in cui
+#: le regole riempiono una chiamata con uno strumento che la frase NON
+#: dichiara. È l'unico esito che scrive la cosa sbagliata senza chiedere: il
+#: centralino che sbaglia famiglia propone una scelta chiusa e si ferma.
+WRONG = ("regole, strumento sbagliato",)
+
+
+def main_phrasebook(csv_out: Optional[str], gate: bool = False) -> int:
     from app import frasario
 
     rows = [measure_phrasebook(p) for p in frasario.phrases() if p.get("text")]
@@ -168,7 +176,9 @@ def main_phrasebook(csv_out: Optional[str]) -> int:
             writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
-    return 0
+    wrong = sum(total[v] for v in WRONG)
+    print(f"\nsbagliate: {wrong}  ({' + '.join(WRONG)})")
+    return 1 if gate and wrong else 0
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -176,12 +186,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--t73", action="store_true",
                     help="il banco T7.3 delle regole della scrivania")
     ap.add_argument("--csv", default="", help="il frasario v0.1, riga per riga")
+    ap.add_argument("--cancello", action="store_true",
+                    help="esce con 1 se una frase è sbagliata (il cancello di ./em.sh devrel)")
     ap.add_argument("--conta", action="store_true", help="non riscrive il CSV")
     ap.add_argument("--attese", action="store_true",
                     help="riscrive gli attesi da ciò che fa oggi")
     args = ap.parse_args(argv)
     if not args.t73:
-        return main_phrasebook(args.csv or None)
+        return main_phrasebook(args.csv or None, gate=args.cancello)
 
     reg = registry()
     with FRASI.open(encoding="utf-8", newline="") as fh:

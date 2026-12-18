@@ -269,14 +269,33 @@ non costruisce niente. Una spinta sul ramo chiede se la versione di
 `pyproject.toml` ha già la sua immagine; se no la costruisce, la pubblica e
 mette il tag `v<semver>` sul commit del ramo.
 
-Il gesto di rilascio, in tre righe:
+Il gesto di rilascio è un comando (18 dic 2026, sul modello di EMStudio):
 
 ```
-# 1. su main: alza `version` in pyproject.toml, committa, spingi
+./em.sh devrel --dry-run      # i cancelli e cosa farebbe, senza scrivere niente
+./em.sh devrel                # la dev successiva (1.6.0.dev4 → 1.6.0.dev5)
+./em.sh devrel 1.6.0.dev7     # una versione precisa
+```
+
+Stampa ramo, versione attuale → nuova, il tag `v<semver>`, il pin di
+s3dgraphy; poi i **cancelli**, in quest'ordine, e si ferma al primo che non
+passa dicendo perché: working tree pulito per i file tracciati; main =
+origin/main; la s3dgraphy richiesta da `pyproject.toml` è su PyPI; `pytest`
+verde; frasario con 0 sbagliate (`scripts/misura_frasario.py --cancello`); il
+tag non esiste già. Poi chiede conferma (o `--yes`), conta alla rovescia, e fa
+a mano ciò che prima si faceva in tre passi — che restano qui come spiegazione
+di che cosa fa:
+
+```
+# 1. su main: alza `version` in pyproject.toml E `__version__` in app/main.py, committa, spingi
 git push origin main
 # 2. porta il ramo a main, solo fast-forward (niente force push: se rifiuta, il ramo ha divergito)
 git push origin main:stratifield_v1.6dev
+# 3. il workflow `immagine` costruisce, pubblica su GHCR e mette il tag v<semver>
 ```
+
+Il comando aspetta il workflow (`gh run watch`), controlla che il tag sia
+arrivato su origin e dice dove sta l'immagine. `./em.sh help devrel` per tutto.
 
 Un tag `v*` spinto a mano costruisce ancora (e deve coincidere con la versione
 di `pyproject.toml`); il lancio a mano (`workflow_dispatch`) resta.
