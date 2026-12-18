@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
@@ -87,11 +87,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
@@ -126,11 +126,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
@@ -165,11 +165,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
@@ -238,11 +238,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
@@ -260,11 +260,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
@@ -473,11 +473,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.77",
-            "connections": "1.6.72",
-            "qualia": "1.6.27",
-            "em_ttl": "1.6.40",
-            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+            "nodes": "1.6.78",
+            "connections": "1.6.74",
+            "qualia": "1.6.28",
+            "em_ttl": "1.6.41",
+            "digest": "sha256:fc539cbfa274b99b607b18c2f818208e5cf735644ad24a7c2380e6b398a4321e"
           }
         }
       },
