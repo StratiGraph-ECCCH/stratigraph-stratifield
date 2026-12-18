@@ -268,7 +268,8 @@ def test_no_standard_is_named_in_the_sheet(name):
     Confine di parola (la terza forza), sul codice senza commenti: la prosa che
     racconta SEQUENZA FISICA non la usa."""
     code = sorgenti.senza_prosa((WEB / name).read_text(encoding="utf-8"))
-    assert _named(_without_own_routes(code), _standard_words()) == []
+    words = _standard_words()
+    assert _named(_without_own_routes(code, words), words) == []
 
 
 def _own_route_segments():
@@ -283,7 +284,7 @@ def _own_route_segments():
     return out
 
 
-def _without_own_routes(code: str) -> str:
+def _without_own_routes(code: str, words) -> str:
     """Il codice senza le chiamate alle rotte del nodo, e SOLO quelle: un
     `/numero?detto=` è la rotta `/v1/schede/{id}/numero`; lo stesso `numero`
     come chiave di un valore (`values["numero"]`) resta e il test lo vede.
@@ -291,7 +292,7 @@ def _without_own_routes(code: str) -> str:
     Dal 18 dicembre 2026: `numero` è diventato anche l'id di un campo (il
     reperto e il campione di campo, stratigraph-templates 66fa364), e la rotta
     del 18 (`numberOf`, il nome dell'unità come è scritto) lo nominava."""
-    for seg in sorted(_own_route_segments() & _standard_words()):
+    for seg in sorted(_own_route_segments() & set(words)):
         code = re.sub(rf"/{re.escape(seg)}(?=[?/`'\"])", "/", code)
     return code
 
@@ -300,8 +301,8 @@ def test_an_own_route_is_not_a_standard_but_a_field_key_still_is():
     """La guardia sopra non perde il morso togliendo le rotte."""
     words = {"numero"}
     assert "numero" in _own_route_segments()
-    assert _named(_without_own_routes("fetch(`/numero?detto=${x}`)"), words) == []
-    assert _named(_without_own_routes('const n = values["numero"];'), words) == ["numero"]
+    assert _named(_without_own_routes("fetch(`/numero?detto=${x}`)", words), words) == []
+    assert _named(_without_own_routes('const n = values["numero"];', words), words) == ["numero"]
 
 
 def test_that_the_standard_detector_actually_detects():
