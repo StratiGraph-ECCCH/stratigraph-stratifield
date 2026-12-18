@@ -68,10 +68,24 @@ def test_the_node_runs_the_datamodel_with_the_field_and_serves_iccd_5():
     dm = pathlib.Path(s3dgraphy.__file__).parent / "JSON_config"
     qualia = json.loads((dm / "em_qualia_types.json").read_text(encoding="utf-8"))
     assert "reading_condition" in json.dumps(qualia), "s3dgraphy senza data.reading_condition"
+    # Legati alla FONTE, non a un numero scritto il 4 dicembre: la versione
+    # servita è l'ultima dello snapshot vendorizzato (`schede/index.json`), e
+    # deve essere almeno la 5.0.0, la prima con COLORE come lista di letture;
+    # il pin del pyproject è quello che c'è, e deve essere almeno dev158, la
+    # prima s3dgraphy con `data.reading_condition`.
+    import re
+
+    from packaging.version import Version
     scheda = reference_scheda()
-    assert (scheda.id, scheda.version) == ("iccd-us-2021", "5.0.0")
+    index = json.loads((ROOT / "schede" / "index.json").read_text(encoding="utf-8"))
+    assert scheda.id == "iccd-us-2021"
+    assert scheda.version == index["schede"]["iccd-us-2021"]["latest"]
+    assert Version(scheda.version) >= Version("5.0.0")
     assert scheda.field("colore")["type"] == "term_list"
-    assert '"s3dgraphy>=1.6.0.dev158"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    pin = re.search(r'"s3dgraphy>=([^"]+)"',
+                    (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pin, "pyproject.toml senza il pin di s3dgraphy"
+    assert Version(pin.group(1)) >= Version("1.6.0.dev158")
 
 
 # ── 1 · la scrittura e la rilettura ─────────────────────────────────────────

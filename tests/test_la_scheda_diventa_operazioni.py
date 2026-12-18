@@ -189,12 +189,18 @@ def test_the_generator_is_pure_and_speaks_the_five_operations():
 
 
 def test_verdict_none_produces_NO_operation():
-    """B6: `ente_responsabile` «si compila e si stampa ma NON entra nel grafo»."""
-    plan = O.plan(iccd(), {"ente_responsabile": "Univ. Tuscia",
-                           "campionature": "CE26/M/14"},
-                  number="12", section={}, ts=TS, create=True)
+    """B6: `ente_responsabile` «si compila e si stampa ma NON entra nel grafo».
+
+    I campi senza operazione si leggono dalla RICETTA della scheda servita, non
+    da una lista scritta qui: CAMPIONATURE era `none` fino alla 5.0.0 e dalla
+    6.0.0 (MICRO-DM1, il campione nodo a sé) crea un SampleNode."""
+    none = {fid for fid, e in (iccd().recipe.get("fields") or {}).items()
+            if e.get("verdict") == "none"}
+    assert "ente_responsabile" in none
+    values = {fid: f"Univ. Tuscia {fid}" for fid in sorted(none)}
+    plan = O.plan(iccd(), values, number="12", section={}, ts=TS, create=True)
     assert plan.written == []
-    assert set(plan.silent) == {"ente_responsabile", "campionature"}
+    assert set(plan.silent) == none
     assert "Univ. Tuscia" not in json.dumps(plan.ops)
 
 

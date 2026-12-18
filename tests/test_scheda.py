@@ -36,6 +36,37 @@ have_templates = pytest.mark.skipif(
     reason="stratigraph-templates non è accanto a questo checkout")
 
 
+def templates_own_reading():
+    """Ciò che `stratigraph-templates` legge delle SUE definizioni, letto col
+    SUO Python (`.venv` accanto, `PYTHONPATH=src`, come fa `sync-schede.sh`):
+    `{id: {"fields": n, "counts": {...}}}` per ogni `templates/<id>/`.
+
+    È la misura incrociata senza importare il formato in questo processo
+    (`test_this_module_does_not_import_stratigraph_templates`) e senza numeri
+    scritti qui: quando templates aggiunge una scheda o sposta un marcatore,
+    le due parti si confrontano sul dato di oggi, non su quello di settembre."""
+    import subprocess
+
+    repo = TEMPLATES.parent
+    py = repo / ".venv" / "bin" / "python"
+    if not py.is_file():
+        pytest.skip("stratigraph-templates è accanto ma senza il suo .venv")
+    code = (
+        "import json, pathlib, sys\n"
+        "from stratigraph_templates.loader import load_template\n"
+        "out = {}\n"
+        "for p in sorted(pathlib.Path(sys.argv[1]).iterdir()):\n"
+        "    if (p / 'template.yaml').is_file():\n"
+        "        t = load_template(p / 'template.yaml')\n"
+        "        out[p.name] = {'fields': len(t.fields), 'counts': t.recorded_in_counts()}\n"
+        "print(json.dumps(out))\n")
+    done = subprocess.run([str(py), "-c", code, str(TEMPLATES)], capture_output=True,
+                          text=True, env={"PYTHONPATH": str(repo / "src"),
+                                          "PATH": "/usr/bin:/bin"}, timeout=120)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
 # ── 0 · una definizione minima, scritta qui ─────────────────────────────────
 
 def minimal(**over):
@@ -352,16 +383,18 @@ def test_no_variable_means_THE_VENDORED_COPY_since_2026_10_19():
     """ERA «nessuna directory = nessuna scheda», e si è rovesciato.
 
     Le schede compilate stanno nel repository (`schede/`, `sync-schede.sh`) e
-    viaggiano nell'immagine. Senza la variabile il nodo serve quelle — le cinque
-    vendorate (tre al rilascio; IAA-DANA dal 2026-09-28, DAI iDAI.field dal
-    2026-10-26), compilate, con la loro ricetta."""
+    viaggiano nell'immagine. Senza la variabile il nodo serve quelle — TUTTE
+    quelle che l'indice vendorato dichiara (cinque fino al 15 dicembre 2026,
+    poi il campione, il reperto e il sacchetto di campo), compilate, con la
+    loro ricetta. L'elenco si legge dall'indice, non da una lista scritta qui."""
     assert schede.schede_dir({}) == schede.VENDORED_DIR
+    index = json.loads((schede.VENDORED_DIR / "index.json").read_text(encoding="utf-8"))
     found = {s.id: s for s in schede.available({})}
-    assert set(found) == {"iccd-us-2021", "es-ue-demo-2026", "hu-rl-demo-2026",
-                          "iaa-dana-locus-2026", "dai-idaifield-layer-2026"}
+    assert set(found) == set(index["schede"])
+    assert {"iccd-us-2021", "es-ue-demo-2026", "hu-rl-demo-2026",
+            "iaa-dana-locus-2026", "dai-idaifield-layer-2026"} <= set(found)
     assert all(s.compiled and s.recipe for s in found.values())
     # la più recente che l'indice vendorato dichiara, non un numero scritto qui
-    index = json.loads((schede.VENDORED_DIR / "index.json").read_text(encoding="utf-8"))
     assert found["iccd-us-2021"].version == index["schede"]["iccd-us-2021"]["latest"]
 
 
@@ -520,13 +553,16 @@ def test_the_three_real_definitions_are_servable():
     """
     env = {schede.SCHEDE_DIR_VARIABLE: str(TEMPLATES)}
     found = {s.id: s for s in schede.available(env)}
-    assert set(found) == {"iccd-us-2021", "es-ue-demo-2026", "hu-rl-demo-2026",
-                          "iaa-dana-locus-2026", "dai-idaifield-layer-2026"}
-    assert len(found["iccd-us-2021"].fields) == 59
-    assert len(found["es-ue-demo-2026"].fields) == 15
-    assert len(found["hu-rl-demo-2026"].fields) == 6
-    assert len(found["iaa-dana-locus-2026"].fields) == 45
-    assert len(found["dai-idaifield-layer-2026"].fields) == 44
+    there = templates_own_reading()
+    # quelle che templates ha, più quelle che vivono SOLO qui (IAA-DANA)
+    index = json.loads((schede.VENDORED_DIR / "index.json").read_text(encoding="utf-8"))
+    only_here = {i for i, e in index["schede"].items() if e.get("only_here")}
+    assert set(found) == set(there) | only_here
+    # le cinque storiche ci sono ancora: una che sparisce di là è una regressione
+    assert {"iccd-us-2021", "es-ue-demo-2026", "hu-rl-demo-2026",
+            "iaa-dana-locus-2026", "dai-idaifield-layer-2026"} <= set(found)
+    for sid, read in there.items():
+        assert len(found[sid].fields) == read["fields"], sid
     # la prima SENZA foglio: il modulo non riceve la chiave, e la vista Campi lo dice
     assert "sheet" not in found["dai-idaifield-layer-2026"].for_browser("de")
 
@@ -538,14 +574,14 @@ def test_the_counts_agree_with_the_repository_that_owns_them():
     se le due parti divergono, una delle due sta leggendo male il marcatore."""
     env = {schede.SCHEDE_DIR_VARIABLE: str(TEMPLATES)}
     found = {s.id: s for s in schede.available(env)}
-    # 2026-09-24: da 8 a 25 campi da trincea, perche' il field assistant ha
-    # imparato le parole che mancavano (`definizione`, quote, misure, colore,
-    # consistenza) e le dodici caselle dei rapporti — coperte da `relate_su`
-    # dal 21 settembre — sono state finalmente marcate LA'.
-    assert found["iccd-us-2021"].counts() == {"unknown": 31, "trench": 25,
-                                              "lab": 3}
-    assert found["es-ue-demo-2026"].counts() == {"unknown": 0, "trench": 14,
-                                                 "lab": 1}
+    # Fino al 15 dicembre 2026 qui c'erano i numeri (ICCD 31/25/3, ES 0/14/1),
+    # copiati da `test_recorded_in.py` di là; adesso templates non li scrive
+    # più e la misura si fa davvero: ciò che QUESTO adattatore legge del
+    # marcatore contro ciò che ne legge il formato, scheda per scheda.
+    there = templates_own_reading()
+    assert there, "templates senza definizioni"
+    for sid, read in there.items():
+        assert found[sid].counts() == read["counts"], sid
 
 
 @have_templates
@@ -556,10 +592,12 @@ def test_the_sheets_give_a_phone_three_different_forms():
     env = {schede.SCHEDE_DIR_VARIABLE: str(TEMPLATES)}
     found = {s.id: s for s in schede.available(env)}
     sizes = {i: len(s.trench_fields()) for i, s in found.items()}
-    assert sizes == {"iccd-us-2021": 25, "es-ue-demo-2026": 14,
-                     "hu-rl-demo-2026": 4, "iaa-dana-locus-2026": 20,
-                     "dai-idaifield-layer-2026": 1}, sizes
-    assert len(set(sizes.values())) == len(sizes)
+    # il numero di ciascuna è quello che il formato stesso conta (non scritto qui)…
+    for sid, read in templates_own_reading().items():
+        assert sizes[sid] == read["counts"]["trench"], (sid, sizes)
+    # …e il fatto che il test custodisce: nessuna coppia di schede dà al
+    # telefono lo stesso modulo
+    assert len(set(sizes.values())) == len(sizes), sizes
 
 
 @have_templates

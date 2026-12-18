@@ -14,7 +14,9 @@ il campo se lo porta scritto.
 
 * **`AuthorAINode`** — misurato: `s3dgraphy.mappings.authoring.target_groups()`
   dichiara **32 target**, e uno è `{"cidoc": "E39 Actor", "em_type":
-  "AuthorAINode", "label": "AI Author"}`. Un autore AI è già un attore del
+  "AuthorAINode", "label": "AI Author"}` (dal MICRO-PT54 di s3Dgraphy, dev197,
+  è un candidato più stretto di E39, offerto e non scelto da solo:
+  `em_candidates`, non `em_type`). Un autore AI è già un attore del
   datamodel: non serve un tipo di nodo nuovo, che è ciò che il recinto vieta.
 * **L'orologio del CRDT è per CAMPO** — `Clock(ts, by)`, e
   `field_clocks` tiene un orologio per ogni campo. L'autorialità sta allo

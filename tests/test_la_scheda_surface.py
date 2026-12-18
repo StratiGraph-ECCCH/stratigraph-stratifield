@@ -337,11 +337,22 @@ def test_the_phone_subset_of_the_real_sheet_is_twentyfive_not_fiftynine(
 
     doc = TestClient(app).get("/v1/schede/iccd-us-2021?lang=it").json()
     trench = [f for f in doc["fields"] if f["recorded_in"] == "trench"]
-    assert len(doc["fields"]) == 59
-    assert len(trench) == 25
-
     senza = [f for f in doc["fields"] if f["recorded_in"] == "unknown"]
-    assert len(senza) == 31
+    # I numeri sono quelli della DEFINIZIONE servita, letti dal suo file e non
+    # scritti qui (25 fino alla 5.0.0; 26 dalla 6.0.0, quando CAMPIONATURE è
+    # diventata una casella da trincea, MICRO-DM3): si conta ciò che la rotta
+    # restituisce e lo si confronta col dato.
+    from app import scheda as schede
+    served = schede.find("iccd-us-2021", {"STRATIGRAPH_SCHEDE_DIR": str(TEMPLATES)})
+    said = (json.loads(pathlib.Path(served.path).read_text(encoding="utf-8"))
+            if served.compiled else None)
+    declared = (said or {}).get("visual", {}).get("fields") or [
+        {"recorded_in": f.get("recorded_in", "unknown")} for f in served.fields]
+    assert len(doc["fields"]) == len(declared) == 59
+    assert len(trench) == sum(1 for f in declared if f.get("recorded_in") == "trench")
+    assert len(senza) == sum(1 for f in declared
+                             if (f.get("recorded_in") or "unknown") == "unknown")
+    assert 0 < len(trench) < len(doc["fields"]) and senza
     assert not [f for f in senza if f in trench], (
         "un campo senza marcatore è finito fra quelli da trincea")
 

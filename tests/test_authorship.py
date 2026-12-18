@@ -74,11 +74,22 @@ def test_an_ai_author_is_an_actor_the_datamodel_already_declares():
         f"s3Dgraphy dichiara i nodi {running}, la scheda compilata è stata "
         f"verificata contro {declared}: ricompila e rivendora (sync-schede.sh)")
 
+    # Dal MICRO-PT54 di s3Dgraphy (dev197) `AuthorAINode` è un tipo PIÙ
+    # STRETTO di E39: il catalogo lo offre fra i candidati della classe e non lo
+    # sceglie da solo (`em_type` è None, `cidoc_direct` vero). Il fatto che il
+    # test custodisce non cambia: l'autore AI è un E39 Actor che il datamodel
+    # già dichiara, e lo si legge dai candidati invece che dal tipo scelto.
+    from s3dgraphy.mappings.authoring import cidoc_index
+
     targets = [t for g in target_groups() for t in g["targets"]]
-    ai = [t for t in targets if t.get("em_type") == authorship.AI_AUTHOR_NODE_TYPE]
+    ai = [t for t in targets
+          if authorship.AI_AUTHOR_NODE_TYPE in (t.get("em_candidates") or [])]
     assert len(ai) == 1
-    assert ai[0]["label"] == "AI Author"
     assert ai[0]["cidoc"] == "E39 Actor"
+    declared_ai = [c for c in cidoc_index()["classes"]["E39 Actor"]
+                   if c["em_type"] == authorship.AI_AUTHOR_NODE_TYPE]
+    assert len(declared_ai) == 1
+    assert declared_ai[0]["label"] == "AI Author"
 
 
 def test_the_authorship_key_collides_with_nothing_the_crdt_reserves():
