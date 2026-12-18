@@ -115,9 +115,26 @@
             "em_ttl": "1.6.40",
             "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
           }
+        },
+        "1.0.1": {
+          "path": "em-reperto-campo-2026/1.0.1.json",
+          "digest": "sha256:234754bc3e9c143fa76e450296094e971c86c69229d4a0d42c988b726ac38082",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "RA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.77",
+            "connections": "1.6.72",
+            "qualia": "1.6.27",
+            "em_ttl": "1.6.40",
+            "digest": "sha256:2167b05aefdbed08f5b84347ebfb1b7eb8b28b62a2956e4a85e39e071587a6d8"
+          }
         }
       },
-      "latest": "1.0.0"
+      "latest": "1.0.1"
     },
     "em-sacchetto-campo-2026": {
       "versions": {
