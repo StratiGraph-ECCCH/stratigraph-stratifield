@@ -27,12 +27,17 @@ on:
   push:
     tags:
       - 'v*'
-    # L'INTEGRAZIONE CONTINUA (31 ott 2026, E.D.): ogni spinta su main chiede
-    # «la versione di pyproject.toml ha già la sua immagine?». Se no, la fa, la
-    # pubblica e mette il tag. Cambiare la versione È rilasciare: nessun passo a
-    # mano da ricordare. Una spinta che non cambia la versione non fa niente.
+    # L'INTEGRAZIONE CONTINUA (31 ott 2026, E.D.): ogni spinta sul ramo di
+    # sviluppo chiede «la versione di pyproject.toml ha già la sua immagine?».
+    # Se no, la fa, la pubblica e mette il tag. Una spinta che non cambia la
+    # versione non fa niente.
+    #
+    # MAI DA MAIN (16 dic 2026, E.D.): come s3Dgraphy rilascia da
+    # `s3dgraphy_v1.6dev`, StratiField rilascia da `stratifield_v1.6dev`. Su main
+    # si lavora; rilasciare è portare il ramo a main con un fast-forward
+    # (`git push origin main:stratifield_v1.6dev`), dopo aver alzato la versione.
     branches:
-      - main
+      - stratifield_v1.6dev
   workflow_dispatch:
     inputs:
       s3dgraphy_version:
@@ -52,7 +57,7 @@ permissions:
 jobs:
   # ── C'È GIÀ? ─────────────────────────────────────────────────────────────
   # La versione detta in semver (1.6.0.dev45 → 1.6.0-dev.45) e se il suo tag
-  # esiste. Su un tag si costruisce sempre; su main solo se il tag manca.
+  # esiste. Su un tag si costruisce sempre; sul ramo solo se il tag manca.
   decidi:
     runs-on: ubuntu-latest
     outputs:
@@ -252,10 +257,12 @@ jobs:
           ./scripts/verifica-tirata-anonima.sh \
             "$(echo 'ghcr.io/${{ github.repository }}' | tr '[:upper:]' '[:lower:]'):${{ needs.decidi.outputs.versione }}"
 
-      # IL TAG DOPO L'IMMAGINE, e solo da main: un tag messo con il token del
-      # workflow non fa ripartire questo stesso workflow, quindi l'immagine si
-      # costruisce una volta sola. Se l'immagine fallisce, il tag non c'è, e la
-      # prossima spinta ci riprova.
+      # IL TAG DOPO L'IMMAGINE, e solo da una spinta sul ramo (o a mano): un tag
+      # messo con il token del workflow non fa ripartire questo stesso
+      # workflow, quindi l'immagine si costruisce una volta sola. Il tag va su
+      # HEAD del checkout, cioè `github.sha`: il commit del ramo che ha
+      # costruito l'immagine, non main. Se l'immagine fallisce, il tag non
+      # c'è, e la prossima spinta ci riprova.
       - name: Il tag della versione
         if: github.ref_type != 'tag'
         run: |

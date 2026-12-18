@@ -262,12 +262,24 @@ to the one client that would use it.
 
 ## L'immagine, e il passo che nessun workflow può fare
 
-L'immagine si pubblica su GHCR **su tag**, con
-`.github/workflows/immagine.yml`. Su ogni release:
+L'immagine si pubblica su GHCR con `.github/workflows/immagine.yml`, **dal
+ramo di sviluppo `stratifield_v1.6dev`, mai da main** (16 dic 2026, la stessa
+regola di s3Dgraphy, che rilascia da `s3dgraphy_v1.6dev`). Una spinta su main
+non costruisce niente. Una spinta sul ramo chiede se la versione di
+`pyproject.toml` ha già la sua immagine; se no la costruisce, la pubblica e
+mette il tag `v<semver>` sul commit del ramo.
+
+Il gesto di rilascio, in tre righe:
 
 ```
-git tag v1.2.3 && git push origin v1.2.3
+# 1. su main: alza `version` in pyproject.toml, committa, spingi
+git push origin main
+# 2. porta il ramo a main, solo fast-forward (niente force push: se rifiuta, il ramo ha divergito)
+git push origin main:stratifield_v1.6dev
 ```
+
+Un tag `v*` spinto a mano costruisce ancora (e deve coincidere con la versione
+di `pyproject.toml`); il lancio a mano (`workflow_dispatch`) resta.
 
 Il workflow costruisce `linux/amd64` e `linux/arm64` (PSNC è amd64, il nodo di
 campo è un Raspberry arm64), scrive il **digest** nel sommario del job — che è
