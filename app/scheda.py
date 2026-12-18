@@ -451,14 +451,23 @@ class Scheda:
         # della scheda, così il Foglio li mostra e li cambia con un tocco anche
         # senza rete (la definizione è in cache, il vocabolario forse no).
         # Compiled forms carry `row_elements`; a YAML source the graph binding.
+        #
+        # Two shapes the YAML source may use, read the way templates' own
+        # loader reads them (`loader._row_element`, SPEC §2.4): `{scheme: id}`
+        # or the bare `id`; and `{from_field: <box>}` (MICRO-DM3,
+        # em-sacchetto-campo-2026 1.1.0), an element every row takes from
+        # ANOTHER box of the record — not a choice made on the row, so it is
+        # not offered beside it, exactly as the compiled visual half omits it.
         rows = f.get("row_elements") or (f.get("graph") or {}).get("row_element") or {}
-        if rows:
+        schemes = {name: str(spec.get("scheme") or "") if isinstance(spec, dict) else str(spec or "")
+                   for name, spec in rows.items()
+                   if not (isinstance(spec, dict) and spec.get("from_field"))}
+        if schemes:
             out["row_elements"] = {
-                name: {"scheme": str((spec or {}).get("scheme") or ""),
+                name: {"scheme": scheme,
                        "values": [{"key": v["key"], "label": v["label"]}
-                                  for v in row_element_values(
-                                      str((spec or {}).get("scheme") or ""), lang)]}
-                for name, spec in rows.items()}
+                                  for v in row_element_values(scheme, lang)]}
+                for name, scheme in schemes.items()}
         return out
 
     def _measures_for_browser(self, fid: str, lang: str) -> Dict[str, Any]:
