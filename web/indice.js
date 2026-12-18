@@ -21,7 +21,7 @@
  * Zero colori letterali: tutto dalle variabili del tema.
  */
 
-import { noNumberTag, opensById, room, unitLabel } from "./widgets.js";
+import { isFind, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
 
 /** L'indirizzo con cui un'unità dell'elenco si apre: `{node}` (dal suo id:
  *  `widgets.opensById`) o `{us}`. */
@@ -78,6 +78,16 @@ export function byNumber(a, b) {
   if (!a.number && b.number) return 1;
   return String(a.number || a.name || a.id || "")
     .localeCompare(String(b.number || b.name || b.id || ""), undefined, { numeric: true });
+}
+
+/** LE UNITÀ PER FAMIGLIA (MICRO 18 dicembre 2026): un'unità compare UNA volta,
+ *  nella famiglia del suo tipo (dal nodo, `isFind`). Alla scrivania (`desk`) i
+ *  reperti hanno la loro sezione e qui si tolgono; in campo restano, in fondo,
+ *  dopo le altre — ciascuna famiglia nel suo ordine. Pura. */
+export function familyOrder(units, desk = false) {
+  const all = units || [];
+  const others = all.filter((u) => !isFind(u));
+  return desk ? others : [...others, ...all.filter(isFind)];
 }
 
 //: vero mentre l'elenco chiede «con quale standard?»: il controllo non ridisegna
@@ -398,7 +408,12 @@ export function mount({ t, openScheda, schede, current = () => null,
   /** La barra dei filtri e l'elenco filtrato. Ridisegnare la barra a ogni
    *  tasto toglierebbe il cursore dalla ricerca: si ridisegna l'elenco, e la
    *  barra solo quando cambia un gettone. */
-  function paintList(unita) {
+  function paintList(tutte) {
+    // UN'UNITÀ IN UNA FAMIGLIA (MICRO 18 dicembre): i reperti (dal TIPO del
+    // nodo, `isFind`) alla scrivania stanno nella loro sezione, Materiali, e
+    // qui no; in campo, dove quella sezione non c'è, in fondo sotto la loro
+    // riga. Prima «SF01» stava qui come «US 01» e là come reperto.
+    const unita = familyOrder(tutte, isDesk());
     const listing = schede();
     const fallback = current();
     const bar = document.createElement("div");
@@ -494,8 +509,16 @@ export function mount({ t, openScheda, schede, current = () => null,
         table.append(head, body);
         elenco.replaceChildren(table);
       } else {
-        elenco.replaceChildren(...visti.slice(0, SHOWN)
-          .map((u) => line(u, t, pick, listing, SG().locale)));
+        const shown = visti.slice(0, SHOWN);
+        const righe = shown.map((u) => line(u, t, pick, listing, SG().locale));
+        const primo = shown.findIndex(isFind);
+        if (primo >= 0) {
+          const head = document.createElement("p");
+          head.className = "hint indice-famiglia";
+          head.textContent = `${t("nav.finds")} · ${visti.filter(isFind).length}`;
+          righe.splice(primo, 0, head);
+        }
+        elenco.replaceChildren(...righe);
       }
       if (!visti.length) {
         const vuoto = document.createElement("p");

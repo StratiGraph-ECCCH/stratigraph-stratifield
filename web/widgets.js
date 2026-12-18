@@ -152,7 +152,7 @@ export function unitFor(said, number, units = room.units) {
   said = String(said || "").trim();
   if (!said) return null;
   const all = (units || []).filter(Boolean);
-  const same = all.filter((u) => u.number && u.number === number);
+  const same = all.filter((u) => u.number && sameNumber(u.number, number));
   // UN CONFLITTO è la stessa chiave — tipo, numero, area (E.D., 12 novembre
   // 2026): `1.US2` e `2.US2` non lo sono, e il numero da solo non sceglie fra
   // loro (si cerca allora per nome o per «US 2 · area 1»)
@@ -169,16 +169,49 @@ export function unitFor(said, number, units = room.units) {
   return byWords.length === 1 ? byWords[0] : null;
 }
 
-/** Come si scrive un'unità in un elenco: «US 12»; senza numero il suo nome
- *  (`1.Combinar900`); un numero che è anche di un'altra unità con «⚠» e il
- *  nome originale accanto, perché le due si distinguano (15 novembre). */
+/** LO STESSO NUMERO, letto da due scritture (MICRO 18 dicembre 2026): «3»
+ *  detto e «03» scritto nel nome («US_03») sono la stessa unità. Si confronta
+ *  il numero senza gli zeri davanti; il nome resta come è scritto, e nessun
+ *  numero si cambia. Lo stesso confronto del nodo (`tools.number_key`). Pura. */
+export function numberKey(number) {
+  return String(number ?? "").trim().replace(/^0+(?=\d)/, "");
+}
+export function sameNumber(a, b) {
+  const x = numberKey(a);
+  return Boolean(x) && x === numberKey(b);
+}
+
+/** LA FAMIGLIA DI UN'UNITÀ, dal TIPO DEL NODO e non dal nome: i reperti (SF,
+ *  VSF, RSF — i tipi `…SpecialFind…` del datamodel) e le unità. Un'unità sta
+ *  in UNA famiglia (MICRO 18 dicembre: «SF01» compariva come Find e come US). */
+export const FIND_TYPES = ["SF", "VSF", "RSF"];
+export function isFind(u) {
+  return FIND_TYPES.includes(String((u && u.node_type) || ""));
+}
+
+/** COME SI SCRIVE UN'UNITÀ IN UN ELENCO: IL SUO NOME, COME È SCRITTO (E.D., 18
+ *  dicembre 2026). «US 02», «US_03», «SF01» restano «US 02», «US_03», «SF01»:
+ *  l'identità è l'id, il nome è l'etichetta di chi scava, e il numero si legge
+ *  dal nome solo per ordinare e per trovare. Fino a oggi la riga ricomponeva
+ *  prefisso + numero («US 3», e «US 01» per un reperto). Del nome di
+ *  `create_su` («US 3014 — Area 3000 (…)») la testa, prima di « — »: il resto
+ *  sono l'area e la località, che hanno la loro colonna. Gli spazi finali si
+ *  tolgono in silenzio (regola del 4 dicembre).
+ *
+ *  Il prefisso (`prefix`) resta per l'unità che un nome non lo ha; senza
+ *  numero il nome o l'id (`1.Combinar900`); un'unità dal nome dell'importer si
+ *  dice come il nodo la dice («US 2 · area 1», `1.US2`). Un numero che è anche
+ *  di un'altra unità porta «⚠» e il nome intero accanto, o la coda dell'id se
+ *  il nome è già quello (15 novembre). */
 export function unitLabel(u, prefix = "") {
   if (!u) return "";
   if (!u.number) return u.name || u.id || "";
-  // un'unità dal nome dell'importer si dice col SUO tipo e la sua area, come
-  // il nodo la dice: «US 2 · area 1» (`1.US2`), «USM 12 · area 1»
-  const base = u.label || `${prefix}${u.number}`;
-  return u.conflict > 1 ? `${base} ⚠ ${u.name || u.id}` : base;
+  const name = String(u.name || "").trim();
+  const written = name && name !== u.id ? name.split(" — ")[0].trim() : "";
+  const base = u.label || written || `${prefix}${u.number}`;
+  if (!(u.conflict > 1)) return base;
+  return base === name ? `${base} ⚠ …${String(u.id || "").slice(-6)}`
+                       : `${base} ⚠ ${name || u.id}`;
 }
 
 /** SI APRE DAL SUO ID (e non per numero) un'unità senza numero, una in
@@ -205,7 +238,7 @@ export function noNumberTag(t) {
  *  o la ha soltanto come stub: è la regola già decisa (creata minima e
  *  segnata, operazioni.py decisione 1), mostrata invece che taciuta. */
 export function toFill(number, units = room.units) {
-  const found = orderedUnits(units).find((u) => u.number === String(number));
+  const found = orderedUnits(units).find((u) => sameNumber(u.number, number));
   return !found || Boolean(found.stub);
 }
 

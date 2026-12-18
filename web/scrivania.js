@@ -23,7 +23,7 @@
  * (`room.units`, `/v1/room/choices`, `/v1/room/places`) e chiama la
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
-import { noNumberTag, opensById, room, unitLabel } from "./widgets.js";
+import { isFind, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
 import { paint as paintPhotos } from "./photos.js";
 import { openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
@@ -166,7 +166,7 @@ export function whyLine(text) {
  *  SCHEDA MATERIALI (ICCD RA, TMA) questo nodo non la serve: lo stato vuoto lo
  *  dice, e non se ne inventa una. */
 export function findsOf(units) {
-  return (units || []).filter((u) => ["SF", "VSF", "RSF"].includes(String(u.node_type || "")));
+  return (units || []).filter(isFind);
 }
 
 /** Le foto della stanza (da `/v1/room/choices`), con l'unità a cui sono
@@ -206,7 +206,8 @@ export function mount(shell) {
     const units = room.units || [];
     return {
       sheet: "",
-      units: room.read ? String(units.length) : "",
+      // le unità SENZA i reperti, che hanno la loro sezione (MICRO 18 dicembre)
+      units: room.read ? String(units.filter((u) => !isFind(u)).length) : "",
       finds: room.read ? String(findsOf(units).length) : "",
       photos: known.choices ? String(roomPhotos().length) : "",
       excavation: known.places ? String(known.places.length) : "",
@@ -290,10 +291,14 @@ export function mount(shell) {
     if (head) head.replaceChildren(t("nav.inroom"), " ",
       el("span", { class: "sub", text: `· ${t("nav.by_number")}` }));
     const host = $("nav-inroom");
-    const units = room.units || [];
+    // UN'UNITÀ IN UNA FAMIGLIA (MICRO 18 dicembre): alla scrivania i reperti
+    // stanno in Materiali e qui no; in campo in fondo, sotto la loro riga
+    const all = room.units || [];
+    const units = all.filter((u) => !isFind(u));
+    const finds = isDesk() ? [] : byNumber(findsOf(all));
     const listing = shell.listing();
     host.replaceChildren();
-    if (!units.length) {
+    if (!units.length && !finds.length) {
       host.append(el("p", { class: "hint", text: room.read ? t("index.empty") : "…" }));
       return;
     }
@@ -331,6 +336,13 @@ export function mount(shell) {
       host.append(more);
       target = more;
       for (const u of apart) row(u);
+    }
+    if (finds.length) {
+      const more = el("div", { class: "inroom-apart inroom-finds" },
+        el("p", { class: "inroom-apart-head", text: `${t("nav.finds")} · ${finds.length}` }));
+      host.append(more);
+      target = more;
+      for (const u of finds) row(u);
     }
   }
 
@@ -377,7 +389,7 @@ export function mount(shell) {
   /* ── i tre pannelli nuovi ──────────────────────────────────────────────── */
   async function paintFinds() {
     const host = $("finds");
-    const finds = findsOf(room.units);
+    const finds = byNumber(findsOf(room.units));
     const wrap = el("div", { class: "sheetwrap" });
     if (!finds.length) {
       wrap.append(el("div", { class: "dk-empty" },

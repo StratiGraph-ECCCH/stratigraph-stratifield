@@ -288,20 +288,35 @@ def area_of_unit(node: Dict[str, Any], nodes: Dict[str, Dict[str, Any]],
     return "", ""
 
 
+#: gli zeri davanti al numero, che chi scava scrive («US 02», «US_03») e chi
+#: parla non dice («la tre»)
+_LEADING_ZEROS = re.compile(r"^0+(?=\d)")
+
+
+def number_key(number: Any) -> str:
+    """Il numero COME SI CONFRONTA (MICRO 18 dicembre 2026): senza gli zeri
+    davanti, così «3» detto trova «US_03» scritto e «2» trova «US 02». Solo per
+    confrontare: il nome resta come è scritto e il numero non si cambia (E.D.:
+    i numeri non si cambiano e non si inventano). Lo stesso confronto della
+    pagina (`widgets.numberKey`)."""
+    return _LEADING_ZEROS.sub("", str(number if number is not None else "").strip())
+
+
 def unit_key(node: Dict[str, Any], area: str = "") -> Tuple[str, str, str]:
     """La CHIAVE di un'unità: `(tipo, numero, area)`. Un conflitto è la stessa
     chiave su due unità: lo stesso tipo e lo stesso numero NELLA STESSA AREA
     (`1.US2` e `2.US2` non lo sono). Il tipo di un'unità coniata qui è «US»;
-    `("", "", "")` per un'unità senza numero."""
+    `("", "", "")` per un'unità senza numero. Il numero della chiave è quello
+    che si confronta (`number_key`): «US 02» e «US 2» hanno la stessa."""
     node = node or {}
     minted = number_from_unit_id(node.get("id"),
                                  str(node.get("name") or "").split(" — ")[0])
     if minted:
-        return "US", minted, area
+        return "US", number_key(minted), area
     code, number, _ = name_number(node.get("name"))
     if not number:
         code, number = head_number(node.get("name"))
-    return (code, number, area) if number else ("", "", "")
+    return (code, number_key(number), area) if number else ("", "", "")
 
 
 def unit_label(node: Dict[str, Any], area: str = "") -> str:

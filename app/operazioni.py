@@ -320,7 +320,7 @@ def _find_unit(ctx: _Context, number: str) -> Optional[Dict[str, Any]]:
     stessa chiave (tipo, numero, area) sono un conflitto (`UnitConflict`); con
     lo stesso numero in aree diverse il numero da solo non basta
     (`NumberInManyAreas`). Mai la prima trovata."""
-    from .tools import number_of_node, unit_id_for, unit_key
+    from .tools import number_key, number_of_node, unit_id_for, unit_key
 
     minted = ctx.nodes.get(unit_id_for(number))
     found: List[Dict[str, Any]] = [minted] if minted is not None else []
@@ -330,7 +330,9 @@ def _find_unit(ctx: _Context, number: str) -> Optional[Dict[str, Any]]:
         data = node.get("data") if isinstance(node.get("data"), dict) else {}
         if data.get("removed"):
             continue
-        if number_of_node(node) == number:
+        # «3» detto trova «US_03» scritto (MICRO 18 dicembre): il numero si
+        # confronta senza gli zeri davanti, e il nome resta com'è
+        if number_key(number_of_node(node)) == number_key(number):
             found.append(node)
     if len(found) > 1:
         keys = {unit_key(n, area_of(ctx, n)) for n in found}
