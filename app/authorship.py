@@ -12,12 +12,15 @@ il campo se lo porta scritto.
 ════════════════════════════════════════════════════════════════════════════════
 ## IL MODELLO ESISTE GIÀ, E NON SI INVENTA NIENTE
 
-* **`AuthorAINode`** — misurato: `s3dgraphy.mappings.authoring.target_groups()`
-  dichiara **32 target**, e uno è `{"cidoc": "E39 Actor", "em_type":
-  "AuthorAINode", "label": "AI Author"}` (dal MICRO-PT54 di s3Dgraphy, dev197,
-  è un candidato più stretto di E39, offerto e non scelto da solo:
-  `em_candidates`, non `em_type`). Un autore AI è già un attore del
-  datamodel: non serve un tipo di nodo nuovo, che è ciò che il recinto vieta.
+* **`AuthorAINode`** — misurato: il datamodel dei nodi di s3Dgraphy lo
+  dichiara (`rights_nodes`, label «AI Author»), e
+  `s3dgraphy.mappings.authoring.target_groups()` lo offre come candidato
+  (`em_candidates`). Dal datamodel 1.6.80 (s3Dgraphy MICRO-PT71/PT73, decisione
+  di E.D. 18–19 dicembre 2026) la sua classe è **`prov:SoftwareAgent`**, non più
+  `E39 Actor`: un agente AI non è un attore CIDOC, e chi risponde del suo
+  lavoro è una persona (`validated_by`). La classe si legge dal datamodel, non
+  si scrive qui. Un autore AI è già un tipo del datamodel: non serve un tipo di
+  nodo nuovo, che è ciò che il recinto vieta.
 * **L'orologio del CRDT è per CAMPO** — `Clock(ts, by)`, e
   `field_clocks` tiene un orologio per ogni campo. L'autorialità sta allo
   stesso grado di finezza, perché una scheda con undici campi di una persona e
@@ -79,9 +82,9 @@ AUTHORS = (HUMAN, AI)
 #: field_clocks}` — e questo è stato guardato, non sperato.
 PREFIX = "authorship"
 
-#: Il nodo attore che rappresenta il modello. Il TIPO viene dal datamodel
-#: (`AuthorAINode`, E39 Actor); l'id è del nodo che ha girato il modello,
-#: perché «l'AI» in astratto non è un attore: un modello su un Field Computing
+#: Il nodo agente che rappresenta il modello. Il TIPO viene dal datamodel
+#: (`AuthorAINode`, un `prov:SoftwareAgent` dal datamodel 1.6.80, non più un
+#: E39 Actor); l'id è del nodo che ha girato il modello, perché «l'AI» in astratto non è un agente: un modello su un Field Computing
 #: Node in un cantiere lo è.
 AI_AUTHOR_NODE_TYPE = "AuthorAINode"
 

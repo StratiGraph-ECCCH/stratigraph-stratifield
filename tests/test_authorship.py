@@ -47,7 +47,7 @@ def node(writer):
 
 # ── 0 · il datamodel, misurato ──────────────────────────────────────────────
 
-def test_an_ai_author_is_an_actor_the_datamodel_already_declares():
+def test_an_ai_author_is_a_type_the_datamodel_already_declares():
     """Nessun tipo di nodo nuovo: il recinto lo vieta, e non serve.
 
     **Il numero scritto se n'è andato (19 ottobre).** Il test diceva
@@ -74,22 +74,37 @@ def test_an_ai_author_is_an_actor_the_datamodel_already_declares():
         f"s3Dgraphy dichiara i nodi {running}, la scheda compilata è stata "
         f"verificata contro {declared}: ricompila e rivendora (sync-schede.sh)")
 
-    # Dal MICRO-PT54 di s3Dgraphy (dev197) `AuthorAINode` è un tipo PIÙ
-    # STRETTO di E39: il catalogo lo offre fra i candidati della classe e non lo
-    # sceglie da solo (`em_type` è None, `cidoc_direct` vero). Il fatto che il
-    # test custodisce non cambia: l'autore AI è un E39 Actor che il datamodel
-    # già dichiara, e lo si legge dai candidati invece che dal tipo scelto.
+    # Il fatto che il test custodisce: l'autore AI è un tipo che il datamodel
+    # GIÀ dichiara, e non un tipo di nodo nuovo. QUALE classe sia non lo scrive
+    # questo test: la legge dalla dichiarazione di `AuthorAINode` nel datamodel
+    # dei nodi. Fino a 1.6.79 era `E39 Actor`; da 1.6.80 (s3Dgraphy MICRO-PT71/
+    # PT73, decisione di E.D. 18–19 dicembre) è `prov:SoftwareAgent` — un
+    # agente AI non è un attore CIDOC, e chi risponde del suo lavoro è una
+    # persona (`validated_by`). Il test era rosso perché diceva a mano la
+    # classe vecchia: adesso segue quella dichiarata.
     from s3dgraphy.mappings.authoring import cidoc_index
+
+    datamodel = json.loads((pathlib.Path(s3dgraphy.__file__).parent / "JSON_config"
+                            / "s3Dgraphy_node_datamodel.json").read_text(
+        encoding="utf-8"))
+    entries = [sec[authorship.AI_AUTHOR_NODE_TYPE] for sec in datamodel.values()
+               if isinstance(sec, dict)
+               and isinstance(sec.get(authorship.AI_AUTHOR_NODE_TYPE), dict)
+               and sec[authorship.AI_AUTHOR_NODE_TYPE].get("class")
+               == authorship.AI_AUTHOR_NODE_TYPE]
+    assert len(entries) == 1, "il datamodel deve dichiarare AuthorAINode una volta"
+    ai_class = entries[0]["mapping"]["cidoc"]
+    assert ai_class
 
     targets = [t for g in target_groups() for t in g["targets"]]
     ai = [t for t in targets
           if authorship.AI_AUTHOR_NODE_TYPE in (t.get("em_candidates") or [])]
     assert len(ai) == 1
-    assert ai[0]["cidoc"] == "E39 Actor"
-    declared_ai = [c for c in cidoc_index()["classes"]["E39 Actor"]
+    assert ai[0]["cidoc"] == ai_class
+    declared_ai = [c for c in cidoc_index()["classes"].get(ai_class, [])
                    if c["em_type"] == authorship.AI_AUTHOR_NODE_TYPE]
     assert len(declared_ai) == 1
-    assert declared_ai[0]["label"] == "AI Author"
+    assert declared_ai[0]["label"] == entries[0]["label"]
 
 
 def test_the_authorship_key_collides_with_nothing_the_crdt_reserves():
