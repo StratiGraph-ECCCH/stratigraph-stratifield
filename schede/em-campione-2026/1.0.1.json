@@ -45,25 +45,25 @@
     ],
     "digest": "sha256:4fcfd00681e444c58b625fb33748cd9f9c8d1f36fa9899f52bfc4c43adf31b42",
     "datamodel": {
-      "nodes": "1.6.80",
-      "node_registry": "1.6.80",
-      "connections": "1.6.75",
-      "visual_rules": "1.6.70",
+      "nodes": "1.6.81",
+      "node_registry": "1.6.81",
+      "connections": "1.6.76",
+      "visual_rules": "1.6.71",
       "qualia": "1.6.29",
       "translations": "1.35",
-      "digest": "sha256:856a4ff83e86f171a047f50b9215856f4b5abf3c117999d6360f6e7e3b5bf0d4",
+      "digest": "sha256:0070a0056af88897065979244d4634af4f4cc16fce9987df7e91eb0ccf60a7d9",
       "files": {
         "nodes": {
-          "digest": "sha256:5e1138b5883181dc466a2b321156f15372b79c74cd4af7775d2c38696b6ef089",
-          "version": "1.6.80"
+          "digest": "sha256:f43f087c4560648c59f2b043921b7683693b22ce5dceaaa2d880f1eb81c02fae",
+          "version": "1.6.81"
         },
         "node_registry": {
-          "digest": "sha256:379cc927160a56a3e9021c1f47fab5a00d7d5d5d1a1c3941ec7c036016d3bcb9",
-          "version": "1.6.80"
+          "digest": "sha256:659e9b65a2bad71087ee09e0d46afb02efb8028c29615fe482e5dca94ad51e1b",
+          "version": "1.6.81"
         },
         "connections": {
-          "digest": "sha256:1e5ae537c328c987a32606c9a02b943d512566b17577c3a94fb8a12a76dbbd72",
-          "version": "1.6.75"
+          "digest": "sha256:e038bcc1989881bfb2dae652af80703c8dcfc5c0dec1301bec2cc67fea2f005a",
+          "version": "1.6.76"
         },
         "qualia": {
           "digest": "sha256:1ed1d47170fb70c684e2b9815ce2c4d70a1826e7c70896cd07ac0e8241a0d077",
@@ -71,9 +71,9 @@
         }
       },
       "em_ttl": "1.6.43",
-      "s3dgraphy": "1.6.0.dev200",
+      "s3dgraphy": "1.6.0.dev201",
       "taken_from": {
-        "git_commit": "519ba876566690962cbe1207e0e4ce831be4def6",
+        "git_commit": "eab4131c266c28573eaa94fc32420d77a2200ce5",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"
