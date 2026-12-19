@@ -61,9 +61,9 @@
         }
       },
       "em_ttl": "1.6.43",
-      "s3dgraphy": "1.6.0.dev201",
+      "s3dgraphy": "1.6.0.dev202",
       "taken_from": {
-        "git_commit": "eab4131c266c28573eaa94fc32420d77a2200ce5",
+        "git_commit": "fa014e291bbe77c3ef09cf07b4b171dd19277f23",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"
