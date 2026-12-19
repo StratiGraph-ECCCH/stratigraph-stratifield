@@ -102,10 +102,10 @@
       "nodes": "1.6.82",
       "node_registry": "1.6.82",
       "connections": "1.6.78",
-      "visual_rules": "1.6.73",
-      "qualia": "1.6.30",
-      "translations": "1.35",
-      "digest": "sha256:b7ce3112aa3a3bbb7b9deb8bd8f4a8b83bf57a2c92ad5a56c509033e6f003b18",
+      "visual_rules": "1.6.74",
+      "qualia": "1.6.31",
+      "translations": "1.36",
+      "digest": "sha256:0a5bf7f60858d3903a19380a2d4245d338cf6cc19cdcace03e5a49fdd2f9e438",
       "files": {
         "nodes": {
           "digest": "sha256:1b39e8abe0cdde7449bda9419f64b8d7a08f6be2e01289288fd1e88ca26f74d3",
@@ -120,14 +120,14 @@
           "version": "1.6.78"
         },
         "qualia": {
-          "digest": "sha256:ac0ac8cb51ef82b5a165407c370807b6e8b1b76ec24080983bdc7056b5ac118c",
-          "version": "1.6.30"
+          "digest": "sha256:4bbc731fed36a46d9089b044a9dee333a68eeeb9a987cde5d0e04f6717bc32d0",
+          "version": "1.6.31"
         }
       },
       "em_ttl": "1.6.44",
-      "s3dgraphy": "1.6.0.dev206",
+      "s3dgraphy": "1.6.0.dev208",
       "taken_from": {
-        "git_commit": "bc738d70d691503c1187e13a709f8c30a8fa0c5d",
+        "git_commit": "5ee2b32cb2e44fdab599eb1b8f984da411e3449a",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"
