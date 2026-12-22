@@ -56,6 +56,18 @@ export function mount({ t, toast }) {
   async function reread() {
     const seam = SG();
     if (!seam.signed) { nota.textContent = t("chat.signin"); return; }
+    // NEL CONTAINER LOCALE NON SI CHIEDE (22 dicembre 2026, iPhone sul
+    // banco): il nodo risponde 409 — è la sua frase onesta, «non c'è una
+    // stanza in cui si stia parlando» — e la pagina lo sa già prima di
+    // chiedere: nessuna stanza nel posto di chi scrive e nessuna nella
+    // risposta di `/v1/room`. Con la risposta di `/v1/room` ancora da venire
+    // si chiede, e il 409 resta la strada di riserva.
+    const dove = (seam.where && seam.where()) || {};
+    if (!dove.room && seam.access && !seam.access.room) {
+      nota.textContent = t("chat.nolocal");
+      elenco.replaceChildren();
+      return;
+    }
     let letto;
     try {
       // chi E DOVE, col token rinnovato: `SG.request`, non un `fetch` suo
