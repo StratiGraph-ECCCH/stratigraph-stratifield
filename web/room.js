@@ -380,12 +380,12 @@ export async function point(corpo, t) {
   }
   try {
     // senza il posto di adesso: si sta chiedendo di un ALTRO posto
-    const risposta = await fetch(seam.node + "/v1/room", {
+    // …cioè `SG.request` con il dove a `null`: chi, rinnovato, senza stanza
+    const risposta = await seam.request("/v1/room", {
       method: "POST",
-      headers: { "Content-Type": "application/json",
-                 Authorization: "Bearer " + await seam.freshToken() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(corpo),
-    });
+    }, null);
     const detto = await risposta.json();
     if (risposta.ok) {
       seam.setWhere({ server: detto.server, room: detto.room });

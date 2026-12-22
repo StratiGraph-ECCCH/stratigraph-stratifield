@@ -65,7 +65,23 @@ export const PRONTA = "pronta";     // legata a un'unità, non ancora partita
 /* E il terzo stato non esiste, di proposito: una foto che il nodo ha preso
  * SPARISCE da qui. Tenerla come «partita» vorrebbe dire due copie della stessa
  * foto — una sul telefono e una nello store — e la seconda è quella che vale.
- * Lo spazio di un telefono è la risorsa che finisce per prima. */
+ * Lo spazio di un telefono è la risorsa che finisce per prima.
+ *
+ * L'INVIO, invece, SI VEDE (MICRO l'iPhone sul banco, 22 dicembre 2026). Sul
+ * banco una foto spariva senza nessun segno, e un'altra diceva «non è mai
+ * partita» mentre il nodo aveva risposto `POST /v1/photo 200`. Quindi accanto
+ * allo stato del collegamento c'è quello dell'ultimo invio (`voce.sent`), e la
+ * frase del nodo (`voce.said`):
+ *
+ *     invio         sta partendo adesso
+ *     rifiutata     è arrivata al nodo, che non l'ha tenuta (e dice perché)
+ *     non-arrivata  il nodo non ha risposto, o la firma mancava
+ *
+ * e una foto arrivata, che da qui sparisce, resta sullo schermo per questa
+ * sessione come «arrivata al nodo» (`arrived()`), senza byte. */
+export const INVIO = "invio";
+export const RIFIUTATA = "rifiutata";
+export const NON_ARRIVATA = "non-arrivata";
 
 let _db = null;
 
@@ -94,6 +110,27 @@ function tx(mode, work) {
   }));
 }
 
+/* ── chi guarda la striscia ─────────────────────────────────────────────────
+ *
+ * Le strisce sono DUE (sotto la dettatura, `#photos`, e nella sezione Foto
+ * della stanza), e sul banco lo scatto ridisegnava solo la prima: dentro la
+ * stanza, con la prima nascosta, la foto appena scattata non compariva da
+ * nessuna parte. Adesso ogni cambiamento lo dice a chi guarda. */
+const ascolti = new Set();
+export function onChange(fn) {
+  ascolti.add(fn);
+  return () => ascolti.delete(fn);
+}
+function avvisa() {
+  for (const fn of [...ascolti]) {
+    try { void fn(); } catch { /* una striscia staccata non ferma le altre */ }
+  }
+}
+
+//: LE ARRIVATE di questa sessione, le più recenti prima (al massimo sei)
+const arrivate = [];
+export const arrived = () => arrivate.slice();
+
 /* ── il digest, calcolato QUI ───────────────────────────────────────────────
  *
  * Il nodo lo verifica prima di scrivere (`app/spool.py::verify`), e senza
@@ -106,7 +143,7 @@ function tx(mode, work) {
  * stringa vuota, che il nodo tratta come «non dichiarato» — cioè come prima. */
 export async function digest(blob) {
   try {
-    const buf = await blob.arrayBuffer();
+    const buf = blob instanceof ArrayBuffer ? blob : await blob.arrayBuffer();
     const hash = await crypto.subtle.digest("SHA-256", buf);
     return "sha256:" + [...new Uint8Array(hash)]
       .map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -115,17 +152,32 @@ export async function digest(blob) {
 
 /* ── tenere ─────────────────────────────────────────────────────────────── */
 
+/** I byte di una foto come `Blob`: dai byte tenuti (dal 22 dicembre), o dal
+ *  `File` che le foto di prima tenevano. */
+export function blobOf(voce) {
+  if (voce && voce.bytes) return new Blob([voce.bytes], { type: voce.type || "image/jpeg" });
+  return voce ? voce.blob : null;
+}
+
 /** Metti una foto al sicuro PRIMA di provare a mandarla.
  *
  *  L'ordine è la regola della notte vista da questa parte: i byte prima delle
  *  parole. Se la scrittura fallisce — spazio finito, finestra privata — la
- *  cosa si dice e non si scatta nel vuoto. */
+ *  cosa si dice e non si scatta nel vuoto.
+ *
+ *  I BYTE, non il `File` della fotocamera (22 dicembre 2026): un `File` tenuto
+ *  in IndexedDB è un riferimento che Safari su iOS, dopo una ricarica, può non
+ *  saper più leggere — e la lettura che non torna lasciava la consegna appesa
+ *  senza una parola. Un `ArrayBuffer` è la foto stessa. */
 export async function keep(file, { us = "" } = {}) {
   const id = (crypto.randomUUID ? crypto.randomUUID()
     : String(Date.now()) + Math.random().toString(16).slice(2));
+  let bytes = null;
+  try { bytes = await file.arrayBuffer(); } catch { bytes = null; }
   const voce = {
     id,
-    blob: file,
+    bytes: bytes || undefined,
+    blob: bytes ? undefined : file,
     name: file.name || "foto.jpg",
     type: file.type || "image/jpeg",
     size: file.size,
@@ -134,10 +186,14 @@ export async function keep(file, { us = "" } = {}) {
     // legge il nodo (`app/exif.py`) perché è lui che deve poterlo trasportare.
     at: file.lastModified || Date.now(),
     us: String(us || ""),
+    node: "",
     state: us ? PRONTA : ATTESA,
-    sha256: await digest(file),
+    sent: "",
+    said: "",
+    sha256: await digest(bytes || file),
   };
   await tx("readwrite", (s) => s.put(voce));
+  avvisa();
   return voce;
 }
 
@@ -158,25 +214,63 @@ export function forget(id) {
   return tx("readwrite", (s) => s.delete(id));
 }
 
-/** Lega una foto a un'unità. Il gesto che E.D. fa «dopo». */
-export async function link(id, us) {
+/** Cambia qualcosa di una foto tenuta, e dillo a chi guarda. */
+async function segna(id, patch) {
   const voce = await tx("readonly", (s) => s.get(id));
   if (!voce) return null;
-  voce.us = String(us || "");
-  voce.state = voce.us ? PRONTA : ATTESA;
+  Object.assign(voce, patch);
   await tx("readwrite", (s) => s.put(voce));
+  avvisa();
+  return voce;
+}
+
+/** Lega una foto a un'unità. Il gesto che E.D. fa «dopo».
+ *
+ *  `us` è come l'unità si scrive (il numero, o il NOME come sta nell'elenco:
+ *  «US_03»); `node` l'id del suo nodo quando la si è scelta dall'elenco — il
+ *  nodo lo preferisce al numero (`tools._photo_unit`). Lo stesso `us` senza
+ *  `node` tiene l'id di prima. Un nuovo collegamento è un nuovo tentativo:
+ *  l'esito dell'invio di prima si toglie. */
+export async function link(id, us, node) {
+  const voce = await tx("readonly", (s) => s.get(id));
+  if (!voce) return null;
+  const nuovo = String(us || "");
+  voce.node = node !== undefined ? String(node || "")
+    : (nuovo === voce.us ? (voce.node || "") : "");
+  voce.us = nuovo;
+  voce.state = voce.us ? PRONTA : ATTESA;
+  voce.sent = "";
+  voce.said = "";
+  await tx("readwrite", (s) => s.put(voce));
+  avvisa();
   return voce;
 }
 
 /* ── mandare ────────────────────────────────────────────────────────────── */
 
-async function base64(blob) {
-  const reader = new FileReader();
-  return new Promise((resolve) => {
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.readAsDataURL(blob);
-  });
+/** I byte in base64, senza `FileReader`: quello di prima non ascoltava
+ *  `onerror`, e una lettura fallita lasciava la promessa appesa per sempre —
+ *  il gesto «moriva nella pagina», senza una richiesta al nodo. Questa o torna
+ *  o alza. */
+export async function base64(voce) {
+  const buf = voce.bytes || await voce.blob.arrayBuffer();
+  const b = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
 }
+
+/** Perché una foto non è arrivata, detto da `seam.post`. */
+function perche(err, seam) {
+  const t = (k) => (seam && seam.t ? seam.t(k) : k);
+  if (err && err.kind === "unsigned") return t("photos.sent.unsigned");
+  if (err && err.kind === "refused") return err.detail || t("photos.sent.silent");
+  return t("photos.sent.silent");
+}
+
+let consegnando = null;
 
 /** Manda al nodo le foto che hanno un'unità, in ordine, **fermandoti alla
  *  prima che non passa**.
@@ -187,29 +281,53 @@ async function base64(blob) {
  *
  *  Una foto senza unità NON viene mandata: il nodo la rifiuterebbe con «Non
  *  trovo la US» e la risposta giusta a «non so ancora di che unità è» non è
- *  chiederlo a un servizio. */
-export async function deliver(seam) {
+ *  chiederlo a un servizio.
+ *
+ *  Una consegna alla volta: due tocchi di fila manderebbero la stessa foto
+ *  due volte. Ogni passo si SEGNA sulla foto (in invio, arrivata, non tenuta,
+ *  non arrivata) e la striscia lo mostra. */
+export function deliver(seam) {
+  if (consegnando) return consegnando;
+  consegnando = consegna(seam).finally(() => { consegnando = null; });
+  return consegnando;
+}
+
+async function consegna(seam) {
   const tutte = await list();
   const pronte = tutte.filter((v) => v.state === PRONTA)
     .sort((a, b) => a.at - b.at);
   let mandate = 0;
   for (const voce of pronte) {
-    const corpo = {
-      transcript: "questa foto è per la US " + voce.us,
-      us: voce.us,
-      photo_base64: await base64(voce.blob),
-      filename: voce.name,
-      media_type: voce.type,
-      sha256: voce.sha256,
-    };
+    await segna(voce.id, { sent: INVIO, said: "" });
+    let esito;
     try {
-      const esito = await seam.post("/v1/photo", corpo);
-      if (!esito.ok) break;               // il nodo ha detto no: si ferma
-      await forget(voce.id);
-      mandate++;
-    } catch {
-      break;                              // il nodo non c'è: si riprova dopo
+      const corpo = {
+        transcript: "questa foto è per la US " + voce.us,
+        us: voce.us,
+        ...(voce.node ? { node: voce.node } : {}),
+        photo_base64: await base64(voce),
+        filename: voce.name,
+        media_type: voce.type,
+        sha256: voce.sha256,
+      };
+      esito = await seam.post("/v1/photo", corpo);
+    } catch (err) {
+      // il nodo non c'è, o la firma manca: si riprova dopo, e lo si dice
+      await segna(voce.id, { sent: NON_ARRIVATA, said: perche(err, seam) });
+      break;
     }
+    if (!esito || !esito.ok) {
+      // ARRIVATA, e il nodo ha detto no (un'unità che non trova): la sua frase
+      await segna(voce.id, { sent: RIFIUTATA,
+                             said: (esito && esito.message) || "" });
+      break;
+    }
+    await forget(voce.id);
+    arrivate.unshift({ id: voce.id, name: voce.name, us: voce.us,
+                       said: esito.message || "", at: Date.now() });
+    arrivate.length = Math.min(arrivate.length, 6);
+    mandate++;
+    avvisa();
   }
   return mandate;
 }
@@ -233,29 +351,54 @@ export function sentence(voci, t) {
   return righe.join(" ");
 }
 
+/** Come si chiama l'unità di una foto: «US 12» per un numero, il nome come è
+ *  scritto altrimenti («US_03»). */
+export function unitShown(us, t) {
+  const detto = String(us || "");
+  return /^\d/.test(detto) ? t("photos.on", { us: detto }) : detto;
+}
+
+/** Lo stato dell'ultimo invio, in una parola per la cella. Puro. */
+export function sentShown(voce, t) {
+  if (!voce || !voce.sent) return "";
+  return t({ [INVIO]: "photos.sent.sending", [RIFIUTATA]: "photos.sent.refused",
+             [NON_ARRIVATA]: "photos.sent.failed" }[voce.sent] || "photos.sent.failed");
+}
+
+const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+
 /** Disegna la striscia. Miniature e niente moduli: chi ha i guanti tocca una
  *  foto, non compila un campo. */
 export async function paint(host, seam, { proposeUs = () => "" } = {}) {
+  const voci = (await list()).sort((a, b) => b.at - a.at);
+  const giunte = arrived();
+  host.textContent = "";
+  host.hidden = voci.length === 0 && giunte.length === 0;
+  if (host.hidden) return voci;
+
   //: il dizionario è del seam, quindi la conferma si lega QUI e non al modulo:
   //: `makeConfirm` prende `t` come argomento precisamente per questo
   const { confirmTyped } = makeConfirm(seam.t);
-  const voci = (await list()).sort((a, b) => b.at - a.at);
-  host.textContent = "";
-  host.hidden = voci.length === 0;
-  if (!voci.length) return voci;
-
-  const ridisegna = () => paint(host, seam, { proposeUs });
 
   async function altro(voce) {
     const scelto = window.prompt(seam.t("photos.ask"), voce.us || proposeUs());
     if (scelto === null) return;
     await link(voce.id, scelto.trim());
-    await ridisegna();
-    if (scelto.trim()) { await deliver(seam); await ridisegna(); }
+    if (scelto.trim()) await deliver(seam);
   }
 
-  const striscia = document.createElement("div");
-  striscia.className = "shots";
+  const striscia = make("div", { className: "shots" });
+  // LE ARRIVATE, per prime: la foto che il nodo ha preso non è più qui, e
+  // senza questa cella sparirebbe in silenzio
+  for (const g of giunte) {
+    const cella = make("div", { className: "shot-cell" });
+    cella.dataset.state = "arrivata";
+    cella.title = g.said;
+    cella.append(make("span", { className: "shot-blind", textContent: g.name }),
+                 make("span", { className: "shot-sent", textContent: seam.t("photos.sent.arrived") }),
+                 make("span", { className: "shot-sent", textContent: unitShown(g.us, seam.t) }));
+    striscia.append(cella);
+  }
   for (const voce of voci) {
     // UN DIV CHE CONTIENE DUE BOTTONI, e non un bottone dentro un bottone:
     // quello non è HTML valido, e il modo in cui ogni browser lo «aggiusta»
@@ -264,12 +407,13 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
     const cella = document.createElement("div");
     cella.className = "shot-cell";
     cella.dataset.state = voce.state;
+    if (voce.sent) cella.dataset.sent = voce.sent;
     cella.dataset.id = voce.id;
-    const tocca = document.createElement("button");
-    tocca.type = "button";
-    tocca.className = "shot-face";
+    if (voce.said) cella.title = voce.said;
+    const tocca = make("button", { type: "button", className: "shot-face" });
     const img = document.createElement("img");
-    img.src = URL.createObjectURL(voce.blob);
+    const blob = blobOf(voce);
+    img.src = blob ? URL.createObjectURL(blob) : "";
     img.alt = "";
     // Rilasciato appena il browser l'ha disegnata: un `createObjectURL` per
     // foto per ridisegno tiene in vita i blob finché la pagina non si chiude,
@@ -281,9 +425,7 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
     // miniatura rotta direbbe una cosa falsa su un file che sta benissimo.
     img.onerror = () => {
       URL.revokeObjectURL(img.src);
-      img.replaceWith(Object.assign(document.createElement("span"), {
-        className: "shot-blind", textContent: voce.name,
-      }));
+      img.replaceWith(make("span", { className: "shot-blind", textContent: voce.name }));
     };
     // LA SCHEDA APERTA È UN CONTESTO, non una decisione. Il numero proposto
     // sta SCRITTO SUL BOTTONE: si vede prima di toccare, e toccare è
@@ -292,61 +434,45 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
     const proposta = voce.us || proposeUs() || "";
     const etichetta = document.createElement("span");
     etichetta.textContent = voce.us
-      ? seam.t("photos.on", { us: voce.us })
+      ? unitShown(voce.us, seam.t)
       : (proposta ? seam.t("photos.propose", { us: proposta })
                   : seam.t("photos.unlinked"));
     tocca.append(img, etichetta);
     cella.append(tocca);
+    const stato = sentShown(voce, seam.t);
+    if (stato) cella.append(make("span", { className: "shot-sent", textContent: stato }));
     tocca.addEventListener("click", async () => {
       if (!proposta) return altro(voce);      // niente da proporre: si chiede
+      // la stessa unità di prima: un nuovo tentativo, con lo stesso nodo
       await link(voce.id, proposta);
-      await ridisegna();
       await deliver(seam);
-      await ridisegna();
+      return undefined;
     });
     striscia.append(cella);
 
     // L'altra strada, piccola e dietro: un numero diverso da quello proposto.
-    const cambia = document.createElement("button");
-    cambia.type = "button";
-    cambia.className = "shot-other";
-    cambia.textContent = seam.t("photos.other");
+    const cambia = make("button", { type: "button", className: "shot-other",
+                                    textContent: seam.t("photos.other") });
     cambia.addEventListener("click", () => altro(voce));
     cella.append(cambia);
 
-    // ── SCARTARE · il verbo che mancava ───────────────────────────────────
-    //
-    // `forget` esisteva e nessuna persona la chiamava: l'unico chiamante era
-    // `deliver`, dopo una consegna riuscita. Quindi la coda era un posto dove
-    // si metteva e non si toglieva, e il 6 settembre è costato una serata —
-    // l'unico modo di togliere una foto era cancellare i dati del sito, cioè
-    // buttare anche tutto il resto.
-    //
-    // NON SI TORNA INDIETRO, e questo decide la conferma: i byte di questa
-    // foto stanno **solo su questo telefono**, non sono mai arrivati al nodo.
-    // Quindi `confirmTyped` e non `confirmNamed` (decisione del 7 ottobre; non
-    // ce n'è una terza), e quello che si scrive è il NOME DEL FILE, che è
-    // l'unica cosa di questa foto che una persona vede scritta — è quello che
-    // compare al posto della miniatura quando il browser non sa disegnarla.
-    //
-    // IL COSTO, dichiarato: con i guanti, scrivere `IMG_4821.HEIC` è un gesto
-    // difficile. È il prezzo dell'irreversibilità, e sta scritto nel referto
-    // dell'8 ottobre invece di essere risolto con una conferma più comoda.
-    const scarta = document.createElement("button");
-    scarta.type = "button";
-    scarta.className = "shot-drop";
-    scarta.textContent = seam.t("photos.drop");
-    scarta.title = seam.t("photos.drop.title", { name: voce.name });
-    scarta.addEventListener("click", async () => {
+    const via = make("button", { type: "button", className: "shot-drop",
+                                 textContent: seam.t("photos.drop") });
+    via.title = seam.t("photos.drop.title", { name: voce.name });
+    via.addEventListener("click", async () => {
       if (!confirmTyped(seam.t("photos.drop.ask"), voce.name)) return;
       await forget(voce.id);
-      await ridisegna();
+      avvisa();
     });
-    cella.append(scarta);
+    cella.append(via);
   }
-  const detto = document.createElement("p");
-  detto.className = "hint";
-  detto.textContent = sentence(voci, seam.t);
+  const detto = make("p", { className: "hint" });
+  // …e il PERCHÉ di una foto che non è passata, per intero sotto la striscia:
+  // la cella è larga 104 px e la frase del nodo non ci sta
+  const ferma = voci.find((v) => v.sent === RIFIUTATA || v.sent === NON_ARRIVATA);
+  detto.textContent = [sentence(voci, seam.t),
+                       ferma && ferma.said ? `${unitShown(ferma.us, seam.t)}: ${ferma.said}` : ""]
+    .filter(Boolean).join(" ");
   host.append(striscia, detto);
   return voci;
 }
@@ -360,6 +486,7 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
  *  base64 in `localStorage`. */
 export function mount({ shoot, camera, host, seam, proposeUs }) {
   const ridisegna = () => paint(host, seam, { proposeUs });
+  onChange(ridisegna);
   shoot.addEventListener("click", () => camera.click());
   camera.addEventListener("change", async () => {
     const file = camera.files && camera.files[0];
@@ -369,12 +496,10 @@ export function mount({ shoot, camera, host, seam, proposeUs }) {
       // SENZA UNITÀ, sempre. Il numero si propone nella striscia, dove si
       // vede prima di toccare. Scattare è un gesto; collegare è un atto, e
       // farli diventare uno solo vuol dire deciderlo al posto della persona.
-      await keep(file);
+      await keep(file);                // …e `keep` lo dice a ogni striscia
     } catch (err) {
       seam.show(false, seam.t("photos.nokeep"), String(err && err.name || ""));
-      return;
     }
-    await ridisegna();
   });
   return ridisegna;
 }

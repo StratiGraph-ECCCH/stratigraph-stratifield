@@ -69,6 +69,19 @@ export function authHeaders() {
   return seam.token ? { Authorization: "Bearer " + seam.token } : {};
 }
 
+/** UNA RICHIESTA FIRMATA AL NODO, per una strada sola (MICRO 22 dicembre
+ *  2026). `SG.request` mette chi (rinnovato), dove, la postura, e riprova una
+ *  volta su un 401; il ripiego è per un modulo caricato senza la pagina (le
+ *  prove in node), e porta la firma lo stesso. Sul banco con l'iPhone
+ *  `GET /v1/to-review` partiva senza firma e tornava 401 a ogni lettura:
+ *  nessuna `fetch` sua verso una rotta firmata (`tests/test_la_firma_passa_da_una_strada.py`). */
+export function ask(path, init = {}) {
+  const seam = SG();
+  if (seam.request) return seam.request(path, init);
+  return fetch(`${seam.node || ""}${path}`,
+               { ...init, headers: { ...(init.headers || {}), ...authHeaders() } });
+}
+
 /** Le unità e le scelte della stanza, dal servizio. Senza rete resta quello che
  *  c'era: un completamento vecchio è meglio di nessuno, e non scrive niente. */
 export async function loadRoom() {
@@ -76,8 +89,8 @@ export async function loadRoom() {
   if (!seam.node && seam.node !== "") return room;
   try {
     const [units, choices] = await Promise.all([
-      fetch(`${seam.node || ""}/v1/room/units`, { headers: authHeaders() }),
-      fetch(`${seam.node || ""}/v1/room/choices`, { headers: authHeaders() }),
+      ask("/v1/room/units", {}),
+      ask("/v1/room/choices", {}),
     ]);
     if (units.ok) room.units = (await units.json()).units || [];
     if (choices.ok) {

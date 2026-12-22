@@ -24,7 +24,7 @@
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
 import { isFind, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
-import { paint as paintPhotos } from "./photos.js";
+import { onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import { openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
@@ -414,6 +414,15 @@ export function mount(shell) {
 
   //: il filtro delle foto (Tutte · US n · non legate), che resta fra un giro e l'altro
   let photoFilter = "all";
+  // LO SCATTO DENTRO LA STANZA SI VEDE (22 dicembre 2026, iPhone sul banco):
+  // «Aggiungi foto» apre la stessa fotocamera della dettatura, e la foto si
+  // ridisegnava solo nella striscia della dettatura, nascosta. Ogni cambiamento
+  // delle foto (scatto, invio, arrivo, scarto) ridisegna anche questa sezione.
+  onPhotos(() => {
+    const sec = $("photos-sec");
+    if (sec && !sec.hidden) return paintPhotoSection();
+    return undefined;
+  });
   async function paintPhotoSection() {
     const host = $("photos-sec");
     known.choices = (await readJSON("/v1/room/choices")) || known.choices;
@@ -428,7 +437,9 @@ export function mount(shell) {
     // 1 · QUELLE DI QUESTO DISPOSITIVO, che aspettano: ciò che fa `photos.js`
     const waiting = el("div", { class: "waiting dk-waiting" });
     wrap.append(waiting);
-    try { await paintPhotos(waiting, SG(), { proposeUs: () => shell.state.us || "" }); }
+    try {
+      await paintPhotos(waiting, SG(), { proposeUs: () => shell.state.us || "" });
+    }
     catch { /* nessun archivio sul dispositivo */ }
     // 2 · QUELLE DELLA STANZA, legate a un'unità o no
     const photos = roomPhotos();

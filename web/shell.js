@@ -21,7 +21,7 @@ import { mount as mountRoom, point as pointRoom, postureOf, roomOf } from "./roo
 import { filters as indexFilters, isAsking as indexAsking, mount as mountIndex, standardName } from "./indice.js";
 import { openIn, paintMap } from "./mappa.js";
 import { arrivalPlan, readArrival } from "./arrivo.js";
-import { authHeaders, loadRoom, numberOf, opensById, orderedUnits, unitFor, unitPrefix } from "./widgets.js";
+import { ask, loadRoom, numberOf, opensById, orderedUnits, unitFor, unitPrefix } from "./widgets.js";
 import { mount as mountChat } from "./chat.js";
 import { mount as mountDesk, openingSection, SECTION_KEY, sectionOf, sectionToKeep } from "./scrivania.js";
 import { valueView } from "./widgets.js";
@@ -711,12 +711,8 @@ async function refill(def, us, lens = false, node = "") {
     const path = `/v1/scheda/${encodeURIComponent(def.id)}/unita?`
       + (us ? `us=${encodeURIComponent(us)}` : `node=${encodeURIComponent(node)}`)
       + (lens ? "&lente=1" : "");
-    // chi E DOVE, col token rinnovato (`SG.request`); il ripiego è per un
-    // modulo caricato senza la pagina
-    const answer = seam.request
-      ? await seam.request(path, {})
-      : await fetch(`${seam.node || ""}${path}`,
-                    { headers: seam.token ? { Authorization: "Bearer " + seam.token } : {} });
+    // chi E DOVE, col token rinnovato: la strada firmata (`widgets.ask`)
+    const answer = await ask(path, {});
     if (!answer.ok) {
       return { note: tr("scheda.noReread", `US ${us}: ${answer.status}`,
                         { us, status: answer.status }) };
@@ -1343,8 +1339,7 @@ function openNumberPanel(note) {
     const seam = SG();
     const q = new URLSearchParams({ node, number: num.value.trim() });
     try {
-      const r = await fetch(`${seam.node || ""}/v1/numero/proposte?${q}`,
-                            { headers: authHeaders() });
+      const r = await ask(`/v1/numero/proposte?${q}`, {});
       if (mine !== asked) return;
       proposal = r.ok ? await r.json() : null;
     } catch { if (mine === asked) proposal = null; }
@@ -1371,9 +1366,9 @@ function openNumberPanel(note) {
     const body = { node, number: num.value.trim(), choice: chosen(), name: freeName() };
     let answer = null;
     try {
-      const r = await fetch(`${seam.node || ""}/v1/numero`, {
+      const r = await ask(`/v1/numero`, {
         method: "POST", body: JSON.stringify(body),
-        headers: { "Content-Type": "application/json", ...authHeaders() } });
+        headers: { "Content-Type": "application/json" } });
       answer = await r.json();
     } catch (e) { answer = { ok: false, message: String(e) }; }
     if (!answer || !answer.ok) {
@@ -1500,8 +1495,9 @@ function afterSave(body) {
 
 async function loadReview() {
   try {
-    const answer = await fetch(`${SG().node}/v1/to-review`,
-                               { headers: { Accept: "application/json" } });
+    // FIRMATA (22 dicembre): senza firma il nodo risponde 401, e il riquadro
+    // di ciò che aspetta una persona restava vuoto per sempre
+    const answer = await ask("/v1/to-review", { headers: { Accept: "application/json" } });
     if (!answer.ok) return;
     state.review = (await answer.json()).rows || [];
   } catch {

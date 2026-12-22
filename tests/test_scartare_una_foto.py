@@ -161,7 +161,7 @@ def test_E_LA_STRISCIA_HA_TRE_BOTTONI_per_foto():
     """
     js = sorgenti.senza_prosa((WEB / "photos.js").read_text(encoding="utf-8"))
     for classe in ("shot-face", "shot-other", "shot-drop"):
-        assert f'className = "{classe}"' in js, classe
+        assert f'className: "{classe}"' in js, classe
     #: …e chi scarta passa dalla conferma che chiede di scrivere
     assert "confirmTyped(seam.t(\"photos.drop.ask\"), voce.name)" in js
     #: …e NON da quella che mostra e basta

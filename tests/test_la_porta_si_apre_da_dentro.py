@@ -595,7 +595,9 @@ def test_il_nome_di_chi_tiene_il_nodo_NON_passa_da_health():
     """`/health` è pubblica: il fatto sì, il nome no. Il nome si legge da
     `/v1/room`, che una firma la chiede."""
     modulo = (WEB / "room.js").read_text(encoding="utf-8")
-    assert '"/v1/room"' in modulo and "Authorization" in modulo
+    # …firmata: dal 22 dicembre la firma la mette `SG.request`, la strada
+    # sola delle richieste firmate (`test_la_firma_passa_da_una_strada.py`)
+    assert 'seam.request("/v1/room"' in modulo
     codice = "\n".join(riga for riga in modulo.split("\n")
                        if not riga.strip().startswith(("*", "/*", "//")))
     intestazione = codice.split("export function headline")[1].split(

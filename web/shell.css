@@ -380,6 +380,18 @@
     text-decoration: none;
   }
   .shot-drop:active { background: var(--sg-surface-sunk); }
+  /* L'INVIO SI VEDE (22 dicembre 2026): una riga sotto la miniatura, e il
+     bordo dice l'esito — arrivata (`--sg-ok`), ferma (`--sg-terracotta`). */
+  .shot-sent {
+    display: block; padding: 0 var(--sg-space-2) 4px;
+    font-size: var(--sg-text-xs); color: var(--sg-muted);
+  }
+  .shot-cell[data-state="arrivata"] { border-color: var(--sg-ok); }
+  .shot-cell[data-state="arrivata"] .shot-sent:first-of-type { color: var(--sg-ok-ink); }
+  .shot-cell[data-sent="rifiutata"],
+  .shot-cell[data-sent="non-arrivata"] { border-color: var(--sg-terracotta); }
+  .shot-cell[data-sent="rifiutata"] .shot-sent,
+  .shot-cell[data-sent="non-arrivata"] .shot-sent { color: var(--sg-terracotta); }
 
 
 /* ── cosa ci siamo detti ────────────────────────────────────────────────────

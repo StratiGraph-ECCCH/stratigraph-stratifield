@@ -41,7 +41,7 @@
  * una scheda in aereo.
  */
 
-import { isStructured, mountWidget, sendable, vocabularyFor } from "./widgets.js";
+import { ask, isStructured, mountWidget, sendable, vocabularyFor } from "./widgets.js";
 import { nearTerms } from "./vicini.js";
 
 const SG = () => (typeof window !== "undefined" && window.SG) || {};
@@ -837,12 +837,8 @@ export function render(container, def, state) {
   return { shown };
 }
 
-async function askNode(path, init = {}) {
-  const seam = SG();
-  return seam.request ? seam.request(path, init)
-    : fetch(`${seam.node || ""}${path}`, { ...init,
-        headers: { ...(init.headers || {}), ...(seam.token ? { Authorization: "Bearer " + seam.token } : {}) } });
-}
+//: la strada firmata, una sola (`widgets.ask`)
+const askNode = (path, init = {}) => ask(path, init);
 
 export async function paintAttachments(box, def, state) {
   box.replaceChildren(el("h3", { text: tr("att.title", "Attachments") }));
