@@ -103,7 +103,10 @@ def test_only_the_verifier_and_the_state_survive_the_redirect():
     saved = re.findall(r"sessionStorage\.setItem\(([^,]+),", CODE)
     # …and, since 31 October, the PLACE the link named (`?server=…&room=…`):
     # not a credential, and without it the room was lost on the way back (SF-01)
-    assert saved == ["PKCE_KEY", "ARRIVAL_KEY"], saved
+    # …and, since 22 December, two markers that are not credentials either:
+    # the sentence to say after an idle sign-out, and «the silent sign-in was
+    # already tried in this tab»
+    assert sorted(saved) == ["ARRIVAL_KEY", "IDLE_SAID_KEY", "PKCE_KEY", "SILENT_KEY"], saved
     assert re.search(r"sessionStorage\.removeItem\(PKCE_KEY\)", CODE), \
         "a verifier that outlives its exchange is a spare key on the doormat"
     assert re.search(r"sessionStorage\.removeItem\(ARRIVAL_KEY\)", CODE)

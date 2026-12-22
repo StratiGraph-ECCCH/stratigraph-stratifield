@@ -192,7 +192,12 @@
 
   <main class="work">
     <div class="signature" id="signature" hidden>
-      <span id="signed-as">signed in as</span> <b id="who-name"></b>
+      <span id="signed-as">Signing as</span> <b id="who-name"></b>
+      <!-- LA FIRMA SI DICE (E.D., 22 dicembre 2026): il nome sempre in vista, e
+           a un tocco il cambio di mano. «cambia firma» passa da «Esci» del
+           foglio delle iniziali, con il suo avviso sulle consegne in sospeso. -->
+      <span class="sig-sep" aria-hidden="true">·</span>
+      <button type="button" class="linkish" id="change-signer">not you? change signature</button>
       <button id="signout">Sign out</button>
     </div>
     <!-- IL RUOLO, detto dalla stanza: sola lettura, o fuori. Vuota e nascosta
@@ -418,6 +423,9 @@ const STRINGS = {
   en: {
     "app.subtitle": "field assistant",
     "signed.as": "signed in as",
+    "signer.as": "Signing as",
+    "signer.change": "not you? change signature",
+    "signin.idle": "The signature ended after {min} minutes without use. Sign in, and work goes on where it was: nothing queued on this device is lost.",
     "action.signout": "Sign out",
     "action.signin": "✍️ Sign in to begin",
     "gate.why.canSign": "Sign in with your identity: what you dictate enters the graph under your name.",
@@ -987,6 +995,9 @@ const STRINGS = {
   it: {
     "app.subtitle": "assistente di campo",
     "signed.as": "firmato",
+    "signer.as": "Firmi come",
+    "signer.change": "non sei tu? cambia firma",
+    "signin.idle": "La firma è scaduta dopo {min} minuti senza uso. Firma, e il lavoro riprende da dov'era: niente di quello che è in coda su questo dispositivo va perso.",
     "action.signout": "Esci",
     "action.signin": "✍️ Firma per iniziare",
     "gate.why.canSign": "Firma con la tua identità: quello che detti entra nel grafo a tuo nome.",
@@ -3725,6 +3736,101 @@ function keepShift() {
 //: vero mentre si sta riprendendo un turno: in quel momento TOKEN è vuoto e il
 //: turno salvato non va cancellato
 let RESUMING = false;
+//: LA FIRMA CHE SI STA PRENDENDO: una promessa finché l'avvio (o la ripresa del
+//: turno) non ha deciso chi firma. `request` la aspetta. Nasce QUI, prima che
+//: `shell.js` e gli altri moduli possano chiedere qualcosa al nodo.
+let SETTLING = null;
+let SETTLED = () => {};
+SETTLING = new Promise((resolve) => { SETTLED = resolve; });
+/** Tieni `SETTLING` finché `work` non è finito. */
+function settle(work) {
+  const p = Promise.resolve(work).finally(() => { if (SETTLING === p) SETTLING = null; });
+  if (!SETTLING) SETTLING = p;
+  return p;
+}
+
+// ── la firma scade se il telefono resta sul tavolo ────────────────────────
+//
+// DECISIONE DI E.D., 22 dicembre 2026: sul nodo da campo la firma scade dopo un
+// periodo senza uso, e l'app torna a chiedere chi la usa. Quanti minuti lo dice
+// il NODO (`/v1/auth-config` → `idle_minutes`, da
+// `EM_STRATIFIELD_SIGNATURE_IDLE_MINUTES`, 30 se non è scritta, 0 = mai); qui
+// si conta. L'ultimo tocco sta sul dispositivo (`sg.active.v1`): un'ora, non
+// una credenziale, e deve sopravvivere a uno schermo che si spegne e a una
+// scheda che il browser chiude.
+const ACTIVE_KEY = "sg.active.v1";
+/** È passato troppo dall'ultimo uso? Pura: `last` e `now` in ms, `minutes`
+ *  dal nodo; senza un ultimo uso, o con 0 minuti, mai. */
+function idleOver(last, now, minutes) {
+  const m = Number(minutes) || 0;
+  const l = Number(last) || 0;
+  return m > 0 && l > 0 && now - l > m * 60000;
+}
+const idleMinutes = () => Number((AUTHCFG && AUTHCFG.idle_minutes) || 0);
+function lastActive() {
+  try { return Number(localStorage.getItem(ACTIVE_KEY) || 0); } catch { return 0; }
+}
+let ACTIVE_WRITTEN = 0;
+function touched(now_ = false) {
+  const now = Date.now();
+  if (now_ !== true && now - ACTIVE_WRITTEN < 15000) return;   // una scrittura ogni 15 s basta
+  ACTIVE_WRITTEN = now;
+  try { localStorage.setItem(ACTIVE_KEY, String(now)); } catch { /* in memoria */ }
+}
+for (const gesto of ["pointerdown", "keydown"]) {
+  document.addEventListener(gesto, () => touched(), { capture: true, passive: true });
+}
+//: la frase da dire al ritorno dal logout del realm, che ricarica la pagina
+const IDLE_SAID_KEY = "sg.idle.said" + location.pathname;
+/** Se la firma è rimasta senza uso troppo a lungo, chiudila — nel realm, non
+ *  solo qui: altrimenti la firma silenziosa la riprenderebbe al prossimo
+ *  avvio, come la stessa persona. `true` se è scaduta. */
+function expireIfIdle() {
+  if (!(TOKEN || readShift()) || !idleOver(lastActive(), Date.now(), idleMinutes())) return false;
+  const shift = readShift();
+  if (!ID_TOKEN && shift && shift.id) ID_TOKEN = shift.id;
+  const min = idleMinutes();
+  try {
+    sessionStorage.setItem(IDLE_SAID_KEY, String(min));
+    localStorage.removeItem(ACTIVE_KEY);
+  } catch { /* la frase si perde, la firma no */ }
+  signOut();
+  // …e senza un logout del realm la pagina resta qui: la frase subito
+  show(false, t("signin.idle", { min }), "", LOCALE);
+  return true;
+}
+
+// ── la firma che parte da sé, e lo dice ───────────────────────────────────
+//
+// DECISIONE DI E.D., 22 dicembre 2026: se all'apertura c'è già una sessione
+// Keycloak valida, StratiField firma da sé (`prompt=none`: il realm risponde
+// con un codice senza chiedere niente, o con `login_required`) e lo DICE:
+// «Firmi come <nome> · non sei tu? cambia firma». Una volta per scheda del
+// browser (`SILENT_KEY`): un realm che dice no non diventa un rimbalzo continuo.
+const SILENT_KEY = "sg.silent" + location.pathname;
+/** Si tenta la firma silenziosa? Pura. */
+function silentWorth({ signed, canSign, tried, returning }) {
+  return !signed && canSign && !tried && !returning;
+}
+/** IL REALM RISPONDE? La firma silenziosa porta via la pagina: con un realm
+ *  irraggiungibile (un nodo in trincea senza rete) si atterrerebbe su un errore
+ *  del browser invece che sulla porta. Una richiesta opaca all'endpoint di
+ *  autorizzazione, tre secondi al massimo: risolve se il realm c'è. */
+async function realmAnswers() {
+  try {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 3000);
+    try {
+      await fetch(AUTHCFG.authorization_endpoint,
+                  { mode: "no-cors", cache: "no-store", signal: stop.signal });
+    } finally { clearTimeout(timer); }
+    return true;
+  } catch { return false; }
+}
+//: le risposte di `prompt=none` che vogliono dire «nessuna sessione»: si
+//: torna alla porta senza frasi d'errore
+const SILENT_NO = new Set(["login_required", "interaction_required",
+                           "consent_required", "account_selection_required"]);
 /** Riprende la firma dal turno salvato. `true` se c'è un token; `false` se il
  *  turno non c'è o è stato rifiutato; `null` se il realm non risponde (il turno
  *  resta, e il controllo riprova). */
@@ -3865,8 +3971,14 @@ function signed(extra, where, posture) {
 }
 
 /** A request to the node, signed, renewed and — on a 401 — renewed once more
- *  and retried: the token may have lapsed between the check and the answer. */
+ *  and retried: the token may have lapsed between the check and the answer.
+ *
+ *  …E ASPETTA LA FIRMA (22 dicembre 2026): alla riapertura `stamps`,
+ *  `room/choices` e `room/places` partivano prima che il turno fosse ripreso e
+ *  tornavano 401, poi 200. Mentre la firma si sta prendendo (`SETTLING`: l'avvio,
+ *  la ripresa del turno) una richiesta aspetta che si sia presa. */
 async function request(path, init, where, posture) {
+  if (SETTLING) await SETTLING;
   await freshToken();
   const go = () => fetch(NODE + path, { ...init,
                                          headers: signed(init && init.headers, where, posture) });
@@ -3991,7 +4103,8 @@ const nodeLanguage = () => (NODE_COMMANDS && NODE_COMMANDS.language) || LOCALE;
 function paintStrings() {
   const set = (id, text) => { const n = $(id); if (n) n.textContent = text; };
   set("app-subtitle", t("app.subtitle"));
-  set("signed-as", t("signed.as"));
+  set("signed-as", t("signer.as"));
+  set("change-signer", t("signer.change"));
   set("signout", t("action.signout"));
   set("signin", t("action.signin"));
   set("rec", recordLabel());
@@ -4168,12 +4281,14 @@ async function challengeFor(verifier) {
   return base64url(new Uint8Array(digest));
 }
 
-/** Leave for Keycloak. Does not return: the browser navigates away. */
-async function signIn() {
+/** Leave for Keycloak. Does not return: the browser navigates away.
+ *  `silent`: con `prompt=none`, la firma che parte da sé (22 dicembre). */
+async function signIn(how) {
   if (!canSign()) return;
+  const silent = Boolean(how && how.silent === true);
   const verifier = randomToken();
   const state = randomToken();
-  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state }));
+  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state, silent }));
   try {
     const arrival = arrivalQuery();
     if (arrival) sessionStorage.setItem(ARRIVAL_KEY, arrival);
@@ -4187,6 +4302,7 @@ async function signIn() {
   url.searchParams.set("code_challenge", await challengeFor(verifier));
   url.searchParams.set("code_challenge_method", "S256");
   url.searchParams.set("state", state);
+  if (silent) url.searchParams.set("prompt", "none");
   location.assign(url.toString());
 }
 
@@ -4223,6 +4339,9 @@ async function signInReturn() {
   } catch { /* a tab with no storage: treated as no sign-in in progress */ }
   cleanUrl();
 
+  // LA FIRMA SILENZIOSA CHE NON TROVA UNA SESSIONE non è un errore: è la
+  // porta, come se niente fosse successo
+  if (error && saved && saved.silent && SILENT_NO.has(error)) { render(); return; }
   if (error) return fail(query.get("error_description") || error);
   if (!saved) return fail(t("signin.noPending"));
   // The one check that makes the round trip mean anything: a code delivered
@@ -5031,8 +5150,9 @@ async function check() {
     try {
       // 2 prima di 1 quando la firma manca: senza firma `/health` risponde lo
       // stesso, ma la stanza di chi firma (`ACCESS`) non si saprebbe
+      if (expireIfIdle()) { scheduleCheck(CHECK_EVERY); return; }
       if (!TOKEN && readShift()) {
-        const back = await resumeShift();
+        const back = await settle(resumeShift());
         if (back === null) throw new Error("realm");
       } else if (TOKEN) {
         await freshToken();
@@ -5063,7 +5183,10 @@ state.setAttribute("role", "button");
 state.tabIndex = 0;
 state.addEventListener("click", () => { void check(); });
 state.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") void check(); });
-$("signin").addEventListener("click", signIn);
+$("signin").addEventListener("click", () => { void signIn(); });
+// «non sei tu? cambia firma»: la stessa uscita del foglio delle iniziali, con
+// il suo avviso sulle consegne in sospeso
+$("change-signer").addEventListener("click", () => { openMe(true); $("me-signout").click(); });
 $("signout").addEventListener("click", signOut);
 
 // ── starting up ─────────────────────────────────────────────────────────────
@@ -5083,16 +5206,45 @@ async function boot() {
   // language and the voice all follow the node and not the chrome.
   NODE_COMMANDS = await loadNodeCommands();
   AUTHCFG = await loadAuthConfig();
-  if (returningFromIdp()) {
-    await signInReturn();
-  } else if (serviceDoorOpen(AUTHCFG)) {
-    adopt(SERVICE_TOKEN);               // the bench door, declared above
-  } else if (readShift()) {
-    // il turno di oggi: si riprende senza chiedere niente. Se il realm non
-    // risponde il turno resta, e il controllo riprova finché torna.
-    if (await resumeShift() === null) show(false, t("shift.waiting"), "", LOCALE);
+  //: vero quando la pagina se ne va (al realm): allora le richieste in attesa
+  //: della firma restano in attesa, invece di partire senza
+  let leaving = false;
+  try {
+    const returning = returningFromIdp();
+    if (returning) {
+      await signInReturn();
+      if (TOKEN) touched(true);           // una firma appena data è un uso
+    } else if (serviceDoorOpen(AUTHCFG)) {
+      adopt(SERVICE_TOKEN);               // the bench door, declared above
+    } else if (expireIfIdle()) {
+      // si va al logout del realm, e si torna alla porta; senza un logout del
+      // realm la pagina resta qui, senza firma, e lo dice
+      leaving = Boolean(AUTHCFG && AUTHCFG.end_session_endpoint && AUTHCFG.client_id);
+      if (leaving) return;
+    } else if (readShift()) {
+      // il turno di oggi: si riprende senza chiedere niente. Se il realm non
+      // risponde il turno resta, e il controllo riprova finché torna.
+      if (await resumeShift() === null) show(false, t("shift.waiting"), "", LOCALE);
+    }
+    let tried = true;
+    try { tried = Boolean(sessionStorage.getItem(SILENT_KEY)); } catch { /* niente spazio: niente tentativo */ }
+    if (silentWorth({ signed: Boolean(TOKEN), canSign: canSign(), tried, returning })
+        && await realmAnswers()) {
+      try { sessionStorage.setItem(SILENT_KEY, "1"); } catch {}
+      leaving = true;
+      await signIn({ silent: true });
+      return;                             // il browser va al realm e torna
+    }
+    if (TOKEN) touched(true);
+  } finally {
+    if (!leaving) { SETTLED(); SETTLING = null; }
   }
   paintStrings();
+  try {
+    const idle = sessionStorage.getItem(IDLE_SAID_KEY);
+    if (idle && !TOKEN) show(false, t("signin.idle", { min: idle }), "", LOCALE);
+    sessionStorage.removeItem(IDLE_SAID_KEY);
+  } catch { /* nessuna frase da ridire */ }
   state.title = t("check.title");
   void check();
   addEventListener("online", () => { void check(); });

@@ -536,6 +536,25 @@ class AuthConfig(BaseModel):
     #: two different stories. A bare gate leaves the person in front of it
     #: unable to tell «sign in» from «somebody forgot a variable».
     missing: List[str] = Field(default_factory=list)
+    #: DOPO QUANTI MINUTI SENZA USO la firma scade su questo nodo da campo, e
+    #: la pagina torna a chiedere chi la usa (E.D., 22 dicembre 2026): un
+    #: telefono lasciato sul tavolo non resta firmato a nome di chi l'ha
+    #: lasciato. `EM_STRATIFIELD_SIGNATURE_IDLE_MINUTES`, 30 se non è scritta;
+    #: 0 vuol dire mai.
+    idle_minutes: int = 30
+
+
+def signature_idle_minutes() -> int:
+    """`EM_STRATIFIELD_SIGNATURE_IDLE_MINUTES`: un intero ≥ 0, 30 se manca o
+    non si legge (detto nel log)."""
+    raw = stratifield("SIGNATURE_IDLE_MINUTES", default="30").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        log.warning("EM_STRATIFIELD_SIGNATURE_IDLE_MINUTES=%r non è un numero: "
+                    "la firma scade dopo 30 minuti senza uso", raw)
+        return 30
+    return max(0, value)
 
 
 @public.get("/v1/auth-config", response_model=AuthConfig, tags=["meta"])
@@ -571,6 +590,7 @@ def auth_config() -> AuthConfig:
         scope=stratifield("SCOPE", default="openid profile email"),
         enforcing=bool(getattr(settings, "enforcing", False)),
         missing=_identity_gaps(),
+        idle_minutes=signature_idle_minutes(),
     )
 
 

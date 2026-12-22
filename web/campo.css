@@ -279,11 +279,11 @@
 /* ── 1 · «firmato come …», la riga del mockup, sopra la voce ─────────────────
  * Solo sul telefono e solo in Detta: è la riga che si controlla prima di
  * dettare. Il gesto «Esci» resta nel foglio delle iniziali (SF-05), uno solo. */
-#surface[data-sg-mode="phone"]:has(#work:not([hidden])) #signature:not([hidden]) {
-  display: flex !important;
+#surface[data-sg-mode="phone"] #signature:not([hidden]) {
   margin: calc(-1 * var(--sg-space-3)) calc(-1 * var(--sg-space-3)) var(--sg-space-2);
+  flex-wrap: wrap; row-gap: 0;
 }
-#surface[data-sg-mode="phone"] #signature #signout { display: none; }
+#surface[data-sg-mode="phone"] #signature #change-signer { min-height: 44px; }
 
 /* ── 1 · gli esempi, «Cosa ci siamo detti» discreto, la casella come ripiego */
 #examples { margin: var(--sg-space-1) 0 0; color: var(--sg-text); font-size: var(--sg-text-sm); }

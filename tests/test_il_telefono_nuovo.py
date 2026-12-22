@@ -50,7 +50,9 @@ def test_le_quattro_voci_ci_sono_e_la_porta_resta():
 
 def test_chi_firma_sta_nelle_iniziali_e_la_fascia_non_si_vede_piu():
     assert 'class="avatar" id="me"' in PAGE and "initialsOf(" in PAGE
-    assert "#signature { display: none !important; }" in CSS
+    # …e dal 22 dicembre 2026 (E.D.) anche la riga «Firmi come <nome>»: il nome
+    # di chi firma resta sempre in vista (`test_la_firma_che_si_dice.py`)
+    assert "#signature #signout { display: none; }" in CSS
     # …ma «Esci» è lo stesso gesto di prima, non un secondo logout. Dal 14
     # novembre, in campo e con consegne in sospeso, prima si avvisa (C.4);
     # poi è ancora `openMe(false); $("signout").click()`, e solo quello

@@ -787,8 +787,18 @@
   letter-spacing: .5px; cursor: pointer;
 }
 
-/* la fascia «firmato …» non serve più: chi firma sta nelle iniziali (SF-05) */
-#signature { display: none !important; }
+/* LA FIRMA SI DICE, SEMPRE (E.D., 22 dicembre 2026; prima, dal 31 ottobre,
+   chi firmava stava solo nelle iniziali, SF-05): «Firmi come <nome> · non sei
+   tu? cambia firma», una riga sottile in cima al lavoro. «Esci» resta uno solo,
+   nel foglio delle iniziali: il bottone di qui non si mostra. */
+#signature #signout { display: none; }
+#signature .sig-sep { color: var(--sg-muted); }
+#signature #change-signer {
+  width: auto; min-height: 36px; margin: 0; padding: 4px 6px;
+  background: none; box-shadow: none; border: 0;
+  font-size: var(--sg-text-xs); color: var(--sg-accent-quiet);
+  text-decoration: underline; cursor: pointer;
+}
 
 /* il foglio «Tu e l'aspetto» */
 .mesheet {

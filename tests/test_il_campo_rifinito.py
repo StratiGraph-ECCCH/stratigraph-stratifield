@@ -69,9 +69,11 @@ def test_gli_esempi_sono_frasi_del_nodo():
 
 
 def test_firmato_come_si_vede_in_detta_sul_telefono():
-    assert '#surface[data-sg-mode="phone"]:has(#work:not([hidden])) #signature:not([hidden])' in CSS
+    # dal 22 dicembre 2026 la riga si vede ovunque, non solo in Detta
+    assert '#surface[data-sg-mode="phone"] #signature:not([hidden])' in CSS
     # «Esci» resta uno solo, nel foglio delle iniziali
-    assert '#surface[data-sg-mode="phone"] #signature #signout { display: none; }' in CSS
+    scheda_css = (WEB / "scheda.css").read_text(encoding="utf-8")
+    assert '#signature #signout { display: none; }' in scheda_css
 
 
 # ── 5 · la testata del telefono ─────────────────────────────────────────────
