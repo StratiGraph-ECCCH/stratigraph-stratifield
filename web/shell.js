@@ -1850,6 +1850,7 @@ function wireShell() {
     seam: SG(), proposeUs: () => state.us || "",
     units: () => room.units || [],
     targets: () => (room.choices && room.choices.targets) || [],
+    reload: () => loadRoom(),
   });
   repaintPhotos();
 

@@ -23,7 +23,7 @@
  * (`room.units`, `/v1/room/choices`, `/v1/room/places`) e chiama la
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
-import { isFind, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
+import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
 import { askRetract, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import { openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
@@ -442,7 +442,8 @@ export function mount(shell) {
                                          units: () => room.units || [],
                                          targets: () => [((room.choices || {}).targets || []),
                                                          ((known.choices || {}).targets || [])]
-                                           .reduce((a, b) => (b.length > a.length ? b : a)) });
+                                           .reduce((a, b) => (b.length > a.length ? b : a)),
+                                         reload: () => loadRoom() });
     }
     catch { /* nessun archivio sul dispositivo */ }
     // 2 · QUELLE DELLA STANZA, legate a un'unità o no

@@ -498,7 +498,7 @@ const make = (tag, props = {}) => Object.assign(document.createElement(tag), pro
 /** Disegna la striscia. Miniature e niente moduli: chi ha i guanti tocca una
  *  foto, non compila un campo. */
 export async function paint(host, seam, { proposeUs = () => "", units = () => [],
-                                         targets = () => [] } = {}) {
+                                         targets = () => [], reload = null } = {}) {
   const voci = (await list()).sort((a, b) => b.at - a.at);
   const giunte = arrived();
   host.textContent = "";
@@ -523,8 +523,19 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
   //
   // …e NON SOLO UNITÀ (23 dicembre 2026): reperti, documenti, luoghi, in
   // gruppi (`optgroup`), quando la stanza ne ha.
-  function altro(voce) {
+  function altro(voce, riletta = false) {
     const gruppi = targetChoices(units(), targets());
+    // LA STANZA SI RILEGGE ALL'APERTURA (23 dicembre 2026): sul telefono, a
+    // freddo, le scelte della stanza non erano ancora lette e il pannello
+    // offriva solo la casella del numero. Si disegna subito con quello che
+    // c'è, e di nuovo se la lettura porta altro.
+    if (reload && !riletta) {
+      const prima = JSON.stringify(gruppi);
+      Promise.resolve().then(reload).then(() => {
+        if (pannello.hidden || pannello.dataset.voce !== voce.id) return;
+        if (JSON.stringify(targetChoices(units(), targets())) !== prima) altro(voce, true);
+      }).catch(() => { /* senza rete resta quello che c'era */ });
+    }
     const scelte = gruppi.flatMap((g) => g.items);
     const altri = gruppi.some((g) => g.group !== "unit");
     const vuoto = seam.t(altri ? "photos.ask.target" : "photos.ask.list");
@@ -562,6 +573,7 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
     pannello.replaceChildren(make("p", { className: "hint",
                                          textContent: seam.t(altri ? "photos.ask.what" : "photos.ask") }),
                              elenco, scritto, riga);
+    pannello.dataset.voce = voce.id;
     pannello.hidden = false;
   }
 
@@ -690,8 +702,8 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
  *  nell'ultima frase — e mandava subito. Su «la US 12 taglia la 7» avrebbe
  *  legato la foto alla 12 senza chiedere, e offline avrebbe messo 5,33 MB di
  *  base64 in `localStorage`. */
-export function mount({ shoot, camera, host, seam, proposeUs, units, targets }) {
-  const ridisegna = () => paint(host, seam, { proposeUs, units, targets });
+export function mount({ shoot, camera, host, seam, proposeUs, units, targets, reload }) {
+  const ridisegna = () => paint(host, seam, { proposeUs, units, targets, reload });
   onChange(ridisegna);
   shoot.addEventListener("click", () => camera.click());
   camera.addEventListener("change", async () => {

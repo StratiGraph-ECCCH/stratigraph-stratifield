@@ -19,6 +19,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import sorgenti                                                # noqa: E402
+from tests.test_la_porta_di_servizio_si_chiude import served   # noqa: E402,F401
 from app.assets import InMemoryAssetStore                      # noqa: E402
 from app.contract import GraphDelta, invoke                    # noqa: E402
 from app.tools import build_registry                           # noqa: E402
@@ -130,3 +131,40 @@ def test_LA_PAGINA_HA_LE_PAROLE_DEI_GRUPPI():
         assert pagina.count(f'"{chiave}"') >= 2, chiave
     sorgente = (Path(__file__).resolve().parent.parent / "web" / "photos.js").read_text()
     assert "optgroup" in sorgente
+
+
+def test_A_FREDDO_IL_PANNELLO_RILEGGE_LA_STANZA(request):
+    """Sul telefono, a freddo, le scelte della stanza non sono ancora lette
+    quando si apre «altro numero»: il pannello le rilegge e si ridisegna coi
+    gruppi (misurato nel browser, col nodo simulato sulla rete)."""
+    pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import sync_playwright
+
+    from tests.test_la_cache_e_sempre_fresca import _until
+    from tests.test_la_porta_di_servizio_si_chiude import _chrome, fake_jwt
+    served = request.getfixturevalue("served")
+    scelte = {"epochs": [], "activities": [], "photos": [], "targets": [
+        {"id": "US10", "name": "US 10", "group": "unit"},
+        {"id": "doc-1", "name": "Pianta 3", "group": "document"},
+        {"id": "loc-b", "name": "Saggio B", "group": "place"}]}
+
+    with sync_playwright() as p:
+        browser = _chrome(p)
+        context = browser.new_context(service_workers="block",
+                                      viewport={"width": 390, "height": 844}, has_touch=True)
+        page = context.new_page()
+        page.route("**/v1/room/choices", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=json.dumps(scelte)))
+        page.goto(served + "?token=" + fake_jwt(ORCID))
+        _until(page, "() => Boolean(window.SG && window.SG.signed)")
+        page.evaluate("""async () => { const m = await import("./photos.js");
+          await m.keep(new File([new Uint8Array([255, 216, 255, 217])], "image.jpg",
+                                { type: "image/jpeg" })); }""")
+        _until(page, "() => Boolean(document.querySelector('#photos .shot-other'))", timeout=8)
+        page.click("#photos .shot-other")
+        _until(page, "() => document.querySelectorAll('#photos .shot-units optgroup').length > 0",
+               timeout=5)
+        gruppi = page.evaluate("""() => [...document.querySelectorAll('#photos .shot-units optgroup')]
+          .map((g) => [g.dataset.group, [...g.children].map((o) => o.textContent)])""")
+        browser.close()
+    assert gruppi == [["unit", ["US 10"]], ["document", ["Pianta 3"]], ["place", ["Saggio B"]]]
