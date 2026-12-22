@@ -55,12 +55,19 @@
 .barvoice[aria-current="true"] { background: var(--sg-accent); color: var(--sg-surface); }
 .barlang:empty { display: none; }
 .barlang select { margin: 0; }
+/* LA STANZA SI LEGGE COME UN BOTTONE (22 dicembre 2026, iPhone sul banco):
+   una scritta piccola con la sottolineatura a puntini, e E.D. non l'ha trovata.
+   Adesso è una pastiglia col bordo e la freccia che apre, come gli altri
+   controlli della barra. */
 .whoroom button.room {
-  width: auto; margin: 0; padding: 0; border: 0; box-shadow: none;
-  background: none; color: var(--sg-text); font: inherit; text-align: end;
-  cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px;
+  display: inline-flex; align-items: center; gap: 6px;
+  width: auto; margin: 0; padding: 6px 12px; min-height: 36px;
+  border: 1px solid var(--sg-accent); border-radius: var(--sg-radius-pill);
+  box-shadow: none; background: var(--sg-surface); color: var(--sg-text);
+  font: inherit; text-align: start; text-decoration: none; cursor: pointer;
 }
-.whoroom button.room:hover { color: var(--sg-accent-quiet); }
+.whoroom button.room::after { content: "▾"; color: var(--sg-accent-quiet); font-size: .9em; }
+.whoroom button.room:hover { border-color: var(--sg-accent-quiet); color: var(--sg-accent-quiet); }
 
 /* la scelta della stanza, sotto il suo nome */
 .roompop {

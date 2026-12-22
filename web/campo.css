@@ -259,7 +259,9 @@
 }
 #surface[data-sg-mode="phone"] .topbar #room-name {
   grid-area: room; align-self: start; justify-self: start; max-width: 100%;
-  padding: 0; font-size: var(--sg-text-sm); color: var(--sg-muted);
+  /* un bersaglio da pollice: 44 px di altezza (22 dicembre 2026) */
+  display: inline-block; min-height: 44px; padding: 8px 14px; line-height: 26px;
+  font-size: var(--sg-text-sm);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #surface[data-sg-mode="phone"] .topbar #who-subject,

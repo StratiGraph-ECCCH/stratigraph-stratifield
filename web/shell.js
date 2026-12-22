@@ -1855,6 +1855,11 @@ function wireShell() {
   // che vive nella pagina e non in un modulo: la conchiglia dichiara un seam
   // sola (`window.SG`) e questa è la sua controparte nell'altro verso.
   window.SGRoom = mountRoom($("nav-room"));
+  // …E SUBITO, non al battito dopo (22 dicembre 2026): se il primo `ping` è
+  // arrivato prima di questo montaggio, il nome della stanza restava vuoto —
+  // cioè il bottone che apre la scelta non c'era — per un battito intero (20 s)
+  void fetch(`${SG().node || "."}/health`, { cache: "no-store" })
+    .then((r) => r.json()).then((health) => window.SGRoom(health)).catch(() => {});
   // …e la POSTURA dallo stesso battito (vedi `takePosture`).
   window.SGPosture = takePosture;
   // COSA C'È GIÀ. `schede` è una funzione e non un valore: la lista delle
