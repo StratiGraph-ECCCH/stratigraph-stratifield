@@ -110,6 +110,7 @@ await m.deliver(seam);
 console.log(JSON.stringify({
   corpi, dopo1: [dopo1.sent, dopo1.said], dopo2: [dopo2.sent, dopo2.said],
   rimaste: (await m.list()).length, arrivate: m.arrived().map((g) => [g.us, g.said]),
+  ask_rifiutata: m.dropAsk(dopo2, t), ask_mai: m.dropAsk({ sent: "" }, t),
   cella: [m.sentShown(dopo1, t), m.sentShown(dopo2, t)],
 }));
 """)
@@ -120,6 +121,10 @@ console.log(JSON.stringify({
     assert detto["dopo2"][0] == "rifiutata" and "Non trovo la US Us10" in detto["dopo2"][1]
     assert detto["rimaste"] == 0
     assert detto["arrivate"] == [["US_03", "Foto allegata a US_03."]]
+    #: …e scarta dice lo stato vero: arrivata e non tenuta, o mai arrivata
+    assert detto["ask_rifiutata"].startswith("photos.drop.ask.refused")
+    assert "Non trovo la US Us10" in detto["ask_rifiutata"]
+    assert detto["ask_mai"] == "photos.drop.ask"
     assert detto["cella"] == ["photos.sent.failed", "photos.sent.refused"]
 
 

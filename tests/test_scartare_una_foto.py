@@ -15,7 +15,10 @@ via anche tutto il resto.
 *(Il prompt dell'8 ottobre dice «esiste, e nessuno la chiama». Chiamata è, una
 volta: dalla consegna. Quello che non esisteva è la strada di una persona.)*
 
-## PERCHÉ LA CONFERMA È QUELLA CHE CHIEDE DI SCRIVERE
+## PERCHÉ LA CONFERMA ERA QUELLA CHE CHIEDE DI SCRIVERE (fino al 22 dicembre)
+
+*(Superata il 22 dicembre 2026 dalla decisione di E.D. sul banco con
+l'iPhone: un bottone di conferma — vedi `test_SCARTARE_SI_CONFERMA_CON_UN_BOTTONE`.)*
 
 I byte di una foto in coda stanno **solo su questo telefono**: non sono mai
 arrivati al nodo, non hanno un digest nello store, non li ha nessun altro.
@@ -162,10 +165,20 @@ def test_E_LA_STRISCIA_HA_TRE_BOTTONI_per_foto():
     js = sorgenti.senza_prosa((WEB / "photos.js").read_text(encoding="utf-8"))
     for classe in ("shot-face", "shot-other", "shot-drop"):
         assert f'className: "{classe}"' in js, classe
-    #: …e chi scarta passa dalla conferma che chiede di scrivere
-    assert "confirmTyped(seam.t(\"photos.drop.ask\"), voce.name)" in js
-    #: …e NON da quella che mostra e basta
-    assert "confirmNamed" not in js
+
+
+def test_SCARTARE_SI_CONFERMA_CON_UN_BOTTONE():
+    """DECISIONE DI E.D., 22 dicembre 2026 (iPhone sul banco): riscrivere il
+    nome del file non serve — su iOS è «image.jpg» per ogni foto — e un
+    bottone di conferma basta. Supera la decisione del 7 ottobre
+    (`confirmTyped`): nessun dialogo che chiede di scrivere, un bottone
+    «Scarta la foto» accanto ad «Annulla», e la frase che dice lo stato vero.
+    """
+    js = sorgenti.senza_prosa((WEB / "photos.js").read_text(encoding="utf-8"))
+    assert 'className: "shot-drop-yes"' in js
+    assert 'textContent: dropAsk(voce, seam.t)' in js
+    assert "confirmTyped" not in js and "window.prompt" not in js
+    assert "makeConfirm" not in js
 
 
 def test_E_UN_COMMENTO_CHE_NOMINA_UNA_CLASSE_non_basta():
@@ -182,6 +195,7 @@ def test_E_UN_COMMENTO_CHE_NOMINA_UNA_CLASSE_non_basta():
 def test_LA_SUPERFICIE_DICE_CHE_NON_SI_TORNA_INDIETRO():
     pagina = (WEB / "index.html").read_text(encoding="utf-8")
     for chiave in ("photos.drop", "photos.drop.title", "photos.drop.ask",
+                   "photos.drop.ask.refused", "photos.drop.yes",
                    "console.confirm.typed"):
         # in inglese e in italiano scritte qui; nelle altre sei lingue sono
         # le bozze che l'xlsx dei partner porta (dal 25 ottobre), quindi il

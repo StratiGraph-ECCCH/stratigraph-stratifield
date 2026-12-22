@@ -406,6 +406,7 @@
   }
   .shot-panel .row { display: flex; gap: var(--sg-space-2); }
   .shot-panel .row button { min-height: 44px; }
+  .shot-drop-yes { background: var(--sg-terracotta); color: var(--sg-surface); }
 
 
 /* ── cosa ci siamo detti ────────────────────────────────────────────────────

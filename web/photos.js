@@ -45,10 +45,6 @@
  * quanto una riga; il posto giusto per una riga è quello dove è sempre stata.
  */
 
-//: LE DUE CONFERME, da un posto solo e senza dizionario dentro. Vendorizzato
-//: da `stratigraph-server/app/node_admin/confirm.js` — vedi `sync-brand.sh`.
-import { makeConfirm } from "./confirm.js";
-
 const DB = "sg-photos";
 const STORE = "photos";
 const VERSION = 1;
@@ -365,6 +361,20 @@ export function sentShown(voce, t) {
              [NON_ARRIVATA]: "photos.sent.failed" }[voce.sent] || "photos.sent.failed");
 }
 
+/** La domanda di SCARTA, secondo lo stato vero della foto. Pura.
+ *
+ *  Il 22 dicembre il dialogo diceva «non è mai partita» per una foto che il
+ *  nodo aveva ricevuto (e non tenuto, perché non trovava l'unità). Adesso la
+ *  frase segue l'ultimo invio. Una foto che il nodo HA tenuto non è più qui:
+ *  è nella stanza. */
+export function dropAsk(voce, t) {
+  if (voce && voce.sent === RIFIUTATA) {
+    return t("photos.drop.ask.refused", { why: voce.said || "" });
+  }
+  if (voce && voce.sent === INVIO) return t("photos.drop.ask.sending");
+  return t("photos.drop.ask");
+}
+
 /** Le unità per l'elenco di «altro numero»: `{id, label}`, il nome come è
  *  scritto (la testa prima di « — »), in ordine. Pura. */
 export function unitChoices(units) {
@@ -433,13 +443,27 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
     pannello.hidden = false;
   }
 
-  //: il dizionario è del seam, quindi la conferma si lega QUI e non al modulo:
-  //: `makeConfirm` prende `t` come argomento precisamente per questo
-  const { confirmTyped } = makeConfirm(seam.t);
-  async function scarta(voce) {
-    if (!confirmTyped(seam.t("photos.drop.ask"), voce.name)) return;
-    await forget(voce.id);
-    avvisa();
+  // ── SCARTARE · un bottone di conferma (22 dicembre 2026) ───────────────
+  //
+  // Fino a oggi si riscriveva il nome del file (`confirmTyped`, decisione del
+  // 7 ottobre), e su un iPhone il nome è «image.jpg» per ogni foto: un gesto
+  // difficile con i guanti che non distingueva niente. E.D.: un bottone di
+  // conferma basta. La frase dice lo stato vero (`dropAsk`).
+  function scarta(voce) {
+    const si = make("button", { type: "button", className: "shot-drop-yes",
+                                textContent: seam.t("photos.drop.yes") });
+    si.addEventListener("click", async () => {
+      chiudi();
+      await forget(voce.id);
+      avvisa();
+    });
+    const no = make("button", { type: "button", className: "shot-cancel",
+                                textContent: seam.t("photos.cancel") });
+    no.addEventListener("click", chiudi);
+    const riga = make("div", { className: "row" });
+    riga.append(si, no);
+    pannello.replaceChildren(make("p", { className: "hint", textContent: dropAsk(voce, seam.t) }), riga);
+    pannello.hidden = false;
   }
 
   const striscia = make("div", { className: "shots" });
