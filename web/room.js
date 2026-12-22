@@ -341,6 +341,16 @@ export async function fillRooms(host, stato, t, onPick) {
     return;
   }
   const stanze = letto.rooms || [];
+  // UN SERVER IGNOTO NON È UN ELENCO VUOTO (22 dicembre 2026, iPhone sul
+  // banco): con `EM_SERVER_URL` vuota e nessun link il nodo risponde
+  // `{"server": "", "rooms": []}`, e la pagina diceva «non hai ancora un ruolo
+  // in nessuna stanza di questo server» a chi era proprietario di una stanza.
+  // Qui si dice che cosa manca — il server — e come si entra: dal link.
+  if (!stanze.length && !letto.server) {
+    host.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "hint", textContent: t("room.noServer") }));
+    return;
+  }
   if (!stanze.length) {
     host.replaceChildren(Object.assign(document.createElement("p"), {
       className: "hint", textContent: t("room.none") }));
