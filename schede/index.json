@@ -49,10 +49,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
@@ -88,10 +88,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
@@ -127,10 +127,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
@@ -166,10 +166,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
@@ -239,10 +239,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
@@ -261,10 +261,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
@@ -474,10 +474,10 @@
           },
           "datamodel": {
             "nodes": "1.6.83",
-            "connections": "1.6.78",
+            "connections": "1.6.79",
             "qualia": "1.6.34",
             "em_ttl": "1.6.44",
-            "digest": "sha256:ac1e5bb4813223934dd23f011af46634abe3027b08efa5abbb97e82bf718bab9"
+            "digest": "sha256:275cf85d0527d7581e6a13c0660b8997b187de7ba4191dc39a3f871a6f02dbd9"
           }
         }
       },
