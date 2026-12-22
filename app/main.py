@@ -39,7 +39,7 @@ import os
 import pathlib
 import time
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import (APIRouter, Body, FastAPI, File, Form, HTTPException,
                      Request, UploadFile, WebSocket, WebSocketDisconnect)
@@ -2101,26 +2101,41 @@ def _may_retract_any(scope: "Scope") -> bool:
     return role in RETRACT_ROLES
 
 
-def _bytes_elsewhere(scope: "Scope", digest: str, node_id: str) -> List[str]:
+def _bytes_elsewhere(scope: "Scope"):
     """Dove altro, NEL NODO, stanno nominati questi byte: il contenitore locale
-    quando si scrive in una stanza (e viceversa niente: la stanza è letta dal
-    piano stesso)."""
+    quando si scrive in una stanza. Una risorsa con lo STESSO id è la stessa
+    foto — la copia che il modo a raffiche lascia nel contenitore (misurato sul
+    banco del 23 dicembre) — e non un altro riferimento: esce con lei
+    (`_retract_local_copy`)."""
     from .foto import references
-    if scope.writer is LOCAL:
-        return []
-    if not digest and node_id:
+
+    def look(digest: str, ids: tuple) -> List[str]:
+        if scope.writer is LOCAL or not digest:
+            return []
         try:
-            found = scope.writer.node(node_id) or {}
+            local = references(LOCAL.section(), digest, skip=ids)
         except Exception:                          # noqa: BLE001
-            found = {}
-        digest = str((found.get("data") or {}).get("checksum") or "")
-    if not digest:
-        return []
+            return []
+        return [f"nel contenitore locale del nodo: {n}" for n in local]
+    return look
+
+
+def _retract_local_copy(scope: "Scope", resources: List[str]) -> None:
+    """La copia locale della stessa foto (stessi id) esce anche dal contenitore
+    del nodo, con gli stessi due atti: altrimenti tornando al contenitore la
+    foto ricomparirebbe."""
+    from .foto import plan_retract, timed_ops
+    from .writer import _op_now
+    if scope.writer is LOCAL or not resources:
+        return
     try:
-        local = references(LOCAL.section(), digest)
-    except Exception:                              # noqa: BLE001
-        return []
-    return [f"nel contenitore locale del nodo: {n}" for n in local]
+        for rid in resources:
+            section = LOCAL.section()
+            plan = plan_retract(section, node_id=rid)
+            if plan["resources"]:
+                LOCAL.send(timed_ops(section, plan, _op_now()), author=scope.who)
+    except Exception as exc:                       # noqa: BLE001 — la stanza conta
+        log.warning("ritiro: la copia locale di %s non è uscita: %s", resources, exc)
 
 
 @v1.post("/photo/retract", response_model=Answer, tags=["assistant"])
@@ -2129,21 +2144,29 @@ def photo_retract(request: Request, body: RetractIn = Body(...)) -> Answer:
     i due atti di `retract_ops` per ciò che la foto ha creato, un D7 che
     registra il ritiro, e i byte fuori dallo store solo se nessun altro
     riferimento li nomina. Firmata: chi l'ha mandata, o chi ha il ruolo."""
-    from .foto import ELSEWHERE, MAY_ANY
     scope = _scope(request)
     prima = (_refusals(scope), _queued(scope))
+    result, slots = retract_for(scope, body)
+    return Answer(ok=result.ok, tool="retract_photo", slots=slots, data=result.data,
+                  **_told(result, scope, prima))
+
+
+def retract_for(scope: "Scope", body: RetractIn) -> Tuple[ToolResult, Dict[str, Any]]:
+    """Il ritiro per questa persona in questo posto: chi può per ruolo, dove
+    altro stanno i byte, lo strumento, e la copia locale della stessa foto."""
+    from .foto import ELSEWHERE, MAY_ANY
     slots = {k: v for k, v in body.model_dump().items() if v}
     ruolo = MAY_ANY.set(_may_retract_any(scope))
-    altrove = ELSEWHERE.set(tuple(_bytes_elsewhere(scope, body.sha256.strip(),
-                                                   body.node_id.strip())))
+    altrove = ELSEWHERE.set(_bytes_elsewhere(scope))
     try:
         result: ToolResult = invoke(scope.registry.get("retract_photo"), slots,
                                     scope.who, registry=scope.registry)
     finally:
         MAY_ANY.reset(ruolo)
         ELSEWHERE.reset(altrove)
-    return Answer(ok=result.ok, tool="retract_photo", slots=slots, data=result.data,
-                  **_told(result, scope, prima))
+    if result.ok:
+        _retract_local_copy(scope, list(result.data.get("resources") or []))
+    return result, slots
 
 
 

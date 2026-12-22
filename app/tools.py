@@ -1748,7 +1748,9 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
                                     "sha256": plan["digest"]})
         #: I BYTE: restano se qualcos'altro li nomina, nella stanza o nel nodo
         kept_because = [f"nella stanza: {o}" for o in plan["others"]]
-        kept_because += [str(x) for x in (ELSEWHERE.get() or ())]
+        altrove = ELSEWHERE.get()
+        if altrove is not None:
+            kept_because += [str(x) for x in altrove(plan["digest"], tuple(plan["resources"]))]
         can_delete = callable(getattr(asset_store, "delete", None))
         if not can_delete and not kept_because:
             kept_because.append("lo store di questo nodo non sa togliere byte")
@@ -1769,11 +1771,9 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
         # campo con lo stesso istante e un autore che vince il pareggio
         # (`crdt.clock_order`) farebbe risorgere il nodo — misurato con una
         # verifica scritta nello stesso millisecondo.
-        from .foto import after_clocks
+        from .foto import timed_ops
         stamp = _op_now()
-        dopo = after_clocks(graph_writer.section(), plan, stamp)
-        ops = [{**op, "ts": dopo if op["op"].startswith("remove") else stamp}
-               for op in plan["ops"]]
+        ops = timed_ops(graph_writer.section(), plan, stamp)
         from s3dgraphy import api
         ops.append(api.make_op("add_node", id=record["id"], node=record, ts=stamp))
         try:

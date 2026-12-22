@@ -192,3 +192,50 @@ def test_LA_ROTTA_E_FIRMATA_e_dice_chi_puo_ritirare(tmp_path, monkeypatch):
     public = Path(main.__file__).read_text()
     assert '@public.post("/photo/retract"' not in public
     assert '@v1.post("/photo/retract"' in public
+
+
+def test_LA_COPIA_NEL_CONTENITORE_LOCALE_E_LA_STESSA_FOTO(tmp_path, monkeypatch):
+    """Misurato sul banco del 23 dicembre: in campo (scritture a raffiche) il
+    nodo tiene nel suo contenitore una COPIA della risorsa, con lo stesso id.
+    Non è un altro riferimento — i byte escono — ed esce anche lei: tornando
+    al contenitore la foto non ricompare."""
+    from app import main
+    locale = LocalWriter(str(tmp_path / "locale.em.json"), study="Nodo")
+    monkeypatch.setattr(main, "LOCAL", locale)
+    stanza = LocalWriter(str(tmp_path / "stanza.em.json"), study="Stanza")
+    store = InMemoryAssetStore()
+    reg_stanza = build_registry(stanza, store)
+    reg_locale = build_registry(locale, store)
+    unita = {"id": "US10", "node_type": "US", "name": "US 10", "data": {}}
+    for w in (stanza, locale):
+        w.apply(GraphDelta(nodes=[dict(unita)], author=ORCID))
+    mandata = _manda(reg_stanza)
+    _manda(reg_locale)                       # la copia del ripiego, stesso id
+    scope = main.Scope(who=ORCID, writer=stanza, registry=reg_stanza)
+    esito, _ = main.retract_for(scope, main.RetractIn(sha256=mandata.data["sha256"]))
+    assert esito.ok, esito.message
+    assert esito.data["bytes"] == "removed", esito.message
+    assert store.get(mandata.data["sha256"]) is None
+    assert mandata.data["resource_id"] not in _vivi(locale)[0]
+    assert choices_of(locale._read())["photos"] == []
+
+
+def test_UN_ALTRO_RIFERIMENTO_NEL_CONTENITORE_LOCALE_TIENE_I_BYTE(tmp_path, monkeypatch):
+    from app import main
+    locale = LocalWriter(str(tmp_path / "locale.em.json"), study="Nodo")
+    monkeypatch.setattr(main, "LOCAL", locale)
+    stanza = LocalWriter(str(tmp_path / "stanza.em.json"), study="Stanza")
+    store = InMemoryAssetStore()
+    reg_stanza = build_registry(stanza, store)
+    reg_locale = build_registry(locale, store)
+    stanza.apply(GraphDelta(nodes=[{"id": "US10", "node_type": "US", "name": "US 10",
+                                    "data": {}}], author=ORCID))
+    locale.apply(GraphDelta(nodes=[{"id": "doc-9", "node_type": "document", "name": "Pianta 9",
+                                    "data": {}}], author=ORCID))
+    mandata = _manda(reg_stanza)
+    _manda(reg_locale, dove="doc-9")         # gli stessi byte, su un altro nodo
+    scope = main.Scope(who=ORCID, writer=stanza, registry=reg_stanza)
+    esito, _ = main.retract_for(scope, main.RetractIn(sha256=mandata.data["sha256"]))
+    assert esito.ok and esito.data["bytes"] == "kept"
+    assert "contenitore locale" in esito.message
+    assert store.get(mandata.data["sha256"]) is not None

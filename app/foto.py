@@ -188,7 +188,8 @@ import contextvars  # noqa: E402
 #: (`POST /v1/photo/retract`), che sa la stanza e il nodo, e non uno slot — uno
 #: slot lo può mandare chiunque scriva a `/v1/chat`.
 MAY_ANY: contextvars.ContextVar = contextvars.ContextVar("foto_may_any", default=False)
-ELSEWHERE: contextvars.ContextVar = contextvars.ContextVar("foto_elsewhere", default=())
+#: `(digest, ids che si ritirano) → [dove altro]`, o None
+ELSEWHERE: contextvars.ContextVar = contextvars.ContextVar("foto_elsewhere", default=None)
 
 #: I campi che una risorsa fotografica porta, e che il primo atto svuota.
 _RESOURCE_FIELDS = ("name", "description", "data.url", "data.checksum",
@@ -321,3 +322,11 @@ def after_clocks(section: Dict[str, Any], plan: Dict[str, Any], stamp: str) -> s
     after = latest + timedelta(milliseconds=1)
     return after.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") \
         + f"{after.microsecond // 1000:03d}Z"
+
+
+def timed_ops(section: Dict[str, Any], plan: Dict[str, Any], stamp: str) -> List[Dict[str, Any]]:
+    """Le operazioni del piano con i loro orologi: i campi a `stamp`, le
+    rimozioni dopo ogni orologio dei nodi tolti (`after_clocks`)."""
+    dopo = after_clocks(section, plan, stamp)
+    return [{**op, "ts": dopo if str(op.get("op", "")).startswith("remove") else stamp}
+            for op in plan["ops"]]
