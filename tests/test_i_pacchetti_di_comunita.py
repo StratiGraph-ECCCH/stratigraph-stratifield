@@ -40,6 +40,15 @@ from app import scheda as S                                       # noqa: E402
 
 PKG = "esempio-statuaria"
 FORM = "stat-scheda-superficie"
+#: LE VERSIONI, LETTE DALLA FONTE e non scritte qui (22 dicembre 2026): il 20
+#: dicembre em-profiles ha portato l'esempio a 0.1.1 (e il misto, nei dati, a
+#: 0.1.1) lasciando la scheda a 0.1.0, e le prove che dichiaravano «0.1.0»
+#: cercavano un pacchetto che non c'era più. La versione del PACCHETTO è quella
+#: del suo profilo; quella della SCHEDA è il nome del file che il pacchetto porta.
+PKG_VERSION = json.loads((EXAMPLES / PKG / "profile.json").read_text(encoding="utf-8"))["version"]
+MISTO_VERSION = json.loads((EXAMPLES / "esempio-statuaria-misto" / "data" / "profile.json")
+                           .read_text(encoding="utf-8"))["version"]
+FORM_VERSION = next((EXAMPLES / PKG / "forms" / FORM).glob("*.json")).stem
 TS = "2026-11-18T22:00:00Z"
 
 
@@ -80,16 +89,16 @@ def test_nothing_declared_nothing_changes(node):
 
 def test_the_declared_package_brings_its_scheda_verified_and_its_vocabularies(node):
     root, shelf = node
-    _declare(root, (PKG, "0.1.0"))
+    _declare(root, (PKG, PKG_VERSION))
     lines = "\n".join(_sync(root, shelf))
-    scheda = root / "schede" / FORM / "0.1.0.json"
-    shipped = shelf / PKG / "forms" / FORM / "0.1.0.json"
+    scheda = root / "schede" / FORM / f"{FORM_VERSION}.json"
+    shipped = shelf / PKG / "forms" / FORM / f"{FORM_VERSION}.json"
     assert scheda.read_bytes() == shipped.read_bytes(), "la scheda si copia byte per byte"
     assert "verified" in lines
     entry = json.loads((root / "schede" / "index.json").read_text())["schede"][FORM]
-    v = entry["versions"]["0.1.0"]
+    v = entry["versions"][FORM_VERSION]
     assert v["package"]["name"] == PKG and v["package"]["prefix"] == "stat" and v["declared"]
-    assert entry["latest"] == "0.1.0" and entry["package"] == PKG
+    assert entry["latest"] == FORM_VERSION and entry["package"] == PKG
     voc = root / "vocabolari" / "stat"
     assert sorted(p.name for p in voc.glob("*.json")) == [
         "fase-superficie.json", "lavorazione.json", "punti-volto.json"]
@@ -108,9 +117,9 @@ def test_a_mixed_package_gives_its_data_and_never_its_code(node, tmp_path):
     shelf = tmp_path / "misti"
     shelf.mkdir()
     shutil.copytree(EXAMPLES / "esempio-statuaria-misto", shelf / "esempio-statuaria-misto")
-    _declare(root, (PKG, "0.1.0"))
+    _declare(root, (PKG, MISTO_VERSION))
     lines = "\n".join(_sync(root, shelf))
-    assert (root / "schede" / FORM / "0.1.0.json").is_file()
+    assert (root / "schede" / FORM / f"{FORM_VERSION}.json").is_file()
     assert "its data only" in lines
     assert not [p for p in root.rglob("*") if p.suffix in (".py", ".pyc", ".so", ".whl")], (
         "un byte di codice del pacchetto è arrivato sul nodo")
@@ -118,11 +127,11 @@ def test_a_mixed_package_gives_its_data_and_never_its_code(node, tmp_path):
 
 def test_a_scheda_changed_after_compiling_is_refused_and_nothing_is_written(node):
     root, shelf = node
-    shipped = shelf / PKG / "forms" / FORM / "0.1.0.json"
+    shipped = shelf / PKG / "forms" / FORM / f"{FORM_VERSION}.json"
     doc = json.loads(shipped.read_text())
     doc["visual"]["fields"][1]["labels"]["it"] = "DESCRIZIONE CAMBIATA"
     shipped.write_text(json.dumps(doc, ensure_ascii=False, indent=2))
-    _declare(root, (PKG, "0.1.0"))
+    _declare(root, (PKG, PKG_VERSION))
     before = (root / "schede" / "index.json").read_bytes()
     with pytest.raises(SP.SyncError) as why:
         _sync(root, shelf)
@@ -143,10 +152,10 @@ def test_a_zip_is_read_as_its_curator_distributes_it(node, tmp_path):
     root, shelf = node
     zips = tmp_path / "zips"
     zips.mkdir()
-    shutil.make_archive(str(zips / "esempio-statuaria-0.1.0"), "zip", shelf / PKG)
-    _declare(root, (PKG, "0.1.0"))
+    shutil.make_archive(str(zips / f"esempio-statuaria-{PKG_VERSION}"), "zip", shelf / PKG)
+    _declare(root, (PKG, PKG_VERSION))
     _sync(root, zips)
-    assert (root / "schede" / FORM / "0.1.0.json").is_file()
+    assert (root / "schede" / FORM / f"{FORM_VERSION}.json").is_file()
 
 
 def test_a_tier_less_prudent_than_the_licence_is_refused(node):
@@ -156,7 +165,7 @@ def test_a_tier_less_prudent_than_the_licence_is_refused(node):
     first = text.index('license = "SPDX:CC-BY-4.0"', text.index("[[data.vocabularies]]"))
     env.write_text(text[:first] + 'license = "SPDX:CC-BY-SA-4.0"'
                    + text[first + len('license = "SPDX:CC-BY-4.0"'):])
-    _declare(root, (PKG, "0.1.0"))
+    _declare(root, (PKG, PKG_VERSION))
     with pytest.raises(SP.SyncError) as why:
         _sync(root, shelf)
     assert "tier" in str(why.value).lower() or "fascia" in str(why.value).lower()
@@ -164,8 +173,8 @@ def test_a_tier_less_prudent_than_the_licence_is_refused(node):
 
 def test_one_scheda_id_one_owner(node):
     root, shelf = node
-    folder = SP.find_package({"id": PKG, "version": "0.1.0"}, [shelf], shelf)
-    read = [SP.read_package({"id": PKG, "version": "0.1.0"}, folder)]
+    folder = SP.find_package({"id": PKG, "version": PKG_VERSION}, [shelf], shelf)
+    read = [SP.read_package({"id": PKG, "version": PKG_VERSION}, folder)]
     with pytest.raises(SP.SyncError) as why:
         SP.write(root, read, {}, templates_ids=[FORM])
     assert "one id, one owner" in str(why.value)
@@ -173,7 +182,7 @@ def test_one_scheda_id_one_owner(node):
 
 def test_a_version_no_longer_declared_is_kept_and_said(node):
     root, shelf = node
-    _declare(root, (PKG, "0.1.0"))
+    _declare(root, (PKG, PKG_VERSION))
     _sync(root, shelf)
     prev = json.loads((root / "schede" / "index.json").read_text())
     shutil.copyfile(ROOT / "schede" / "index.json", root / "schede" / "index.json")  # templates' step
@@ -181,8 +190,8 @@ def test_a_version_no_longer_declared_is_kept_and_said(node):
     lines = "\n".join(_sync(root, shelf, prev))
     assert "no longer declared" in lines
     entry = json.loads((root / "schede" / "index.json").read_text())["schede"][FORM]
-    assert entry["versions"]["0.1.0"]["declared"] is False
-    assert (root / "schede" / FORM / "0.1.0.json").is_file()
+    assert entry["versions"][FORM_VERSION]["declared"] is False
+    assert (root / "schede" / FORM / f"{FORM_VERSION}.json").is_file()
 
 
 def test_the_central_vocabulary_step_skips_what_a_package_carries():
@@ -199,7 +208,7 @@ def test_the_central_vocabulary_step_skips_what_a_package_carries():
 @pytest.fixture
 def served(node, monkeypatch):
     root, shelf = node
-    _declare(root, (PKG, "0.1.0"))
+    _declare(root, (PKG, PKG_VERSION))
     _sync(root, shelf)
     monkeypatch.setattr(S, "VENDORED_DIR", root / "schede")
     monkeypatch.setattr(S, "VOCABULARY_DIR", root / "vocabolari")
@@ -236,7 +245,7 @@ def test_the_package_scheda_becomes_operations_like_any_other(served):
     said = json.dumps(plan.ops, ensure_ascii=False)
     assert "stat:area_integrazione" in said
     stamp = next(op for op in plan.ops if op.get("field") == "data.scheda")
-    assert stamp["value"]["template"] == FORM and stamp["value"]["version"] == "0.1.0"
+    assert stamp["value"]["template"] == FORM and stamp["value"]["version"] == FORM_VERSION
 
 
 def test_the_list_says_which_package(served, monkeypatch):
@@ -245,8 +254,12 @@ def test_the_list_says_which_package(served, monkeypatch):
 
     listing = TestClient(M.app).get("/v1/schede").json()["schede"]
     mine = next(s for s in listing if s["id"] == FORM)
+    #: …il pacchetto come la SCHEDA lo dichiara (`header.packages`, scritto alla
+    #: compilazione): la versione è quella con cui la scheda è stata compilata
+    compiled_with = json.loads((EXAMPLES / PKG / "forms" / FORM / f"{FORM_VERSION}.json")
+                               .read_text(encoding="utf-8"))["header"]["packages"][0]
     assert mine["package"] == {"name": PKG, "iri": "https://w3id.org/extendedmatrix/profile/esempio-statuaria",
-                               "prefix": "stat", "version": "0.1.0"}
+                               "prefix": "stat", "version": compiled_with["version"]}
     assert all("package" not in s for s in listing if s["id"] != FORM)
     voc = TestClient(M.app).get("/v1/vocabolario/stat:fase-superficie?lang=it")
     assert voc.status_code == 200 and voc.json()["scheme"] == "stat:fase-superficie"
