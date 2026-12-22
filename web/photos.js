@@ -365,26 +365,81 @@ export function sentShown(voce, t) {
              [NON_ARRIVATA]: "photos.sent.failed" }[voce.sent] || "photos.sent.failed");
 }
 
+/** Le unità per l'elenco di «altro numero»: `{id, label}`, il nome come è
+ *  scritto (la testa prima di « — »), in ordine. Pura. */
+export function unitChoices(units) {
+  return (units || []).filter((u) => u && u.id)
+    .map((u) => ({ id: String(u.id),
+                   label: String(u.name || u.id).split(" — ")[0].trim() }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
 const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
 /** Disegna la striscia. Miniature e niente moduli: chi ha i guanti tocca una
  *  foto, non compila un campo. */
-export async function paint(host, seam, { proposeUs = () => "" } = {}) {
+export async function paint(host, seam, { proposeUs = () => "", units = () => [] } = {}) {
   const voci = (await list()).sort((a, b) => b.at - a.at);
   const giunte = arrived();
   host.textContent = "";
   host.hidden = voci.length === 0 && giunte.length === 0;
   if (host.hidden) return voci;
 
+  //: il pannello sotto la striscia: «altro numero» o «scarta», per UNA foto
+  const pannello = make("div", { className: "shot-panel" });
+  pannello.hidden = true;
+  const chiudi = () => { pannello.hidden = true; pannello.replaceChildren(); };
+
+  async function collega(voce, us, node) {
+    chiudi();
+    await link(voce.id, us, node);
+    if (us) await deliver(seam);
+  }
+
+  // «ALTRO NUMERO» (22 dicembre 2026): un elenco delle unità della stanza e
+  // una casella per un numero scritto, sotto la striscia. Prima era un
+  // `window.prompt`, e sul banco con l'iPhone il gesto non è mai arrivato al
+  // nodo.
+  function altro(voce) {
+    const scelte = unitChoices(units());
+    const elenco = make("select", { className: "shot-units" });
+    elenco.setAttribute("aria-label", seam.t("photos.ask.list"));
+    elenco.append(make("option", { value: "", textContent: seam.t("photos.ask.list") }));
+    for (const u of scelte) elenco.append(make("option", { value: u.id, textContent: u.label }));
+    if (voce.node) elenco.value = voce.node;
+    const scritto = make("input", { type: "text", className: "shot-number",
+                                    value: voce.node ? "" : (voce.us || proposeUs() || ""),
+                                    placeholder: seam.t("photos.ask.number") });
+    scritto.setAttribute("inputmode", "text");
+    scritto.setAttribute("aria-label", seam.t("photos.ask.number"));
+    elenco.addEventListener("change", () => { if (elenco.value) scritto.value = ""; });
+    scritto.addEventListener("input", () => { if (scritto.value.trim()) elenco.value = ""; });
+    const si = make("button", { type: "button", className: "primary shot-link",
+                                textContent: seam.t("photos.link") });
+    si.addEventListener("click", () => {
+      const u = scelte.find((x) => x.id === elenco.value);
+      if (u) return collega(voce, u.label, u.id);
+      const testo = scritto.value.trim();
+      if (testo) return collega(voce, testo, "");
+      return undefined;
+    });
+    const no = make("button", { type: "button", className: "shot-cancel",
+                                textContent: seam.t("photos.cancel") });
+    no.addEventListener("click", chiudi);
+    const riga = make("div", { className: "row" });
+    riga.append(si, no);
+    pannello.replaceChildren(make("p", { className: "hint", textContent: seam.t("photos.ask") }),
+                             elenco, scritto, riga);
+    pannello.hidden = false;
+  }
+
   //: il dizionario è del seam, quindi la conferma si lega QUI e non al modulo:
   //: `makeConfirm` prende `t` come argomento precisamente per questo
   const { confirmTyped } = makeConfirm(seam.t);
-
-  async function altro(voce) {
-    const scelto = window.prompt(seam.t("photos.ask"), voce.us || proposeUs());
-    if (scelto === null) return;
-    await link(voce.id, scelto.trim());
-    if (scelto.trim()) await deliver(seam);
+  async function scarta(voce) {
+    if (!confirmTyped(seam.t("photos.drop.ask"), voce.name)) return;
+    await forget(voce.id);
+    avvisa();
   }
 
   const striscia = make("div", { className: "shots" });
@@ -459,11 +514,7 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
     const via = make("button", { type: "button", className: "shot-drop",
                                  textContent: seam.t("photos.drop") });
     via.title = seam.t("photos.drop.title", { name: voce.name });
-    via.addEventListener("click", async () => {
-      if (!confirmTyped(seam.t("photos.drop.ask"), voce.name)) return;
-      await forget(voce.id);
-      avvisa();
-    });
+    via.addEventListener("click", () => scarta(voce));
     cella.append(via);
   }
   const detto = make("p", { className: "hint" });
@@ -473,7 +524,7 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
   detto.textContent = [sentence(voci, seam.t),
                        ferma && ferma.said ? `${unitShown(ferma.us, seam.t)}: ${ferma.said}` : ""]
     .filter(Boolean).join(" ");
-  host.append(striscia, detto);
+  host.append(striscia, pannello, detto);
   return voci;
 }
 
@@ -484,8 +535,8 @@ export async function paint(host, seam, { proposeUs = () => "" } = {}) {
  *  nell'ultima frase — e mandava subito. Su «la US 12 taglia la 7» avrebbe
  *  legato la foto alla 12 senza chiedere, e offline avrebbe messo 5,33 MB di
  *  base64 in `localStorage`. */
-export function mount({ shoot, camera, host, seam, proposeUs }) {
-  const ridisegna = () => paint(host, seam, { proposeUs });
+export function mount({ shoot, camera, host, seam, proposeUs, units }) {
+  const ridisegna = () => paint(host, seam, { proposeUs, units });
   onChange(ridisegna);
   shoot.addEventListener("click", () => camera.click());
   camera.addEventListener("change", async () => {

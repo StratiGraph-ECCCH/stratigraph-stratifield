@@ -392,6 +392,20 @@
   .shot-cell[data-sent="non-arrivata"] { border-color: var(--sg-terracotta); }
   .shot-cell[data-sent="rifiutata"] .shot-sent,
   .shot-cell[data-sent="non-arrivata"] .shot-sent { color: var(--sg-terracotta); }
+  /* Il pannello sotto la striscia: «altro numero» (elenco delle unità, o un
+     numero scritto) e la conferma di «scarta». A tutta larghezza, e i
+     bersagli alti 44 px: si tocca col pollice. */
+  .shot-panel {
+    margin-top: var(--sg-space-2); padding: var(--sg-space-3);
+    background: var(--sg-surface); border: 1px solid var(--sg-line);
+    border-radius: var(--sg-radius);
+  }
+  .shot-panel .hint { margin: 0 0 var(--sg-space-2); }
+  .shot-panel select, .shot-panel input {
+    display: block; width: 100%; min-height: 44px; margin: 0 0 var(--sg-space-2);
+  }
+  .shot-panel .row { display: flex; gap: var(--sg-space-2); }
+  .shot-panel .row button { min-height: 44px; }
 
 
 /* ── cosa ci siamo detti ────────────────────────────────────────────────────

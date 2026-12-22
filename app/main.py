@@ -2035,6 +2035,9 @@ class PhotoBody(BaseModel):
     sending a picture with a sentence rather than a recording."""
     transcript: str = ""
     us: Optional[str] = None
+    #: L'UNITÀ SCELTA DALL'ELENCO (22 dicembre 2026): l'id del suo nodo, che
+    #: vale più del numero — un'unità importata ha un id che il numero non dà
+    node: Optional[str] = None
     photo_base64: str = ""
     filename: Optional[str] = None
     media_type: str = "image/jpeg"
@@ -2058,6 +2061,8 @@ def photo(request: Request, body: PhotoBody = Body(...)) -> Answer:
         slots["sha256"] = body.sha256
     if body.us:
         slots["us"] = body.us
+    if body.node:
+        slots["node"] = body.node
     if body.filename:
         slots["filename"] = body.filename
     return _run(body.transcript or "questa foto è per la US", slots,

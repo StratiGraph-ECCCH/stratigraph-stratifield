@@ -438,7 +438,8 @@ export function mount(shell) {
     const waiting = el("div", { class: "waiting dk-waiting" });
     wrap.append(waiting);
     try {
-      await paintPhotos(waiting, SG(), { proposeUs: () => shell.state.us || "" });
+      await paintPhotos(waiting, SG(), { proposeUs: () => shell.state.us || "",
+                                         units: () => room.units || [] });
     }
     catch { /* nessun archivio sul dispositivo */ }
     // 2 · QUELLE DELLA STANZA, legate a un'unità o no

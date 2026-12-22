@@ -21,7 +21,7 @@ import { mount as mountRoom, point as pointRoom, postureOf, roomOf } from "./roo
 import { filters as indexFilters, isAsking as indexAsking, mount as mountIndex, standardName } from "./indice.js";
 import { openIn, paintMap } from "./mappa.js";
 import { arrivalPlan, readArrival } from "./arrivo.js";
-import { ask, loadRoom, numberOf, opensById, orderedUnits, unitFor, unitPrefix } from "./widgets.js";
+import { ask, loadRoom, room, numberOf, opensById, orderedUnits, unitFor, unitPrefix } from "./widgets.js";
 import { mount as mountChat } from "./chat.js";
 import { mount as mountDesk, openingSection, SECTION_KEY, sectionOf, sectionToKeep } from "./scrivania.js";
 import { valueView } from "./widgets.js";
@@ -1848,6 +1848,7 @@ function wireShell() {
   repaintPhotos = mountPhotos({
     shoot: $("shoot"), camera: $("camera"), host: $("photos"),
     seam: SG(), proposeUs: () => state.us || "",
+    units: () => room.units || [],
   });
   repaintPhotos();
 

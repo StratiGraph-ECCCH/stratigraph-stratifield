@@ -1525,6 +1525,54 @@ def _stamp_it(asset_store, graph_writer, delta: GraphDelta,
     return {"ok": True, "state": entry.get("state"), "ref": entry.get("ref")}
 
 
+def _photo_unit(graph_writer, number: str, node: str) -> Tuple[str, str, str]:
+    """L'unità a cui va una foto: `(id, come si chiama, "")`, o `("", "", frase)`.
+
+    MICRO l'iPhone sul banco (22 dicembre 2026). Fino a qui l'id era
+    `f"US{number}"` e basta: «Us10» diventava `USUs10`, «US1» `USUS1`, e
+    un'unità importata («US_03», `u-03`) non si trovava mai — la foto tornava
+    «Non trovo la US» anche per un'unità che E.D. vedeva nell'elenco.
+
+    Adesso, in quest'ordine: l'id del NODO, se il dispositivo lo manda (la
+    scelta dall'elenco delle unità); poi il numero come lo trova la scheda
+    (`operazioni._find_unit`: «US1», «us 1», «1» e «01» sono la stessa unità,
+    mai la prima trovata fra due). Il nome resta com'è scritto."""
+    from .operazioni import (NumberInManyAreas, UnitConflict, _Context, _find_unit,
+                             _is_unit)
+
+    def named(found: Dict[str, Any]) -> str:
+        return str(found.get("name") or found.get("id") or "").split(" — ")[0].strip()
+
+    if node:
+        found = graph_writer.node(node) if graph_writer.has_node(node) else None
+        if found is not None:
+            return node, named(found), ""
+    if not number:
+        return "", "", "Dimmi a quale unità va la foto."
+    minted = unit_id_for(number)
+    if graph_writer.has_node(minted):
+        return minted, f"US {number}", ""
+    ctx = _Context(graph_writer.section())
+    #: il NOME come è scritto nell'elenco («US_03»): una sola unità che si
+    #: chiama così è quella
+    same = [n for n in ctx.nodes.values()
+            if _is_unit(n) and named(n).lower() == number.lower()]
+    if len(same) == 1:
+        return str(same[0]["id"]), named(same[0]), ""
+    try:
+        bare = unit_number(number)
+    except NotAUnitNumber:
+        bare = number
+    try:
+        found = _find_unit(ctx, bare)
+    except (UnitConflict, NumberInManyAreas) as two:
+        return "", "", str(two)
+    if found is None:
+        return "", "", (f"Non trovo la US {number}. Creala prima, "
+                        f"o dimmi un altro numero.")
+    return str(found["id"]), named(found), ""
+
+
 def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
     """A photo becomes a resource of a unit.
 
@@ -1559,15 +1607,13 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         except ValueError as storto:
             return ToolResult(ok=False, message=str(storto),
                               data={"us": number, "reason": "digest-mismatch"})
-        unit_id = f"US{number}"
-        if not graph_writer.has_node(unit_id):
+        unit_id, unit_name, why = _photo_unit(
+            graph_writer, number, str(slots.get("node") or "").strip())
+        if not unit_id:
             # Not an error, and not a silent creation either: saying it is what
             # lets somebody fix the number they just spoke.
-            return ToolResult(
-                ok=False,
-                message=f"Non trovo la US {number}. Creala prima, "
-                        f"o dimmi un altro numero.",
-                data={"us": number, "reason": "unknown-unit"})
+            return ToolResult(ok=False, message=why,
+                              data={"us": number, "reason": "unknown-unit"})
 
         stored = asset_store.put(bytes(photo),
                                  str(slots.get("media_type") or "image/jpeg"))
@@ -1576,7 +1622,7 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
 
         resource = {
             "id": resource_id, "node_type": "resource",
-            "name": str(slots.get("filename") or f"foto US {number}"),
+            "name": str(slots.get("filename") or f"foto {unit_name}"),
             "data": {"url": stored.get("url") or stored["ref"],
                      "checksum": stored["ref"], "residency": "reference",
                      "media_type": stored.get("media_type"),
@@ -1604,7 +1650,9 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
                 "edge_type": "has_linked_resource"}
         process = _process_node("attach_photo_to_su", author,
                                 f"{unit_id}:{digest[:12]}",
-                                f"foto legata alla US {number}")
+                                (f"foto legata alla US {number}"
+                                 if unit_id == unit_id_for(number)
+                                 else f"foto legata a {unit_name}"))
         # COME È NATA (1 dicembre): l'evento di scatto, se l'EXIF lo dice. Entra
         # nella stessa delta, cioè nelle stesse operazioni firmate.
         scatto_nodi, scatto_archi = shot_of(portati, resource_id, digest, author)
@@ -1616,11 +1664,12 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         timbro = _stamp_it(asset_store, graph_writer, delta, resource_id)
         return ToolResult(
             ok=True,
-            message=f"Foto allegata alla US {number}."
+            message=(f"Foto allegata alla US {number}." if unit_id == unit_id_for(number)
+                     else f"Foto allegata a {unit_name}.")
                     + ("" if not timbro or timbro.get("ok", True)
                        else f" {timbro['said']}"),
             delta=delta,
-            data={"us": number, "resource_id": resource_id,
+            data={"us": number, "unit": unit_id, "resource_id": resource_id,
                   "sha256": stored["ref"], "created": stored.get("created"),
                   **({"stamp": timbro} if timbro else {})})
 
@@ -1630,6 +1679,8 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
                  "allega la foto alla us", "foto per la us"],
         input_schema=[Slot("us", "string", True, "il numero dell'unità"),
                       Slot("photo", "bytes", True, "i byte dell'immagine"),
+                      Slot("node", "string", False,
+                           "l'id del nodo dell'unità, scelta dall'elenco"),
                       Slot("filename", "string", False, "il nome del file"),
                       Slot("media_type", "string", False, "il tipo MIME"),
                       Slot("sha256", "string", False,

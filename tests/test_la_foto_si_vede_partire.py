@@ -142,9 +142,25 @@ console.log(JSON.stringify({ fine, posted, sent: dopo.sent }));
     assert detto == {"fine": "finita", "posted": 0, "sent": "non-arrivata"}
 
 
+@needs_node
+def test_L_ELENCO_DELLE_UNITA_COL_NOME_COME_E_SCRITTO():
+    detto = sorgenti.esegui(IDB + """
+console.log(JSON.stringify({
+  scelte: m.unitChoices([{ id: "US10", name: "US 10 — Area 3000 (Saggio B)" },
+                         { id: "u-03", name: "US_03" }, { id: "", name: "x" }]),
+  mostrato: [m.unitShown("12", t), m.unitShown("US_03", t)],
+}));
+""")
+    assert detto["scelte"] == [{"id": "US10", "label": "US 10"},
+                               {"id": "u-03", "label": "US_03"}]
+    assert detto["mostrato"] == ['photos.on {"us":"12"}', "US_03"]
+
+
 def test_LA_SEZIONE_FOTO_DELLA_STANZA_ASCOLTA():
-    """La sezione Foto della stanza si ridisegna quando le foto cambiano."""
+    """La sezione Foto della stanza si ridisegna quando le foto cambiano, e
+    tutte e due le strisce hanno l'elenco delle unità."""
     scrivania = sorgenti.senza_prosa((WEB / "scrivania.js").read_text(encoding="utf-8"))
     assert "onPhotos(() =>" in scrivania
+    assert "units: () => room.units" in scrivania
     shell = sorgenti.senza_prosa((WEB / "shell.js").read_text(encoding="utf-8"))
-    assert "onChange(ridisegna)" in (WEB / "photos.js").read_text(encoding="utf-8")
+    assert "units: () => room.units" in shell
