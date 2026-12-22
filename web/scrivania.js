@@ -439,14 +439,19 @@ export function mount(shell) {
     wrap.append(waiting);
     try {
       await paintPhotos(waiting, SG(), { proposeUs: () => shell.state.us || "",
-                                         units: () => room.units || [] });
+                                         units: () => room.units || [],
+                                         targets: () => (known.choices && known.choices.targets)
+                                           || (room.choices && room.choices.targets) || [] });
     }
     catch { /* nessun archivio sul dispositivo */ }
     // 2 · QUELLE DELLA STANZA, legate a un'unità o no
     const photos = roomPhotos();
     const unitName = (id) => {
       const u = (room.units || []).find((x) => x.id === id);
-      return u ? unitLabel(u, shell.prefix(u)) : "";
+      if (u) return unitLabel(u, shell.prefix(u));
+      // un documento, un luogo, un reperto: il nome come è scritto (23 dic)
+      const p = photos.find((x) => x.unit === id && x.unit_name);
+      return p ? p.unit_name : "";
     };
     const linkedTo = [...new Set(photos.map((p) => p.unit).filter(Boolean))];
     const bar = el("div", { class: "filters" });

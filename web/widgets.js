@@ -58,7 +58,7 @@ export const isStructured = (field) => Boolean(field) && STRUCTURED.has(field.ty
  * sarebbero due elenchi il giorno che una delle due è vecchia. */
 export const room = {
   units: [],
-  choices: { epochs: [], activities: [], photos: [] },
+  choices: { epochs: [], activities: [], photos: [], targets: [] },
   read: false,
 };
 
@@ -96,7 +96,7 @@ export async function loadRoom() {
     if (choices.ok) {
       const said = await choices.json();
       room.choices = { epochs: said.epochs || [], activities: said.activities || [],
-                       photos: said.photos || [] };
+                       photos: said.photos || [], targets: said.targets || [] };
     }
     room.read = units.ok;
   } catch { /* offline: the last reading stays */ }

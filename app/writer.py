@@ -529,11 +529,17 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     Una lettura e nient'altro: non c'è una gemella che scrive.
     """
     from .conversazione import is_message
+    from .foto import photo_targets
 
     out: Dict[str, List[Dict[str, Any]]] = {"epochs": [], "activities": [],
-                                            "photos": []}
+                                            "photos": [], "targets": []}
     seen = set()
     for section in (document.get("graphs") or {}).values():
+        #: A CHE COSA SI LEGA UNA FOTO in questa stanza (23 dicembre 2026):
+        #: unità, reperti, documenti, luoghi — quello che il datamodel ammette
+        out["targets"].extend(photo_targets(section))
+        nomi = {str(n.get("id")): str(n.get("name") or "").split(" — ")[0].strip()
+                for n in section.get("nodes") or []}
         dove: Dict[str, str] = {}
         for edge in section.get("edges") or []:
             if edge.get("edge_type") in ("has_linked_resource", "has_documentation"):
@@ -557,7 +563,10 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
                 seen.add(url)
                 out["photos"].append({"id": nid, "url": url,
                                       "name": str(node.get("name") or url),
-                                      "unit": dove.get(nid, "")})
+                                      "unit": dove.get(nid, ""),
+                                      #: il nome di ciò a cui è legata, come è
+                                      #: scritto: anche un documento o un luogo
+                                      "unit_name": nomi.get(dove.get(nid, ""), "")})
     for key in ("epochs", "activities"):
         out[key].sort(key=lambda x: x["name"])
     return out

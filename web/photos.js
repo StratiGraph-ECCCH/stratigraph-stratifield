@@ -384,11 +384,38 @@ export function unitChoices(units) {
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
+/** I gruppi del pannello, nell'ordine del nodo (`app/foto.py::GROUPS`). */
+export const GROUPS = ["unit", "find", "document", "place", "landscape"];
+
+/** A CHE COSA SI LEGA UNA FOTO (23 dicembre 2026): non solo le unità, ma ciò
+ *  che il datamodel lascia legare a una risorsa — reperti, documenti, luoghi,
+ *  unità di paesaggio — raggruppato per tipo, coi nomi come sono scritti.
+ *  `targets` è ciò che il nodo legge dalla stanza (`/v1/room/choices`); senza,
+ *  restano le unità di `room/units`. Pura: `[{group, items: [{id, label}]}]`. */
+export function targetChoices(units, targets) {
+  const gruppi = new Map();
+  const metti = (g, id, label) => {
+    if (!id) return;
+    const chiave = GROUPS.includes(g) ? g : "unit";
+    if (!gruppi.has(chiave)) gruppi.set(chiave, []);
+    gruppi.get(chiave).push({ id: String(id), label: String(label || id) });
+  };
+  if (targets && targets.length) {
+    for (const x of targets) {
+      if (x) metti(x.group, x.id, String(x.name || x.id).split(" — ")[0].trim());
+    }
+  } else {
+    for (const u of unitChoices(units)) metti("unit", u.id, u.label);
+  }
+  return GROUPS.filter((g) => gruppi.has(g)).map((g) => ({ group: g, items: gruppi.get(g) }));
+}
+
 const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
 /** Disegna la striscia. Miniature e niente moduli: chi ha i guanti tocca una
  *  foto, non compila un campo. */
-export async function paint(host, seam, { proposeUs = () => "", units = () => [] } = {}) {
+export async function paint(host, seam, { proposeUs = () => "", units = () => [],
+                                         targets = () => [] } = {}) {
   const voci = (await list()).sort((a, b) => b.at - a.at);
   const giunte = arrived();
   host.textContent = "";
@@ -410,12 +437,23 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
   // una casella per un numero scritto, sotto la striscia. Prima era un
   // `window.prompt`, e sul banco con l'iPhone il gesto non è mai arrivato al
   // nodo.
+  //
+  // …e NON SOLO UNITÀ (23 dicembre 2026): reperti, documenti, luoghi, in
+  // gruppi (`optgroup`), quando la stanza ne ha.
   function altro(voce) {
-    const scelte = unitChoices(units());
+    const gruppi = targetChoices(units(), targets());
+    const scelte = gruppi.flatMap((g) => g.items);
+    const altri = gruppi.some((g) => g.group !== "unit");
+    const vuoto = seam.t(altri ? "photos.ask.target" : "photos.ask.list");
     const elenco = make("select", { className: "shot-units" });
-    elenco.setAttribute("aria-label", seam.t("photos.ask.list"));
-    elenco.append(make("option", { value: "", textContent: seam.t("photos.ask.list") }));
-    for (const u of scelte) elenco.append(make("option", { value: u.id, textContent: u.label }));
+    elenco.setAttribute("aria-label", vuoto);
+    elenco.append(make("option", { value: "", textContent: vuoto }));
+    for (const g of gruppi) {
+      const dove = altri ? make("optgroup", { label: seam.t("photos.group." + g.group) }) : elenco;
+      if (altri) dove.dataset.group = g.group;
+      for (const u of g.items) dove.append(make("option", { value: u.id, textContent: u.label }));
+      if (dove !== elenco) elenco.append(dove);
+    }
     if (voce.node) elenco.value = voce.node;
     const scritto = make("input", { type: "text", className: "shot-number",
                                     value: voce.node ? "" : (voce.us || proposeUs() || ""),
@@ -438,7 +476,8 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
     no.addEventListener("click", chiudi);
     const riga = make("div", { className: "row" });
     riga.append(si, no);
-    pannello.replaceChildren(make("p", { className: "hint", textContent: seam.t("photos.ask") }),
+    pannello.replaceChildren(make("p", { className: "hint",
+                                         textContent: seam.t(altri ? "photos.ask.what" : "photos.ask") }),
                              elenco, scritto, riga);
     pannello.hidden = false;
   }
@@ -559,8 +598,8 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
  *  nell'ultima frase — e mandava subito. Su «la US 12 taglia la 7» avrebbe
  *  legato la foto alla 12 senza chiedere, e offline avrebbe messo 5,33 MB di
  *  base64 in `localStorage`. */
-export function mount({ shoot, camera, host, seam, proposeUs, units }) {
-  const ridisegna = () => paint(host, seam, { proposeUs, units });
+export function mount({ shoot, camera, host, seam, proposeUs, units, targets }) {
+  const ridisegna = () => paint(host, seam, { proposeUs, units, targets });
   onChange(ridisegna);
   shoot.addEventListener("click", () => camera.click());
   camera.addEventListener("change", async () => {

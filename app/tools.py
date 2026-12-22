@@ -1546,6 +1546,14 @@ def _photo_unit(graph_writer, number: str, node: str) -> Tuple[str, str, str]:
     if node:
         found = graph_writer.node(node) if graph_writer.has_node(node) else None
         if found is not None:
+            # NON SOLO UN'UNITÀ (23 dicembre 2026): un reperto, un documento,
+            # un luogo — ciò che il datamodel lascia legare a una risorsa
+            # (`app/foto.py`). Un nodo che l'arco non ammette si dice.
+            from .foto import edge_for
+            if edge_for(found) is None:
+                return "", "", (f"«{named(found)}» non riceve una foto: il "
+                                f"datamodel non lega una risorsa a un nodo "
+                                f"di tipo {found.get('node_type') or '?'}.")
             return node, named(found), ""
     if not number:
         return "", "", "Dimmi a quale unità va la foto."
@@ -1645,9 +1653,13 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         portati = exif.read(bytes(photo))
         if portati:
             resource["data"]["source_fields"] = {"exif": portati}
-        edge = {"id": f"{unit_id}__has_linked_resource__{resource_id}",
+        # L'ARCO CHE IL DATAMODEL PREVEDE per quel tipo (`foto.edge_for`):
+        # oggi `has_linked_resource` per ogni tipo che riceve una foto
+        from .foto import PHOTO_EDGE, edge_for
+        linked = edge_for(graph_writer.node(unit_id)) or PHOTO_EDGE
+        edge = {"id": f"{unit_id}__{linked}__{resource_id}",
                 "source": unit_id, "target": resource_id,
-                "edge_type": "has_linked_resource"}
+                "edge_type": linked}
         process = _process_node("attach_photo_to_su", author,
                                 f"{unit_id}:{digest[:12]}",
                                 (f"foto legata alla US {number}"

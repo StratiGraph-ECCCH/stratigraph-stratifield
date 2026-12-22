@@ -1849,6 +1849,7 @@ function wireShell() {
     shoot: $("shoot"), camera: $("camera"), host: $("photos"),
     seam: SG(), proposeUs: () => state.us || "",
     units: () => room.units || [],
+    targets: () => (room.choices && room.choices.targets) || [],
   });
   repaintPhotos();
 
