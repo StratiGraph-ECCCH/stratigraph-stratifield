@@ -227,6 +227,34 @@ class Spool:
         remote = self._reach()
         return remote.head(ref) if remote is not None else None
 
+    def delete(self, ref: str) -> Dict[str, Any]:
+        """TOGLI questi byte (una foto ritirata, 23 dicembre 2026): dalla fila,
+        dalla dispensa, dallo store condiviso se lo si raggiunge, e il loro
+        timbro. Chi chiama ha già contato i riferimenti (`app/foto.py`).
+
+        Torna dove erano e dove restano: uno store condiviso che non risponde
+        tiene la sua copia, e la frase lo dice invece di fingere."""
+        out: Dict[str, Any] = {"queued": False, "local": False, "remote": None}
+        with self.queue._exclusive():
+            fila = self.queue._read()
+            resto = [v for v in fila if str(v.get("ref") or "") != ref]
+            if len(resto) != len(fila):
+                self.queue._rewrite(resto)
+                out["queued"] = True
+        out["local"] = self.local.get(ref) is not None
+        self.local.forget(ref)
+        if not out["queued"]:
+            remote = self._reach()
+            if remote is None:
+                out["remote"] = "unreachable"
+            else:
+                try:
+                    out["remote"] = bool(remote.delete(ref))
+                except Exception as exc:          # noqa: BLE001 — la rete
+                    out["remote"] = f"unreachable: {exc}"
+        self.timbri.drop(ref)
+        return out
+
     # ── la fila ─────────────────────────────────────────────────────────────
 
     def waiting(self) -> List[str]:

@@ -24,7 +24,7 @@
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
 import { isFind, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
-import { onChange as onPhotos, paint as paintPhotos } from "./photos.js";
+import { askRetract, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import { openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
@@ -440,8 +440,9 @@ export function mount(shell) {
     try {
       await paintPhotos(waiting, SG(), { proposeUs: () => shell.state.us || "",
                                          units: () => room.units || [],
-                                         targets: () => (known.choices && known.choices.targets)
-                                           || (room.choices && room.choices.targets) || [] });
+                                         targets: () => [((room.choices || {}).targets || []),
+                                                         ((known.choices || {}).targets || [])]
+                                           .reduce((a, b) => (b.length > a.length ? b : a)) });
     }
     catch { /* nessun archivio sul dispositivo */ }
     // 2 · QUELLE DELLA STANZA, legate a un'unità o no
@@ -473,11 +474,26 @@ export function mount(shell) {
       wrap.append(el("div", { class: "dk-empty" }, glyph("photos", 28),
         el("h2", { text: t("photos.none") }), el("p", { text: t("photos.none_note") })));
     } else {
-      wrap.append(el("div", { class: "pgrid" }, ...shown.map((p) => el("div",
-        { class: "ph" + (p.unit ? "" : " nolink"), title: p.url },
-        el("div", { class: "img" }, el("span", { text: (p.name.split(".").pop() || "").toUpperCase() })),
-        el("div", { class: "cap" }, el("span", { text: p.name }),
-          el("span", { text: p.unit ? (unitName(p.unit) || `…${p.unit.slice(-6)}`) : "—" }))))));
+      // «RITIRA» (23 dicembre 2026) a chi può: chi l'ha mandata, o chi ha il
+      // ruolo nella stanza (`can_retract`, dal nodo); il pannello sotto la griglia
+      const pannello = el("div", { class: "shot-panel" });
+      pannello.hidden = true;
+      const chiudi = () => { pannello.hidden = true; pannello.replaceChildren(); };
+      wrap.append(el("div", { class: "pgrid" }, ...shown.map((p) => {
+        const cap = el("div", { class: "cap" }, el("span", { text: p.name }),
+          el("span", { text: p.unit ? (unitName(p.unit) || `…${p.unit.slice(-6)}`) : "—" }));
+        if (p.can_retract) {
+          const b = el("button", { type: "button", class: "shot-retract", "data-photo": p.id,
+                                   text: t("photos.retract"), title: t("photos.retract.title") });
+          b.addEventListener("click", () => askRetract(pannello, SG(),
+            { sha256: p.sha256, node_id: p.id, verified: p.verified },
+            { chiudi }));
+          cap.append(b);
+        }
+        return el("div", { class: "ph" + (p.unit ? "" : " nolink"), title: p.url },
+          el("div", { class: "img" }, el("span", { text: (p.name.split(".").pop() || "").toUpperCase() })),
+          cap);
+      })), pannello);
     }
     host.replaceChildren(wrap);
     paintTabs();

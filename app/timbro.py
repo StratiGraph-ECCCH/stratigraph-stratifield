@@ -490,6 +490,12 @@ class Timbri:
         self._write(self._where_path(ref), entry)
         return entry
 
+    def drop(self, ref: str) -> None:
+        """Il timbro di byte che non ci sono più (una foto ritirata): esce
+        dalla dispensa con loro, e non aspetta più di legarsi al nodo."""
+        for path in (self._stamp_path(ref), self._where_path(ref)):
+            path.unlink(missing_ok=True)
+
     def leave(self, ref: str, who: Optional[str]) -> Dict[str, Any]:
         """«Lascia com'è»: la persona ha visto il conflitto e decide di non fare
         niente. La voce resta `conflict` — è vero — con chi l'ha visto e quando;

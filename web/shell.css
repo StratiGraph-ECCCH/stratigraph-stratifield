@@ -407,6 +407,17 @@
   .shot-panel .row { display: flex; gap: var(--sg-space-2); }
   .shot-panel .row button { min-height: 44px; }
   .shot-drop-yes { background: var(--sg-terracotta); color: var(--sg-surface); }
+  /* RITIRARE (23 dicembre 2026): come scartare, ma per una foto già al nodo —
+     lo stesso colore del rifiuto, perché anche questo atto toglie. */
+  .shot-retract {
+    display: block;
+    width: auto; margin: 0; padding: 0 var(--sg-space-2) 5px;
+    font-size: var(--sg-text-xs); box-shadow: none;
+    background: none; color: var(--sg-terracotta);
+    text-decoration: none; min-height: 24px;
+  }
+  .shot-retract:active { background: var(--sg-surface-sunk); }
+  .shot-retract-yes { background: var(--sg-terracotta); color: var(--sg-surface); }
 
 
 /* ── cosa ci siamo detti ────────────────────────────────────────────────────

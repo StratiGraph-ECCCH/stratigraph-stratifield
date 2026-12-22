@@ -108,13 +108,17 @@ def test_the_registry_now_holds_twelve_tools():
       numero proposto): a unit without a number gets one IN ITS NAME, as the
       person chose among the proposals (`app/numero.py`). Not `update_su`,
       which refuses `name` on purpose: renaming is its own signed act.
+    * 2026-12-23 — `retract_photo` («Ritira», MICRO la foto si collega e si
+      ritira): a photo sent by mistake leaves the room in two acts (fields
+      emptied, then `remove_node`), a D7 records the withdrawal, and the bytes
+      leave the store only if nothing else names the digest.
     """
     registry = build_registry(FakeNode(), InMemoryAssetStore())
     assert {d.name for d in registry.list()} == {
         "create_su", "update_su", "relate_su", "validate_field",
         "which_project", "attach_photo_to_su", "ingest_photos", "query_kg",
         "build_model", "open_in_emstudio", "translate_text", "verify_node",
-        "number_unit"}
+        "number_unit", "retract_photo"}
 
 
 # ── 2 · what the node is asked ───────────────────────────────────────────────

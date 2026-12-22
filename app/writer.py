@@ -566,7 +566,12 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
                                       "unit": dove.get(nid, ""),
                                       #: il nome di ciò a cui è legata, come è
                                       #: scritto: anche un documento o un luogo
-                                      "unit_name": nomi.get(dove.get(nid, ""), "")})
+                                      "unit_name": nomi.get(dove.get(nid, ""), ""),
+                                      #: chi l'ha mandata e chi l'ha verificata:
+                                      #: «Ritira» li chiede (23 dicembre 2026)
+                                      "by": str(data.get("created_by") or ""),
+                                      "sha256": str(data.get("checksum") or ""),
+                                      "verified": str(data.get("validated_by") or "")})
     for key in ("epochs", "activities"):
         out[key].sort(key=lambda x: x["name"])
     return out

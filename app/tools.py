@@ -1703,6 +1703,122 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         service="s3dgraphy", handler=handler)
 
 
+# ── 3bis · retract_photo — una foto mandata per errore (23 dicembre 2026) ───
+
+def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
+    """Una foto mandata per errore esce dalla stanza, e la DTC lo registra.
+
+    Il piano è di `app/foto.py::plan_retract` (i due atti di `retract_ops` del
+    server per la risorsa e lo scatto, `remove_edge` per i loro archi); qui si
+    decide chi può, si chiede la conferma in più per una foto già verificata,
+    si manda la lista con `graph_writer.send` (la sola via al grafo) e — solo
+    se nessun altro riferimento nomina il digest — si tolgono i byte.
+
+    Chi può: chi l'ha mandata (`data.created_by` == chi firma), o chi la rotta
+    dice che può per ruolo (`foto.MAY_ANY`, letto dalla stanza: owner, admin).
+    """
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        from .foto import ELSEWHERE, MAY_ANY, plan_retract
+
+        digest = str(slots.get("sha256") or "").strip()
+        node_id = str(slots.get("node_id") or "").strip()
+        if not digest and not node_id:
+            return ToolResult(ok=False, message="Dimmi quale foto ritirare.")
+        plan = plan_retract(graph_writer.section(), digest=digest, node_id=node_id)
+        if not plan["resources"]:
+            return ToolResult(ok=False,
+                              message="Non trovo questa foto nella stanza: forse "
+                                      "è già stata ritirata.",
+                              data={"reason": "not-found", "sha256": plan["digest"]})
+        mine = all(a and a == author for a in plan["authors"])
+        if not mine and not MAY_ANY.get():
+            return ToolResult(ok=False,
+                              message="Ritira una foto chi l'ha mandata, o chi ha "
+                                      "nella stanza il ruolo per farlo (owner, admin).",
+                              data={"reason": "not-yours", "sha256": plan["digest"]})
+        if plan["verified"] and not slots.get("confirm"):
+            chi = ", ".join(sorted({v["by"] for v in plan["verified"]}))
+            return ToolResult(ok=False,
+                              message=f"Questa foto è già stata verificata da {chi}: "
+                                      f"ritirandola esce anche la sua verifica. "
+                                      f"Conferma, e la ritiro.",
+                              data={"reason": "verified", "needs_confirm": True,
+                                    "verified": plan["verified"],
+                                    "sha256": plan["digest"]})
+        #: I BYTE: restano se qualcos'altro li nomina, nella stanza o nel nodo
+        kept_because = [f"nella stanza: {o}" for o in plan["others"]]
+        kept_because += [str(x) for x in (ELSEWHERE.get() or ())]
+        can_delete = callable(getattr(asset_store, "delete", None))
+        if not can_delete and not kept_because:
+            kept_because.append("lo store di questo nodo non sa togliere byte")
+        at = _now()
+        record = _process_node(
+            "retract_photo", author, f"{plan['digest']}:{','.join(plan['resources'])}",
+            f"foto ritirata · {plan['digest'][:19]}…")
+        record["data"]["retracted"] = {
+            "sha256": plan["digest"], "resources": plan["resources"],
+            "on": plan["on"], "by": author, "at": at,
+            "was_verified": bool(plan["verified"]),
+            "bytes": "kept" if kept_because else "removed",
+            **({"kept_because": kept_because} if kept_because else {})}
+        # GLI OROLOGI: una rimozione si timbra prima di applicarla (s3Dgraphy
+        # crdt), e il relay onora il `ts` del client.
+        #
+        # …e le RIMOZIONI un millisecondo DOPO l'ultimo orologio del nodo: un
+        # campo con lo stesso istante e un autore che vince il pareggio
+        # (`crdt.clock_order`) farebbe risorgere il nodo — misurato con una
+        # verifica scritta nello stesso millisecondo.
+        from .foto import after_clocks
+        stamp = _op_now()
+        dopo = after_clocks(graph_writer.section(), plan, stamp)
+        ops = [{**op, "ts": dopo if op["op"].startswith("remove") else stamp}
+               for op in plan["ops"]]
+        from s3dgraphy import api
+        ops.append(api.make_op("add_node", id=record["id"], node=record, ts=stamp))
+        try:
+            outcomes = graph_writer.send(ops, author=author)
+            _note_write()
+        except Exception as exc:                                 # noqa: BLE001
+            return ToolResult(ok=False, message=str(exc),
+                              data={"reason": "room", "sha256": plan["digest"]})
+        refused = [o for o in outcomes if not o.get("applied")
+                   and o.get("reason") not in ("queued", "idempotent", "stale")]
+        data: Dict[str, Any] = {"sha256": plan["digest"], "resources": plan["resources"],
+                                "record": record["id"],
+                                "queued": any(o.get("queued") for o in outcomes)}
+        if refused:
+            data["refused"] = refused
+            return ToolResult(ok=False, data={**data, "reason": "room"}, message=(
+                f"La stanza non ha preso il ritiro: {refused[0].get('reason')}."))
+        if kept_because:
+            data.update(bytes="kept", kept_because=kept_because)
+            return ToolResult(ok=True, data=data, message=(
+                "Foto ritirata dalla stanza. I suoi byte restano: "
+                + "; ".join(kept_because) + "."))
+        try:
+            esito = asset_store.delete(plan["digest"])
+        except Exception as exc:                                 # noqa: BLE001
+            data.update(bytes="kept", kept_because=[f"lo store non ha risposto: {exc}"])
+            return ToolResult(ok=True, data=data, message=(
+                f"Foto ritirata dalla stanza. I suoi byte restano: lo store non "
+                f"ha risposto ({exc})."))
+        data.update(bytes="removed", store=esito)
+        return ToolResult(ok=True, data=data,
+                          message="Foto ritirata: è uscita dalla stanza e dallo store.")
+
+    return ToolDescriptor(
+        name="retract_photo",
+        intents=["ritira la foto"],
+        input_schema=[Slot("sha256", "string", False, "il digest della foto"),
+                      Slot("node_id", "string", False, "la risorsa da ritirare"),
+                      Slot("confirm", "boolean", False,
+                           "sì anche se la foto è già stata verificata")],
+        description="Una foto mandata per errore esce dalla stanza (due atti), "
+                    "la DTC registra il ritiro, i byte escono se nessuno li nomina.",
+        service="s3dgraphy", handler=handler)
+
+
 # ── 4 · ingest_photos ────────────────────────────────────────────────────────
 
 def make_ingest_photos(graph_writer, asset_store) -> ToolDescriptor:
@@ -2517,6 +2633,7 @@ def build_registry(graph_writer, asset_store, *, translator=None) -> ToolRegistr
     registry.register(make_which_project(graph_writer))
     registry.register(make_attach_photo(graph_writer, asset_store))
     registry.register(make_ingest_photos(graph_writer, asset_store))
+    registry.register(make_retract_photo(graph_writer, asset_store))
     registry.register(make_query_kg(graph_writer))
     registry.register(make_build_model(graph_writer, asset_store))
     registry.register(make_open_in_emstudio(graph_writer, asset_store))

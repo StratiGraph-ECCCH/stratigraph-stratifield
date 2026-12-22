@@ -2069,6 +2069,83 @@ def photo(request: Request, body: PhotoBody = Body(...)) -> Answer:
                 _scope(request))
 
 
+class RetractIn(BaseModel):
+    """«Ritira» su una foto arrivata al nodo (23 dicembre 2026): il digest
+    (`sha256:<hex>`) ritira ogni risorsa della stanza con quei byte, l'id del
+    nodo ritira quella risorsa. `confirm` è il sì alla domanda in più che si
+    fa per una foto già verificata."""
+
+    sha256: str = ""
+    node_id: str = ""
+    confirm: bool = False
+
+
+#: I ruoli della stanza che possono ritirare la foto di un altro. Gli stessi
+#: nomi che la stanza dice alla porta (`your_role`); chi l'ha mandata può sempre.
+RETRACT_ROLES = ("owner", "admin")
+
+
+def _may_retract_any(scope: "Scope") -> bool:
+    """Chi firma può ritirare la foto di un altro? Lo dice il ruolo che la
+    STANZA espone (`host_info.role`, o la porta REST); nel contenitore locale
+    del nodo non c'è un'ACL da chiedere, e chi ci scrive è di questo nodo."""
+    writer = scope.writer
+    if not isinstance(writer, RoomWriter):
+        return True
+    role = writer.role
+    if not role:
+        try:
+            role = writer.role_by_rest().get("role")
+        except Exception:                          # noqa: BLE001 — rete
+            role = None
+    return role in RETRACT_ROLES
+
+
+def _bytes_elsewhere(scope: "Scope", digest: str, node_id: str) -> List[str]:
+    """Dove altro, NEL NODO, stanno nominati questi byte: il contenitore locale
+    quando si scrive in una stanza (e viceversa niente: la stanza è letta dal
+    piano stesso)."""
+    from .foto import references
+    if scope.writer is LOCAL:
+        return []
+    if not digest and node_id:
+        try:
+            found = scope.writer.node(node_id) or {}
+        except Exception:                          # noqa: BLE001
+            found = {}
+        digest = str((found.get("data") or {}).get("checksum") or "")
+    if not digest:
+        return []
+    try:
+        local = references(LOCAL.section(), digest)
+    except Exception:                              # noqa: BLE001
+        return []
+    return [f"nel contenitore locale del nodo: {n}" for n in local]
+
+
+@v1.post("/photo/retract", response_model=Answer, tags=["assistant"])
+def photo_retract(request: Request, body: RetractIn = Body(...)) -> Answer:
+    """Una foto mandata per errore esce dalla stanza (`tools.retract_photo`):
+    i due atti di `retract_ops` per ciò che la foto ha creato, un D7 che
+    registra il ritiro, e i byte fuori dallo store solo se nessun altro
+    riferimento li nomina. Firmata: chi l'ha mandata, o chi ha il ruolo."""
+    from .foto import ELSEWHERE, MAY_ANY
+    scope = _scope(request)
+    prima = (_refusals(scope), _queued(scope))
+    slots = {k: v for k, v in body.model_dump().items() if v}
+    ruolo = MAY_ANY.set(_may_retract_any(scope))
+    altrove = ELSEWHERE.set(tuple(_bytes_elsewhere(scope, body.sha256.strip(),
+                                                   body.node_id.strip())))
+    try:
+        result: ToolResult = invoke(scope.registry.get("retract_photo"), slots,
+                                    scope.who, registry=scope.registry)
+    finally:
+        MAY_ANY.reset(ruolo)
+        ELSEWHERE.reset(altrove)
+    return Answer(ok=result.ok, tool="retract_photo", slots=slots, data=result.data,
+                  **_told(result, scope, prima))
+
+
 
 
 # ── chi scrive, e dove ────────────────────────────────────────────────────────
@@ -2773,6 +2850,14 @@ def room_choices(request: Request) -> Dict[str, Any]:
         raise HTTPException(
             status_code=502,
             detail=f"Non riesco a leggere la stanza: {chiusa}") from None
+    # «RITIRA» SI OFFRE A CHI PUÒ (23 dicembre 2026): chi l'ha mandata, o chi
+    # ha il ruolo nella stanza. Il ruolo è quello che la sessione sa già
+    # (`writer.role`): questa lettura passa a ogni ridisegno, e non chiede la
+    # porta REST per una scritta. Decide comunque `POST /v1/photo/retract`.
+    tutti = (not isinstance(scope.writer, RoomWriter)
+             or scope.writer.role in RETRACT_ROLES)
+    for foto in scelte.get("photos") or []:
+        foto["can_retract"] = bool(tutti or (foto.get("by") and foto["by"] == scope.who))
     return {**scelte, "room": scope.room}
 
 

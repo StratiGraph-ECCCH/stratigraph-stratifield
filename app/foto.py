@@ -151,3 +151,173 @@ def _natural(text: str) -> Tuple[Any, ...]:
     import re
     return tuple(int(p) if p.isdigit() else p.casefold()
                  for p in re.split(r"(\d+)", text))
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# ## RITIRARE UNA FOTO MANDATA PER ERRORE (punto 2)
+#
+# E.D., 22 dicembre 2026: serve un modo per cancellare una foto mandata per
+# errore, anche quando il nodo l'ha già tenuta. Tre atti, in quest'ordine:
+#
+# (a) **i nodi e gli archi che la foto ha creato escono dalla stanza** con lo
+#     schema in due atti del server (`stratigraph-server/app/conversation.py`,
+#     `retract_ops`): prima si svuotano i campi, poi `remove_node`. Il solo
+#     `remove_node` mette il tombstone e lascia il contenuto nello snapshot.
+#     Escono: la risorsa, i suoi archi (`has_linked_resource` dal nodo che
+#     documentava, `had_output` dallo scatto) e lo scatto (`dtc_acquisition`,
+#     con l'istante e lo strumento) se nessun'altra risorsa della stanza ha
+#     gli stessi byte. Restano l'apparecchio (`dtc_device`: è un fatto della
+#     fotocamera, non di questa foto) e il D7 del collegamento, che è la
+#     traccia che la foto è stata caricata;
+# (b) **la DTC registra il ritiro**: un D7 nuovo, `retract_photo`, con chi,
+#     quando, quale digest, quali risorse, e che cosa è successo ai byte;
+# (c) **i byte escono dal bucket solo se nessun altro riferimento** nella
+#     stanza o nel nodo punta a quel digest (un'altra risorsa, un documento
+#     della casella FOTOGRAFIE, il contenitore locale del nodo). Altrimenti
+#     restano, e il D7 dice perché.
+#
+# Quello che resta comunque, detto (come in `conversation.py`): il registro
+# delle operazioni del server (`oplog.py`) conserva l'operazione originale
+# finché non esce dalla finestra. La promessa è «smette di esserci», non «non
+# c'è mai stata».
+# ════════════════════════════════════════════════════════════════════════════
+
+import contextvars  # noqa: E402
+
+#: CHI PUÒ PER RUOLO e DOVE ALTRO stanno i byte: li dice la ROTTA
+#: (`POST /v1/photo/retract`), che sa la stanza e il nodo, e non uno slot — uno
+#: slot lo può mandare chiunque scriva a `/v1/chat`.
+MAY_ANY: contextvars.ContextVar = contextvars.ContextVar("foto_may_any", default=False)
+ELSEWHERE: contextvars.ContextVar = contextvars.ContextVar("foto_elsewhere", default=())
+
+#: I campi che una risorsa fotografica porta, e che il primo atto svuota.
+_RESOURCE_FIELDS = ("name", "description", "data.url", "data.checksum",
+                    "data.media_type", "data.source_fields", "data.residency")
+#: I campi dello scatto (l'istante, lo strumento, il software).
+_SHOT_FIELDS = ("name", "description", "data.acquisition", "data.software",
+                "data.technique")
+
+
+def _hex(ref: str) -> str:
+    ref = str(ref or "").strip().lower()
+    return ref.split(":", 1)[1] if ":" in ref else ref
+
+
+def _gone(node: Dict[str, Any]) -> bool:
+    from s3dgraphy.crdt import is_removed
+    return is_removed(node)
+
+
+def edge_gone(edge: Dict[str, Any]) -> bool:
+    """Un arco tolto: il CRDT lo tiene, col tombstone in `attributes.removed`."""
+    attrs = edge.get("attributes") if isinstance(edge.get("attributes"), dict) else {}
+    return isinstance(attrs.get("removed"), dict)
+
+
+def retract_field_ops(node_id: str, fields: Tuple[str, ...]) -> List[Dict[str, Any]]:
+    """I DUE atti di `retract_ops` (server, `conversation.py`) per un nodo:
+    prima ogni campo vuoto, poi `remove_node`."""
+    from s3dgraphy import api
+    ops: List[Dict[str, Any]] = [api.make_op("update_field", node_id=node_id,
+                                             field=f, value="") for f in fields]
+    ops.append(api.make_op("remove_node", node_id=node_id))
+    return ops
+
+
+def references(section: Dict[str, Any], digest: str, *,
+               skip: Tuple[str, ...] = ()) -> List[str]:
+    """Gli id dei nodi vivi della sezione che nominano questi byte, fuori da
+    `skip`: un'altra risorsa, un documento con lo stesso url o checksum."""
+    hexd = _hex(digest)
+    if not hexd:
+        return []
+    out = []
+    for node in section.get("nodes") or []:
+        nid = str(node.get("id"))
+        if nid in skip or _gone(node):
+            continue
+        data = node.get("data") if isinstance(node.get("data"), dict) else {}
+        said = " ".join(str(data.get(k) or "") for k in ("url", "checksum"))
+        if hexd in said.lower():
+            out.append(nid)
+    return out
+
+
+def plan_retract(section: Dict[str, Any], *, digest: str = "",
+                 node_id: str = "") -> Dict[str, Any]:
+    """Che cosa esce dalla stanza per ritirare una foto. Non scrive.
+
+    `node_id` ritira QUELLA risorsa; `digest` (`sha256:<hex>` o il solo hex)
+    ogni risorsa viva della stanza con quei byte. Torna `{digest, resources,
+    authors, verified, ops, others}`: `others` sono i nodi che dopo il ritiro
+    nominano ancora gli stessi byte (allora i byte restano)."""
+    from .contract import stable_id
+
+    nodes = {str(n.get("id")): n for n in section.get("nodes") or []}
+    hexd = _hex(digest)
+    if node_id:
+        found = nodes.get(node_id)
+        chosen = [found] if found is not None and not _gone(found) \
+            and found.get("node_type") == "resource" else []
+        if chosen and not hexd:
+            hexd = _hex((chosen[0].get("data") or {}).get("checksum") or "")
+    else:
+        chosen = [n for n in nodes.values() if n.get("node_type") == "resource"
+                  and not _gone(n) and hexd
+                  and _hex((n.get("data") or {}).get("checksum") or "") == hexd]
+    ids = tuple(str(n["id"]) for n in chosen)
+    ops: List[Dict[str, Any]] = []
+    edges = [e for e in section.get("edges") or []
+             if not edge_gone(e) and (str(e.get("target")) in ids or str(e.get("source")) in ids)]
+    others = references(section, hexd, skip=ids)
+    shot = stable_id("acquisition", f"photo:{hexd}") if hexd else ""
+    shot_goes = bool(shot) and shot in nodes and not _gone(nodes[shot]) \
+        and not any(nodes.get(o, {}).get("node_type") == "resource" for o in others)
+    if shot_goes:
+        edges += [e for e in section.get("edges") or []
+                  if not edge_gone(e) and str(e.get("source")) == shot and e not in edges]
+    from s3dgraphy import api
+    for edge in edges:
+        ops.append(api.make_op("remove_edge", id=str(edge.get("id")),
+                               source=edge.get("source"), edge_type=edge.get("edge_type"),
+                               target=edge.get("target")))
+    for rid in ids:
+        ops += retract_field_ops(rid, _RESOURCE_FIELDS)
+    if shot_goes:
+        ops += retract_field_ops(shot, _SHOT_FIELDS)
+    verified = [{"id": str(n["id"]), "by": str((n.get("data") or {}).get("validated_by"))}
+                for n in chosen if (n.get("data") or {}).get("validated_by")]
+    linked = {str(e.get("target")): str(e.get("source")) for e in edges
+              if e.get("edge_type") == PHOTO_EDGE}
+    return {"digest": f"sha256:{hexd}" if hexd else "", "resources": list(ids),
+            "on": [linked.get(r, "") for r in ids],
+            "authors": [str((n.get("data") or {}).get("created_by") or "") for n in chosen],
+            "verified": verified, "ops": ops, "others": others,
+            "shot": shot if shot_goes else ""}
+
+
+def after_clocks(section: Dict[str, Any], plan: Dict[str, Any], stamp: str) -> str:
+    """Un istante un millisecondo dopo `stamp` e dopo ogni orologio dei nodi
+    che il piano toglie: il tombstone deve venire DOPO ogni campo, o il nodo
+    risorge (`s3dgraphy.crdt.is_removed`)."""
+    from datetime import datetime, timedelta, timezone
+
+    def parse(ts: str):
+        try:
+            return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+    gone = set(plan.get("resources") or []) | ({plan["shot"]} if plan.get("shot") else set())
+    latest = parse(stamp) or datetime.now(timezone.utc)
+    for node in section.get("nodes") or []:
+        if str(node.get("id")) not in gone:
+            continue
+        clocks = ((node.get("data") or {}).get("field_clocks") or {})
+        for clock in clocks.values():
+            when = parse((clock or {}).get("ts") or "") if isinstance(clock, dict) else None
+            if when and when > latest:
+                latest = when
+    after = latest + timedelta(milliseconds=1)
+    return after.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") \
+        + f"{after.microsecond // 1000:03d}Z"

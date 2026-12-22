@@ -78,6 +78,15 @@ class AssetStore(Protocol):
     def head(self, ref: str) -> Optional[Dict[str, Any]]:
         """`{ref, sha256, media_type, size}` without moving the bytes."""
 
+    def delete(self, ref: str) -> bool:
+        """Take the object out; True if it was there.
+
+        A DECLARED DIVERGENCE from StratiGraph Server's copy (23 December 2026):
+        a field node may withdraw a photo sent by mistake, and only when nothing
+        else in the room or on the node names the digest (`app/foto.py`). The
+        store does not decide that: whoever calls has counted the references.
+        """
+
 
 class InMemoryAssetStore:
     """For tests and a single-process laptop run — and it says so.
@@ -111,6 +120,11 @@ class InMemoryAssetStore:
         with self._lock:
             meta = self._meta.get(ref)
         return dict(meta) if meta else None
+
+    def delete(self, ref: str) -> bool:
+        with self._lock:
+            self._meta.pop(ref, None)
+            return self._blobs.pop(ref, None) is not None
 
     def count(self) -> int:
         """How many distinct objects — the number a dedup test measures."""
@@ -159,6 +173,13 @@ class DirectoryAssetStore:
             else "application/octet-stream"
         return {"ref": ref, "sha256": ref.split(":", 1)[1], "media_type": media,
                 "size": path.stat().st_size}
+
+    def delete(self, ref: str) -> bool:
+        path = self._path(ref)
+        there = path.is_file()
+        for candidate in (path, path.with_suffix(".type")):
+            candidate.unlink(missing_ok=True)
+        return there
 
 
 class S3AssetStore:
@@ -266,6 +287,12 @@ class S3AssetStore:
         return {"ref": ref, "sha256": self._key(ref),
                 "media_type": stat.get("ContentType") or "application/octet-stream",
                 "size": int(stat.get("ContentLength") or 0)}
+
+    def delete(self, ref: str) -> bool:
+        there = self.head(ref) is not None
+        if there:
+            self._client.delete_object(Bucket=self.bucket, Key=self._key(ref))
+        return there
 
 
 #: The S3 settings, under ONE name each — the names StratiGraph Server reads

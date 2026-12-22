@@ -127,6 +127,85 @@ function avvisa() {
 const arrivate = [];
 export const arrived = () => arrivate.slice();
 
+/* ── RITIRARE una foto arrivata al nodo (23 dicembre 2026) ──────────────────
+ *
+ * E.D.: serve un modo per cancellare una foto mandata per errore, anche quando
+ * il nodo l'ha già tenuta. Il nodo fa il lavoro (`POST /v1/photo/retract`,
+ * `tools.retract_photo`): la foto esce dalla stanza, la DTC registra il
+ * ritiro, i byte escono dallo store se nessun altro li nomina. Qui si chiede
+ * con un bottone di conferma, e — per una foto che qualcuno ha già verificato
+ * — una seconda volta, con la frase del nodo. */
+
+/** La domanda di «ritira». Pura. `verified` è chi l'ha verificata, se si sa. */
+export function retractAsk(foto, t) {
+  if (foto && foto.verified) return t("photos.retract.ask.verified", { who: foto.verified });
+  return t("photos.retract.ask");
+}
+
+/** Chiedi al nodo di ritirare una foto: `{sha256, node_id}`. */
+export function retract(seam, foto, confirm = false) {
+  const corpo = { ...(foto.sha256 ? { sha256: foto.sha256 } : {}),
+                  ...(foto.node_id ? { node_id: foto.node_id } : {}),
+                  ...(confirm ? { confirm: true } : {}) };
+  return seam.post("/v1/photo/retract", corpo);
+}
+
+/** Dopo un ritiro riuscito: l'arrivata esce dalla striscia, e chi tiene le
+ *  foto della stanza (la scheda, la sezione Foto) le rilegge. */
+function ritirata(foto) {
+  const i = arrivate.findIndex((g) => (foto.sha256 && g.sha256 === foto.sha256)
+                                   || (foto.node_id && g.resource === foto.node_id));
+  if (i >= 0) arrivate.splice(i, 1);
+  try { window.dispatchEvent(new CustomEvent("sg:photo-retracted", { detail: foto })); }
+  catch { /* fuori dalla pagina (le prove in node) */ }
+  avvisa();
+}
+
+/** Il pannello di «ritira», dentro `pannello`: la domanda, «Ritira la foto»,
+ *  «Annulla»; un sì chiede al nodo, e la sua risposta si mostra. `chiudi`
+ *  svuota il pannello, `fatto(esito)` dopo un ritiro riuscito. */
+export function askRetract(pannello, seam, foto, { chiudi, fatto = () => {} } = {}) {
+  const t = seam.t;
+  const make2 = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+  const riga = (...bottoni) => { const r = make2("div", { className: "row" }); r.append(...bottoni); return r; };
+  const no = () => {
+    const b = make2("button", { type: "button", className: "shot-cancel", textContent: t("photos.cancel") });
+    b.addEventListener("click", chiudi);
+    return b;
+  };
+  function chiedi(frase, conferma) {
+    const si = make2("button", { type: "button", className: "shot-retract-yes",
+                                 textContent: t(conferma ? "photos.retract.yes.verified"
+                                                         : "photos.retract.yes") });
+    si.addEventListener("click", async () => {
+      si.disabled = true;
+      let esito;
+      try { esito = await retract(seam, foto, conferma); }
+      catch (err) {
+        const detto = (err && err.kind === "unsigned") ? t("photos.sent.unsigned")
+          : (err && err.detail) || t("photos.sent.silent");
+        pannello.replaceChildren(make2("p", { className: "hint", textContent: detto }), riga(no()));
+        return;
+      }
+      if (esito && esito.ok) {
+        chiudi();
+        if (seam.show) seam.show(true, esito.message || "");
+        ritirata(foto);
+        fatto(esito);
+        return;
+      }
+      const dati = (esito && esito.data) || {};
+      if (dati.needs_confirm && !conferma) return chiedi(esito.message || retractAsk(foto, t), true);
+      pannello.replaceChildren(make2("p", { className: "hint", textContent: (esito && esito.message) || "" }),
+                               riga(no()));
+      return undefined;
+    });
+    pannello.replaceChildren(make2("p", { className: "hint", textContent: frase }), riga(si, no()));
+    pannello.hidden = false;
+  }
+  chiedi(retractAsk(foto, t), Boolean(foto && foto.verified));
+}
+
 /* ── il digest, calcolato QUI ───────────────────────────────────────────────
  *
  * Il nodo lo verifica prima di scrivere (`app/spool.py::verify`), e senza
@@ -319,8 +398,12 @@ async function consegna(seam) {
       break;
     }
     await forget(voce.id);
+    const fatto = esito.data || {};
     arrivate.unshift({ id: voce.id, name: voce.name, us: voce.us,
-                       said: esito.message || "", at: Date.now() });
+                       said: esito.message || "", at: Date.now(),
+                       // per «ritira» (23 dicembre 2026): quali byte, quale risorsa
+                       sha256: fatto.sha256 || voce.sha256 || "",
+                       resource: fatto.resource_id || "" });
     arrivate.length = Math.min(arrivate.length, 6);
     mandate++;
     avvisa();
@@ -515,6 +598,15 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
     cella.append(make("span", { className: "shot-blind", textContent: g.name }),
                  make("span", { className: "shot-sent", textContent: seam.t("photos.sent.arrived") }),
                  make("span", { className: "shot-sent", textContent: unitShown(g.us, seam.t) }));
+    // «RITIRA» (23 dicembre 2026): mandata per errore, esce anche dal nodo
+    if (g.sha256 || g.resource) {
+      const ritira = make("button", { type: "button", className: "shot-retract",
+                                      textContent: seam.t("photos.retract") });
+      ritira.title = seam.t("photos.retract.title");
+      ritira.addEventListener("click", () => askRetract(pannello, seam,
+        { sha256: g.sha256, node_id: g.resource }, { chiudi }));
+      cella.append(ritira);
+    }
     striscia.append(cella);
   }
   for (const voce of voci) {

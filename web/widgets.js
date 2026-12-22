@@ -103,6 +103,12 @@ export async function loadRoom() {
   return room;
 }
 
+// UNA FOTO RITIRATA (23 dicembre 2026) esce anche dalle scelte della scheda:
+// si rilegge la stanza, che non la nomina più.
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("sg:photo-retracted", () => { void loadRoom(); });
+}
+
 /** Il numero, come la chiave lo scrive: il testo del pattern PRIMA del campo
  *  dell'unità («US {us} — …» → «US »). Vuoto quando il pattern non comincia
  *  con l'unità: allora si scrive il numero e basta. */
