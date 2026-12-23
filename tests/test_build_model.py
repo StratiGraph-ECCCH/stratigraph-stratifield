@@ -115,14 +115,16 @@ def test_the_registry_now_holds_twelve_tools():
     * 2026-12-23 — `series_shot` and `close_series` (MICRO la serie per la
       fotogrammetria): a series of shots is ONE acquisition (D12) in the room,
       written only when every byte has arrived; `series_shot` deposits bytes
-      and writes nothing, `close_series` writes the acquisition at once.
+      and writes nothing, `close_series` writes the acquisition at once;
+      `reconstruct_series` asks the node's engine for the series' model.
     """
     registry = build_registry(FakeNode(), InMemoryAssetStore())
     assert {d.name for d in registry.list()} == {
         "create_su", "update_su", "relate_su", "validate_field",
         "which_project", "attach_photo_to_su", "ingest_photos", "query_kg",
         "build_model", "open_in_emstudio", "translate_text", "verify_node",
-        "number_unit", "retract_photo", "series_shot", "close_series"}
+        "number_unit", "retract_photo", "series_shot", "close_series",
+        "reconstruct_series"}
 
 
 # ── 2 · what the node is asked ───────────────────────────────────────────────

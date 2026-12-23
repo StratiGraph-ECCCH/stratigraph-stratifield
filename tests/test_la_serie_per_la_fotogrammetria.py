@@ -451,3 +451,152 @@ def test_I_MARKER_SI_ANNOTANO_NELLA_SERIE_E_PARTONO_CON_LEI(served, tmp_path):
     assert chiusure[0]["markers"] == [
         {"name": "M1", "x": "2310045.12", "y": "4651022.5", "z": "112.3"},
         {"name": "M2", "x": "", "y": "", "z": ""}]
+
+
+# ── 5 · «Ricostruisci»: la serie al motore del server ───────────────────────
+
+class _Stanza(LocalWriter):
+    """Il container locale che fa la parte di una stanza: ha un `room_id` e
+    una `call` verso il server, che qui registra e risponde."""
+
+    room_id = "stanza-1"
+
+    def __init__(self, path, risposta):
+        super().__init__(path, study="Saggio B")
+        self.chiamate = []
+        self.risposta = risposta
+
+    def call(self, path, payload):
+        self.chiamate.append((path, payload))
+        return self.risposta
+
+
+def _serie_nella_stanza(tmp_path, risposta, **extra):
+    stanza = _Stanza(str(tmp_path / "stanza.em.json"), risposta)
+    stanza.apply(GraphDelta(nodes=[dict(n) for n in STANZA], author=ORCID))
+    registry = build_registry(stanza, InMemoryAssetStore())
+    raw = _jpeg(b"k" * 30)
+    _deposita(registry, raw)
+    chiusa = _chiudi(registry, [{"sha256": _sha(raw), "filename": "IMG_1.jpg"}], **extra)
+    assert chiusa.ok, chiusa.message
+    return stanza, registry, chiusa.data["acquisition_id"]
+
+
+AVVIATO = {"job_id": "job-123456789", "room_id": "stanza-1", "status": "staging",
+           "mode": "local", "created_at": 1.0, "image_count": 1}
+
+
+def test_RICOSTRUISCI_MANDA_L_ACQUISIZIONE_E_LA_PRIMA_US(tmp_path):
+    stanza, registry, acq = _serie_nella_stanza(tmp_path, AVVIATO)
+    esito = invoke(registry.get("reconstruct_series"), {"acquisition": acq}, ORCID)
+    assert esito.ok, esito.message
+    assert stanza.chiamate == [("/v1/photogrammetry", {
+        "room_id": "stanza-1", "cluster": acq, "mode": "local", "subject": "US10"})]
+    #: le altre US restano nell'acquisizione: il server ne accetta una sola
+    assert esito.data["subjects_left"] == ["US11"]
+    assert esito.data["job_id"] == "job-123456789"
+    assert "in coordinate locali: la serie non ha marker" in esito.message
+    from app.serie import JOBS
+    assert JOBS[acq]["job_id"] == "job-123456789"
+
+
+def test_MARKER_CON_COORDINATE_MA_NON_SEGNATI_SULLE_FOTO_RESTA_LOCALE(tmp_path):
+    stanza, registry, acq = _serie_nella_stanza(tmp_path, AVVIATO, markers=[
+        {"name": f"M{i}", "x": i, "y": i * 2, "z": 1} for i in range(1, 4)],
+        crs="EPSG:6875")
+    esito = invoke(registry.get("reconstruct_series"), {"acquisition": acq}, ORCID)
+    assert esito.ok
+    assert stanza.chiamate[0][1]["mode"] == "local"
+    assert "gcps" not in stanza.chiamate[0][1]
+    assert esito.data["why_local"] == "not-marked"
+    assert "si segnano sulle foto alla scrivania" in esito.message
+
+
+def test_TRE_MARKER_SEGNATI_CON_CRS_DANNO_LA_RICOSTRUZIONE_ASSOLUTA():
+    from app.serie import engine_gcps
+    punti = [{"id": f"M{i}", "world": [float(i), float(i * 3), 1.0 + i],
+              "observations": [{"image": "IMG_1.jpg", "pixel": [10 * i, 20 * i]}]}
+             for i in range(1, 4)]
+    punti.append({"id": "M9", "world": [], "observations": []})
+    gcps, why = engine_gcps({"name": "Marker della serie", "crs": "EPSG:6875",
+                             "points": punti})
+    assert why == "" and [p["id"] for p in gcps["points"]] == ["M1", "M2", "M3"]
+    assert engine_gcps({"crs": None, "points": punti[:3]}) == (None, "no-crs")
+    assert engine_gcps(None) == (None, "no-markers")
+
+
+def test_IL_RIFIUTO_DEL_SERVER_SI_DICE_CON_LE_SUE_PAROLE(tmp_path):
+    rifiuto = {"detail": "this node has no photogrammetric engine: set NODEODM_URL",
+               "status": 503}
+    _, registry, acq = _serie_nella_stanza(tmp_path, rifiuto)
+    esito = invoke(registry.get("reconstruct_series"), {"acquisition": acq}, ORCID)
+    assert not esito.ok and esito.data["reason"] == "refused"
+    assert "no photogrammetric engine" in esito.message
+
+
+def test_SENZA_STANZA_LA_RICOSTRUZIONE_NON_PARTE_E_LO_DICE(node):
+    writer, registry, _ = node
+    raw = _jpeg(b"q" * 20)
+    _deposita(registry, raw)
+    acq = _chiudi(registry, [{"sha256": _sha(raw)}]).data["acquisition_id"]
+    esito = invoke(registry.get("reconstruct_series"), {"acquisition": acq}, ORCID)
+    assert not esito.ok and esito.data["reason"] == "no-room"
+
+
+def test_LO_SCRIVANO_RIPORTA_IL_RIFIUTO_HTTP_DEL_NODO():
+    """Un 503 del server era «non raggiungo il nodo» (HTTPError è un URLError):
+    adesso torna con la sua frase."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from app.writer import RoomWriter
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            corpo = json.dumps({"detail": "no engine here"}).encode()
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        w = RoomWriter.__new__(RoomWriter)
+        w.base_url = f"http://127.0.0.1:{srv.server_port}"
+        w._token = "t"
+        w.timeout = 5
+        assert w.call("/v1/photogrammetry", {}) == {"detail": "no engine here", "status": 503}
+    finally:
+        srv.shutdown()
+
+
+def test_IL_LAVORO_SI_LEGGE_COME_LO_MOSTRA_LA_PAGINA():
+    from app.serie import job_view
+    assert job_view(None) == {"status": "unreachable"}
+    assert job_view({"job_id": "j", "status": "running", "progress": 42.5, "image_count": 30,
+                     "result": {}}) == {"job_id": "j", "status": "running",
+                                        "progress": 42.5, "image_count": 30}
+    assert job_view({"job_id": "j", "status": "done", "progress": 100,
+                     "result": {"model_id": "model-1"}})["model_id"] == "model-1"
+    assert job_view({"detail": "no job j on this node"})["status"] == "unknown"
+
+
+@needs_node
+def test_LA_FRASE_DEL_LAVORO():
+    detto = sorgenti.esegui("""
+globalThis.indexedDB = {};
+const m = await import("./web/serie.js");
+const t = (k, v) => v ? `${k} ${JSON.stringify(v)}` : k;
+console.log(JSON.stringify({
+  coda: m.jobLine({ status: "staging" }, t), corre: m.jobLine({ status: "running", progress: 41.6 }, t),
+  fatto: m.jobLine({ status: "done" }, t), fermo: m.jobLine({ status: "failed", error: "boom" }, t),
+  tace: m.jobLine({ status: "unreachable" }, t) }));
+""")
+    assert detto == {"coda": "serie.job.running", "corre": 'serie.job.running.pct {"pct":42}',
+                     "fatto": "serie.job.done", "fermo": 'serie.job.failed {"why":"boom"}',
+                     "tace": "serie.job.unreachable"}

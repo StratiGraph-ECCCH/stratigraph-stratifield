@@ -2638,7 +2638,8 @@ def build_registry(graph_writer, asset_store, *, translator=None) -> ToolRegistr
     registry.register(make_build_model(graph_writer, asset_store))
     registry.register(make_open_in_emstudio(graph_writer, asset_store))
     # LA SERIE PER LA FOTOGRAMMETRIA (23 dicembre 2026): `app/serie.py`
-    from .serie import make_close_series, make_series_shot
+    from .serie import make_close_series, make_reconstruct_series, make_series_shot
     registry.register(make_series_shot(graph_writer, asset_store))
     registry.register(make_close_series(graph_writer, asset_store))
+    registry.register(make_reconstruct_series(graph_writer, asset_store))
     return registry

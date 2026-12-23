@@ -488,3 +488,43 @@ export async function camera(seam, id, { onClosed = () => {} } = {}) {
   }
   return overlay;
 }
+
+/* ── «Ricostruisci» (punto 5) ───────────────────────────────────────────────
+ *
+ * Dal telefono e dalla scrivania la stessa richiesta al nodo
+ * (`POST /v1/serie/ricostruisci`), che chiama il motore del server con
+ * l'acquisizione, la prima US e il modo che i marker permettono. Il lavoro si
+ * segue chiedendo al nodo (`GET /v1/serie/ricostruzione/{id}`); a lavoro
+ * finito il modello è nella stanza, e la riga della serie lo dice. */
+
+export async function reconstruct(seam, acquisition) {
+  try {
+    return await seam.post("/v1/serie/ricostruisci", { acquisition });
+  } catch (err) {
+    return { ok: false, message: perche(err, (k, v) => seam.t(k, v)) };
+  }
+}
+
+export async function jobOf(seam, jobId) {
+  if (!seam.request || !jobId) return { status: "unreachable" };
+  try {
+    const answer = await seam.request(`/v1/serie/ricostruzione/${encodeURIComponent(jobId)}`, {});
+    return answer.ok ? await answer.json() : { status: "unreachable" };
+  } catch { return { status: "unreachable" }; }
+}
+
+export const RUNNING = ["queued", "staging", "running", "landing"];
+
+/** La frase di un lavoro. Pura. */
+export function jobLine(job, t) {
+  const st = (job && job.status) || "";
+  if (RUNNING.includes(st)) {
+    const pct = Math.round(Number(job.progress || 0));
+    return pct > 0 ? t("serie.job.running.pct", { pct }) : t("serie.job.running");
+  }
+  if (st === "done") return t("serie.job.done");
+  if (st === "failed") return t("serie.job.failed", { why: job.error || job.detail || "" });
+  if (st === "unreachable") return t("serie.job.unreachable");
+  if (st === "unknown") return t("serie.job.unknown");
+  return "";
+}

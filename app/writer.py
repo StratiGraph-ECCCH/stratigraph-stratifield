@@ -581,6 +581,24 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     return out
 
 
+def _refused_answer(refusal: Any) -> Dict[str, Any]:
+    """Il rifiuto HTTP di un nodo come risposta: `{detail, status}`. La frase
+    è quella del nodo (`detail` di FastAPI), o il corpo così com'è."""
+    try:
+        body = refusal.read().decode("utf-8", "replace")
+    except Exception:                              # noqa: BLE001
+        body = ""
+    detail: Any = ""
+    try:
+        parsed = json.loads(body) if body else {}
+        detail = parsed.get("detail", "") if isinstance(parsed, dict) else parsed
+    except ValueError:
+        detail = body
+    if not isinstance(detail, str):
+        detail = json.dumps(detail, ensure_ascii=False)
+    return {"detail": detail or f"HTTP {refusal.code}", "status": int(refusal.code)}
+
+
 class LocalWriter:
     """The node's own container — the offline case, which is the base case.
 
@@ -935,6 +953,12 @@ class RoomWriter:
             with urllib.request.urlopen(request, timeout=self.timeout) as answer:
                 raw = answer.read()
                 return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as refusal:
+            # IL NODO HA RISPOSTO, e ha detto no (23 dicembre 2026): un 503
+            # «nessun motore», un 404 «questi byte non li ho», un 403. Era
+            # catturato come `URLError` (ne è una sottoclasse) e diventava
+            # «non raggiungo il nodo»: la sua frase si perdeva.
+            return _refused_answer(refusal)
         except (urllib.error.URLError, OSError):
             return None
 
@@ -961,6 +985,8 @@ class RoomWriter:
             with urllib.request.urlopen(request, timeout=self.timeout) as answer:
                 raw = answer.read()
                 return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as refusal:
+            return _refused_answer(refusal)
         except (urllib.error.URLError, OSError):
             return None
 

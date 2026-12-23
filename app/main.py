@@ -2205,6 +2205,34 @@ def series_close(request: Request, body: SeriesIn = Body(...)) -> Answer:
     return _series_act(request, "close_series", body.model_dump())
 
 
+class SeriesBuildIn(BaseModel):
+    """«Ricostruisci»: l'acquisizione della serie."""
+
+    acquisition: str
+
+
+@v1.post("/serie/ricostruisci", response_model=Answer, tags=["serie"])
+def series_build(request: Request, body: SeriesBuildIn = Body(...)) -> Answer:
+    """La serie al motore del server (`POST /v1/photogrammetry`): cluster =
+    l'acquisizione, subject = la prima US, mode locale o assoluto secondo i
+    marker (`serie.engine_gcps`). Torna il lavoro, che si segue sotto."""
+    return _series_act(request, "reconstruct_series", {"acquisition": body.acquisition})
+
+
+@v1.get("/serie/ricostruzione/{job_id}", tags=["serie"])
+def series_job(request: Request, job_id: str) -> Dict[str, Any]:
+    """Come va un lavoro di ricostruzione, chiesto al server con la firma di
+    chi guarda (`GET /v1/photogrammetry/{id}`)."""
+    from urllib.parse import quote
+
+    from .serie import job_view
+    scope = _scope(request)
+    reader = getattr(scope.writer, "read", None)
+    if reader is None:
+        return {"status": "unreachable"}
+    return job_view(reader(f"/v1/photogrammetry/{quote(job_id, safe='')}"))
+
+
 @v1.get("/photo/{digest}/thumb", tags=["assistant"])
 def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
     """LA MINIATURA DI UNA FOTO GIÀ CONSEGNATA, per digest (MICRO i residui

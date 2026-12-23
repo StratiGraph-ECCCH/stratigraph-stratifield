@@ -313,3 +313,144 @@ def gcps_of(markers: Any, crs: Any) -> Optional[Dict[str, Any]]:
         return None
     return {"name": GCPS_NAME, "crs": str(crs).strip() if str(crs or "").strip() else None,
             "points": points}
+
+
+# ── «RICOSTRUISCI» (punto 5) ────────────────────────────────────────────────
+#
+# Dal telefono e dalla scrivania, la stessa richiesta al server
+# (`POST /v1/photogrammetry`, stratigraph-server/app/main.py):
+#
+# * `cluster` = l'acquisizione della serie: il server legge i membri
+#   (`dtc_had_output`) e preleva i byte dal suo store (`stage_cluster`);
+# * `subject` = la PRIMA US della serie. Il server oggi ne accetta una sola
+#   (`subject: Optional[str]`) e il modello si lega a quella; le altre restano
+#   in `data.subjects` dell'acquisizione, che il modello ha come ingresso. La
+#   lista è lavoro del server: nel referto;
+# * `mode` = `absolute` solo se i marker bastano davvero a registrare: un CRS e
+#   almeno tre punti con coordinate E segnati sulle foto (`gcp_set(...)
+#   .solvable`, la regola di s3Dgraphy). Altrimenti `local`, e lo si dice.
+#   Mandare `absolute` con punti non segnati vorrebbe dire una corsa di ore che
+#   il server rifiuta alla fine (`build_photogrammetry_delta`), quando ha già
+#   consumato il motore.
+#
+# Il lavoro si segue interrogando il server (`GET /v1/photogrammetry/{id}`).
+# Quale lavoro appartiene a quale serie lo ricorda QUESTO nodo (`JOBS`), in
+# memoria come fa il server: il telefono e la scrivania parlano allo stesso
+# nodo, e un riavvio lo dimentica — il modello, quando arriva, sta nel grafo.
+
+#: acquisizione → l'ultimo lavoro chiesto da qui: `{job_id, room, mode, at}`
+JOBS: Dict[str, Dict[str, Any]] = {}
+
+
+def engine_gcps(gcps: Optional[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], str]:
+    """I punti di controllo da mandare al motore, o `(None, perché)`.
+
+    Solo i punti con coordinate e segnati su almeno una foto; il CRS deve
+    esserci; il set deve essere risolvibile (s3Dgraphy, `GCPSetNode.solvable`)."""
+    if not gcps or not gcps.get("points"):
+        return None, "no-markers"
+    usable = [p for p in gcps["points"] if len(p.get("world") or []) == 3]
+    if not usable:
+        return None, "no-coordinates"
+    if not gcps.get("crs"):
+        return None, "no-crs"
+    observed = [p for p in usable if p.get("observations")]
+    if not observed:
+        return None, "not-marked"
+    from s3dgraphy import api
+    try:
+        solved = api.gcp_set("gcp.check", observed, crs=gcps["crs"]).solvable
+    except Exception:                              # noqa: BLE001 — un punto storto
+        return None, "not-solvable"
+    if not solved:
+        return None, "not-solvable"
+    return {**gcps, "points": observed}, ""
+
+
+_WHY_LOCAL = {
+    "no-markers": "in coordinate locali: la serie non ha marker",
+    "no-coordinates": "in coordinate locali: i marker non hanno ancora coordinate",
+    "no-crs": "in coordinate locali: i marker hanno coordinate in una griglia "
+              "locale, senza un sistema di riferimento",
+    "not-marked": "in coordinate locali: i marker si segnano sulle foto alla "
+                  "scrivania, e poi la ricostruzione si georeferenzia",
+    "not-solvable": "in coordinate locali: servono almeno tre marker con "
+                    "coordinate segnati sulle foto",
+}
+
+
+def make_reconstruct_series(graph_writer, asset_store) -> ToolDescriptor:
+    """«Ricostruisci»: la serie al motore del server."""
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        acq_id = str(slots.get("acquisition") or "").strip()
+        node = graph_writer.node(acq_id) if acq_id and graph_writer.has_node(acq_id) else None
+        if node is None or not is_series(node):
+            return ToolResult(ok=False, message="Questa serie non è nella stanza.",
+                              data={"acquisition": acq_id, "reason": "unknown-series"})
+        room = getattr(graph_writer, "room_id", None)
+        caller = getattr(graph_writer, "call", None)
+        if not room or caller is None:
+            return ToolResult(
+                ok=False,
+                message="La ricostruzione la fa il nodo della stanza: collegati a "
+                        "una stanza e riprova. La serie resta qui.",
+                data={"acquisition": acq_id, "reason": "no-room"})
+        data = node.get("data") if isinstance(node.get("data"), dict) else {}
+        subjects = [str(s) for s in data.get(SUBJECTS_KEY) or [] if s]
+        gcps, why = engine_gcps(data.get(GCPS_KEY))
+        payload: Dict[str, Any] = {"room_id": room, "cluster": acq_id,
+                                   "mode": "absolute" if gcps else "local"}
+        if subjects:
+            payload["subject"] = subjects[0]
+        if gcps:
+            payload["gcps"] = gcps
+        answer = caller("/v1/photogrammetry", payload)
+        if answer is None:
+            return ToolResult(
+                ok=False,
+                message="Il nodo non risponde. La serie è al sicuro nella "
+                        "stanza: riprova quando torna la rete.",
+                data={"acquisition": acq_id, "reason": "unreachable"})
+        if answer.get("detail") or not answer.get("job_id"):
+            detail = str(answer.get("detail") or "nessun lavoro avviato")
+            return ToolResult(ok=False, message=f"Il nodo ha detto: {detail}",
+                              data={"acquisition": acq_id, "reason": "refused",
+                                    "status": answer.get("status"), "detail": detail})
+        job = {"job_id": str(answer["job_id"]), "room": room, "mode": payload["mode"],
+               "subject": payload.get("subject", ""), "at": answer.get("created_at"),
+               "image_count": int(answer.get("image_count") or 0),
+               "status": answer.get("status") or "queued"}
+        JOBS[acq_id] = job
+        where = ("georeferenziata" if payload["mode"] == "absolute"
+                 else _WHY_LOCAL.get(why, "in coordinate locali"))
+        return ToolResult(
+            ok=True,
+            message=(f"Ricostruzione avviata da "
+                     f"{job['image_count'] or data.get('member_count') or '?'} "
+                     f"scatti, {where}."),
+            data={"acquisition": acq_id, **job, "subjects_left": subjects[1:],
+                  "why_local": why})
+
+    return ToolDescriptor(
+        name="reconstruct_series", intents=[],
+        input_schema=[Slot("acquisition", "string", True,
+                           "l'acquisizione della serie")],
+        description="La serie va al motore fotogrammetrico del nodo; il "
+                    "modello arriva nella stanza, legato alla US.",
+        service="rest", handler=handler)
+
+
+def job_view(answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Il lavoro come lo mostrano il telefono e la scrivania."""
+    if answer is None:
+        return {"status": "unreachable"}
+    if answer.get("detail") and not answer.get("job_id"):
+        return {"status": "unknown", "detail": str(answer["detail"])}
+    keep = ("job_id", "status", "progress", "image_count", "error", "detail",
+            "finished_at", "mode")
+    out = {k: answer.get(k) for k in keep if answer.get(k) not in (None, "")}
+    result = answer.get("result") if isinstance(answer.get("result"), dict) else {}
+    if result.get("model_id"):
+        out["model_id"] = result["model_id"]
+    return out
