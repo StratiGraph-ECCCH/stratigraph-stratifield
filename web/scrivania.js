@@ -446,6 +446,9 @@ export function mount(shell) {
     // «Nuova serie» accanto allo scatto singolo; le serie di questo dispositivo
     // che non sono ancora entrate nella stanza, con «Riprendi»
     wrap.append(paintSeriesBlock());
+    // I MODELLI 3D IN UNA SEZIONE LORO (23 dicembre 2026): non fra le foto
+    const models = (known.choices && known.choices.models) || [];
+    if (models.length) wrap.append(paintModels(models));
     // 1 · QUELLE DI QUESTO DISPOSITIVO, che aspettano: ciò che fa `photos.js`
     const waiting = el("div", { class: "waiting dk-waiting" });
     wrap.append(waiting);
@@ -514,6 +517,41 @@ export function mount(shell) {
     }
     host.replaceChildren(wrap);
     paintTabs();
+  }
+
+  /* ── i modelli 3D (MICRO la serie vista dall'iPad, 23 dicembre 2026) ────
+   *
+   * Il modello stava fra le «Foto» (Foto · 2), un riquadro grigio col bottone
+   * «ritira». È un prodotto DERIVATO della serie: qui ha la sua sezione e la
+   * sua etichetta — motore, data, da quale serie e per quali US (il nodo la
+   * legge dal grafo, `app/serie.py::models_of`). Niente «ritira»: ritirare un
+   * modello è un'altra decisione, ancora da prendere. */
+  function paintModels(models) {
+    const sec = el("section", { class: "models-sec", "data-models": String(models.length) },
+      el("h3", { class: "models-title", text: `${t("models.title")} · ${models.length}` }));
+    const lang = document.documentElement.lang || undefined;
+    const when = (at) => {
+      const d = at ? new Date(at) : null;
+      return d && !Number.isNaN(d.getTime())
+        ? d.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) : "";
+    };
+    sec.append(el("div", { class: "pgrid mgrid" }, ...models.map((m) => {
+      const box = el("div", { class: "img model-box", "data-model": m.id },
+        el("span", { text: "GLB" }));
+      const units = (m.units || []).map((u) => u.name).filter(Boolean).join(", ");
+      const lines = [
+        [t("models.engine"), [m.engine, when(m.at)].filter(Boolean).join(" · ")],
+        [t("models.series"), m.series ? m.series.name : ""],
+        [t("models.units"), units],
+      ].filter(([, v]) => v);
+      return el("div", { class: "ph model", "data-model": m.id, title: m.name },
+        box,
+        el("div", { class: "mcap" },
+          el("b", { text: t("models.kind") }),
+          ...lines.map(([k, v]) => el("span", { class: "mline" },
+            el("i", { text: `${k} ` }), el("span", { text: v })))));
+    })));
+    return sec;
   }
 
   /* ── le serie per la fotogrammetria ──────────────────────────────────── */

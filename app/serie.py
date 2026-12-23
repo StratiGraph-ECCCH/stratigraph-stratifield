@@ -520,3 +520,82 @@ def series_of(section: Dict[str, Any],
             "job": dict(jobs[nid]) if nid in jobs else None})
     out.sort(key=lambda r: r["at"], reverse=True)
     return out
+
+
+# ── I MODELLI 3D, A PARTE DALLE FOTO (MICRO la serie vista dall'iPad, 23 dic) ──
+#
+# La prova con l'iPad: il modello stava fra le «Foto» (Foto · 2), un riquadro
+# grigio col bottone «ritira». Un modello è un prodotto DERIVATO della serie,
+# non una foto: la stanza lo dice a parte, con l'etichetta che lo fa
+# riconoscere — il motore (la `tool` del D7 che l'ha prodotto, l'unico posto in
+# cui il grafo nomina un motore), la data, la serie da cui viene (il
+# `dtc_had_input` del D7) e le US (le US della serie, più quella a cui il
+# server lo lega con `has_linked_resource`).
+
+#: Il `resource_type` che `build_photogrammetry_delta` scrive sulla risorsa.
+MODEL_TYPE = "3d_model"
+
+
+def is_model(node: Dict[str, Any]) -> bool:
+    """Una risorsa che è un modello 3D."""
+    data = node.get("data") if isinstance(node.get("data"), dict) else {}
+    return node.get("node_type") == "resource" and data.get("resource_type") == MODEL_TYPE
+
+
+def _engine(tool: Any) -> str:
+    """«NodeODM 3.5.4» dalla scheda dello strumento, o ""."""
+    if not isinstance(tool, dict):
+        return ""
+    return " ".join(str(tool[k]).strip() for k in ("name", "version")
+                    if str(tool.get(k) or "").strip())
+
+
+def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """I modelli 3D vivi della sezione, per id, ciascuno con la sua etichetta."""
+    from s3dgraphy.crdt import is_removed, live_edges
+
+    nodes = {str(n.get("id")): n for n in section.get("nodes") or []
+             if not is_removed(n)}
+    edges = list(live_edges(section))
+    out: Dict[str, Dict[str, Any]] = {}
+    for nid, node in nodes.items():
+        if not is_model(node):
+            continue
+        data = node.get("data") if isinstance(node.get("data"), dict) else {}
+        if data.get("removed"):
+            continue
+        engine, serie, units = "", None, []
+        for e in edges:
+            if e.get("edge_type") != "dtc_had_output" or str(e.get("target")) != nid:
+                continue
+            proc = nodes.get(str(e.get("source")))
+            if proc is None:
+                continue
+            pdata = proc.get("data") if isinstance(proc.get("data"), dict) else {}
+            engine = engine or _engine(pdata.get("tool"))
+            for f in edges:
+                acq = nodes.get(str(f.get("target")))
+                if (str(f.get("source")) == str(proc.get("id"))
+                        and f.get("edge_type") == "dtc_had_input"
+                        and acq is not None and is_series(acq)):
+                    serie = {"id": str(acq["id"]), "name": _named(acq)}
+                    adata = acq.get("data") if isinstance(acq.get("data"), dict) else {}
+                    units.extend(str(s) for s in adata.get(SUBJECTS_KEY) or [])
+        units.extend(str(e.get("source")) for e in edges
+                     if e.get("edge_type") == "has_linked_resource"
+                     and str(e.get("target")) == nid)
+        seen: set = set()
+        unita = []
+        for uid in units:
+            if uid in seen:
+                continue
+            seen.add(uid)
+            unita.append({"id": uid, "name": _named(nodes[uid]) if uid in nodes else uid})
+        out[nid] = {"id": nid, "name": _named(node),
+                    "url": str(data.get("url") or ""),
+                    "sha256": str(data.get("checksum") or ""),
+                    "media_type": str(data.get("media_type") or ""),
+                    "at": str(data.get("created_at") or ""),
+                    "by": str(data.get("created_by") or ""),
+                    "engine": engine, "series": serie, "units": unita}
+    return out

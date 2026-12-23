@@ -533,17 +533,20 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     from .conversazione import is_message
     from .foto import photo_targets
 
-    from .serie import members_of_series, series_of
+    from .serie import members_of_series, models_of, series_of
 
     out: Dict[str, List[Dict[str, Any]]] = {"epochs": [], "activities": [],
                                             "photos": [], "targets": [],
-                                            "series": []}
+                                            "series": [], "models": []}
     seen = set()
     for section in (document.get("graphs") or {}).values():
         #: LE SERIE PER LA FOTOGRAMMETRIA (23 dicembre 2026): una riga ciascuna,
         #: e i loro scatti NON fra le foto — sono la serie (`app/serie.py`)
         out["series"].extend(series_of(section))
         scatti = members_of_series(section)
+        #: I MODELLI 3D (23 dicembre 2026): non fra le foto, in una lista loro,
+        #: con motore, data, serie e US (`app/serie.py::models_of`)
+        modelli = models_of(section)
         #: A CHE COSA SI LEGA UNA FOTO in questa stanza (23 dicembre 2026):
         #: unità, reperti, documenti, luoghi — quello che il datamodel ammette
         out["targets"].extend(photo_targets(section))
@@ -572,6 +575,9 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
                 if url in seen:
                     continue
                 seen.add(url)
+                if nid in modelli:
+                    out["models"].append(modelli[nid])
+                    continue
                 out["photos"].append({"id": nid, "url": url,
                                       "name": str(node.get("name") or url),
                                       "unit": dove.get(nid, ""),
