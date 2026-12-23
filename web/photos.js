@@ -206,6 +206,72 @@ export function askRetract(pannello, seam, foto, { chiudi, fatto = () => {} } = 
   chiedi(retractAsk(foto, t), Boolean(foto && foto.verified));
 }
 
+/* ── le miniature delle foto già consegnate (23 dicembre 2026) ──────────────
+ *
+ * La prova in Chrome del 23 dicembre: per le foto già consegnate la galleria
+ * disegnava una casella grigia «JPG», perché l'app non chiedeva mai i byte al
+ * nodo. Adesso li chiede, ma piccoli: `GET /v1/photo/{digest}/thumb` è una
+ * lettura FIRMATA (un `<img src>` non porta la firma, quindi si legge con
+ * `seam.request` e si mostra da un `blob:`), e il nodo risponde solo per un
+ * digest che la stanza di chi chiede nomina. Una miniatura per digest, tenuta
+ * per tutta la pagina: il digest è il contenuto, e non cambia. */
+
+/** L'hex di un digest (`sha256:<hex>` o `<hex>`), o "" se non lo è. Pura. */
+export function thumbHex(sha256) {
+  const s = String(sha256 || "").trim().toLowerCase();
+  const hex = s.startsWith("sha256:") ? s.slice(7) : s;
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : "";
+}
+
+/** Il percorso della miniatura sul nodo, o "" senza digest. Pura. */
+export function thumbPath(sha256) {
+  const hex = thumbHex(sha256);
+  return hex ? `/v1/photo/${hex}/thumb` : "";
+}
+
+const MINIATURE = new Map();          // hex → Promise<string> (un `blob:`, o "")
+const MINIATURE_TENUTE = 200;
+
+/** La miniatura dal nodo, come indirizzo `blob:` da mettere in un `<img>`; ""
+ *  se il nodo non la dà (non è nella stanza, nessuna anteprima, niente rete).
+ *  Un "" non si ricorda: al prossimo disegno si richiede. */
+export function thumbnail(seam, sha256) {
+  const hex = thumbHex(sha256);
+  if (!hex || !seam || !seam.request) return Promise.resolve("");
+  if (MINIATURE.has(hex)) return MINIATURE.get(hex);
+  const chiesta = (async () => {
+    try {
+      const r = await seam.request(thumbPath(hex), {});
+      if (!r.ok) return "";
+      return URL.createObjectURL(await r.blob());
+    } catch { return ""; }
+  })();
+  MINIATURE.set(hex, chiesta);
+  chiesta.then((url) => {
+    if (!url) { MINIATURE.delete(hex); return; }
+    while (MINIATURE.size > MINIATURE_TENUTE) {
+      const [vecchia, promessa] = MINIATURE.entries().next().value;
+      MINIATURE.delete(vecchia);
+      promessa.then((u) => { if (u) URL.revokeObjectURL(u); });
+    }
+  });
+  return chiesta;
+}
+
+/** Metti la miniatura del nodo al posto di `segnaposto` quando arriva; se non
+ *  arriva, il segnaposto resta (il nome del file, la casella). */
+export function fillThumb(segnaposto, seam, sha256, { className = "" } = {}) {
+  if (!segnaposto || !thumbHex(sha256)) return;
+  void thumbnail(seam, sha256).then((url) => {
+    if (!url || !segnaposto.parentNode) return;
+    const img = document.createElement("img");
+    img.alt = "";
+    if (className) img.className = className;
+    img.onload = () => segnaposto.replaceWith(img);
+    img.src = url;
+  });
+}
+
 /* ── il digest, calcolato QUI ───────────────────────────────────────────────
  *
  * Il nodo lo verifica prima di scrivere (`app/spool.py::verify`), e senza
@@ -570,7 +636,21 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
     no.addEventListener("click", chiudi);
     const riga = make("div", { className: "row" });
     riga.append(si, no);
-    pannello.replaceChildren(make("p", { className: "hint",
+    // QUALE FOTO si sta collegando, in piccolo: i byte del dispositivo se ci
+    // sono, altrimenti la miniatura del nodo (23 dicembre 2026)
+    const vista = make("span", { className: "shot-blind shot-panel-face", textContent: voce.name || "" });
+    const tenuta = blobOf(voce);
+    if (tenuta) {
+      const img = make("img", { className: "shot-thumb shot-panel-face", alt: "" });
+      const url = URL.createObjectURL(tenuta);
+      img.onload = () => { URL.revokeObjectURL(url); vista.replaceWith(img); };
+      img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+    } else {
+      fillThumb(vista, seam, voce.sha256, { className: "shot-thumb shot-panel-face" });
+    }
+    pannello.replaceChildren(vista,
+                             make("p", { className: "hint",
                                          textContent: seam.t(altri ? "photos.ask.what" : "photos.ask") }),
                              elenco, scritto, riga);
     pannello.dataset.voce = voce.id;
@@ -607,7 +687,10 @@ export async function paint(host, seam, { proposeUs = () => "", units = () => []
     const cella = make("div", { className: "shot-cell" });
     cella.dataset.state = "arrivata";
     cella.title = g.said;
-    cella.append(make("span", { className: "shot-blind", textContent: g.name }),
+    // LA MINIATURA DAL NODO (23 dicembre 2026): il nome finché non arriva
+    const cieca = make("span", { className: "shot-blind", textContent: g.name });
+    fillThumb(cieca, seam, g.sha256, { className: "shot-thumb" });
+    cella.append(cieca,
                  make("span", { className: "shot-sent", textContent: seam.t("photos.sent.arrived") }),
                  make("span", { className: "shot-sent", textContent: unitShown(g.us, seam.t) }));
     // «RITIRA» (23 dicembre 2026): mandata per errore, esce anche dal nodo

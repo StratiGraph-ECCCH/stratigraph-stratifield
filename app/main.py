@@ -2151,6 +2151,45 @@ def photo_retract(request: Request, body: RetractIn = Body(...)) -> Answer:
                   **_told(result, scope, prima))
 
 
+@v1.get("/photo/{digest}/thumb", tags=["assistant"])
+def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
+    """LA MINIATURA DI UNA FOTO GIÀ CONSEGNATA, per digest (MICRO i residui
+    della prova in Chrome, 23 dic 2026, punto 2): la galleria del telefono, la
+    sezione Foto della scrivania e il pannello «altro numero» la chiedono qui
+    invece di disegnare una casella grigia.
+
+    Firmata, e solo per un digest che la stanza di chi chiede nomina in un
+    nodo vivo: la stanza la legge lo scrivano di quella persona, e chi non la
+    vede riceve il suo rifiuto (403). Una miniatura (`app/miniature.py`), mai
+    l'originale; immutabile per il browser, perché il digest è il contenuto."""
+    from .miniature import (CACHE_CONTROL, MAX_SIZE, SEEN, SIZE, THUMBNAILS,
+                            hex_of)
+    hexd = hex_of(digest)
+    if not hexd:
+        raise HTTPException(status_code=400, detail="Questo non è il digest di una foto.")
+    lato = max(64, min(int(size or SIZE), MAX_SIZE))
+    scope = _scope(request)
+    chiave = (scope.who, scope.server, scope.room, id(scope.writer))
+    try:
+        nominata = SEEN.names(chiave, hexd, scope.writer.section)
+    except RoomRefused as chiusa:
+        raise _refused(chiusa) from None
+    except Exception as chiusa:        # noqa: BLE001 — rete o porta chiusa
+        raise HTTPException(status_code=502,
+                            detail=f"Non riesco a leggere la stanza: {chiusa}") from None
+    if not nominata:
+        raise HTTPException(status_code=404, detail="Questa foto non è nella stanza.")
+    etag = f'"{hexd[:32]}-{lato}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": CACHE_CONTROL})
+    miniatura = THUMBNAILS.get(hexd, lato, STORE.get)
+    if miniatura is None:
+        raise HTTPException(status_code=404,
+                            detail="Di questa foto il nodo non ha un'anteprima.")
+    return Response(content=miniatura, media_type="image/jpeg",
+                    headers={"ETag": etag, "Cache-Control": CACHE_CONTROL})
+
+
 def retract_for(scope: "Scope", body: RetractIn) -> Tuple[ToolResult, Dict[str, Any]]:
     """Il ritiro per questa persona in questo posto: chi può per ruolo, dove
     altro stanno i byte, lo strumento, e la copia locale della stessa foto."""

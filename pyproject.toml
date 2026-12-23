@@ -59,6 +59,10 @@ dependencies = [
     # The device sends a recording and a photo in ONE request (that is how the
     # gesture happens on a dig), so the multipart parser is not optional.
     "python-multipart>=0.0.9",
+    # THE THUMBNAILS of photos already delivered (`app/miniature.py`, 23
+    # December 2026): the gallery asks the node for a small JPEG by digest
+    # instead of drawing a grey «JPG» box; the original never travels for it.
+    "Pillow>=10",
 ]
 
 [project.optional-dependencies]

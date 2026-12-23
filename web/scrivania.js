@@ -24,7 +24,7 @@
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
 import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
-import { askRetract, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
+import { askRetract, fillThumb, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import { openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
@@ -491,8 +491,12 @@ export function mount(shell) {
             { chiudi }));
           cap.append(b);
         }
+        // LA MINIATURA DAL NODO (23 dicembre 2026): la casella col formato
+        // finché non arriva, e se il nodo non ne ha una
+        const formato = el("span", { text: (p.name.split(".").pop() || "").toUpperCase() });
+        fillThumb(formato, SG(), p.sha256 || p.url);
         return el("div", { class: "ph" + (p.unit ? "" : " nolink"), title: p.url },
-          el("div", { class: "img" }, el("span", { text: (p.name.split(".").pop() || "").toUpperCase() })),
+          el("div", { class: "img" }, formato),
           cap);
       })), pannello);
     }

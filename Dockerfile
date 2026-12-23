@@ -53,7 +53,8 @@ RUN set -eu; \
     spec="s3dgraphy${S3DGRAPHY_EXTRAS:+[${S3DGRAPHY_EXTRAS}]}==${S3DGRAPHY_VERSION}"; \
     pip install --upgrade pip && \
     pip install "$spec" "fastapi>=0.110" "uvicorn[standard]>=0.27" \
-                "PyJWT[crypto]>=2.8" "boto3>=1.34" "python-multipart>=0.0.9"
+                "PyJWT[crypto]>=2.8" "boto3>=1.34" "python-multipart>=0.0.9" \
+                "Pillow>=10"
 
 COPY app ./app
 COPY web ./web

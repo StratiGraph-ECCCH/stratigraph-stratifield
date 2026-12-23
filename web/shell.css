@@ -359,6 +359,15 @@
     overflow: hidden;
   }
 
+  /* La miniatura che il nodo dà per una foto già consegnata (23 dic 2026):
+     lo stesso posto e la stessa misura del nome che sostituisce. */
+  .shot-thumb {
+    display: block; width: 100%; height: 78px; object-fit: cover;
+    background: var(--sg-surface-sunk);
+  }
+  /* …e nel pannello di «altro numero», quale foto si sta collegando. */
+  .shot-panel-face { width: 104px; border-radius: var(--sg-radius-sm); margin-bottom: var(--sg-space-2); }
+
   .shot-other {
     width: auto; margin: 0; padding: 3px var(--sg-space-2) 5px;
     font-size: var(--sg-text-xs); box-shadow: none;
