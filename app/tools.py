@@ -1720,6 +1720,44 @@ def make_attach_photo(graph_writer, asset_store) -> ToolDescriptor:
         service="s3dgraphy", handler=handler)
 
 
+def _bytes_by_the_node(graph_writer, withdraw, record_id: str,
+                       retracted: Dict[str, Any], data: Dict[str, Any], *,
+                       queued: bool, author: Optional[str]) -> ToolResult:
+    """Dopo i due atti e il D7: i byte li chiede al server chi ritira, e il D7
+    dice la risposta (`update_field data.retracted`).
+
+    Un ritiro che la stanza non ha ancora preso (in coda, senza rete) non
+    chiede niente: il server risponderebbe 409, perché la stanza nomina ancora
+    quei byte. Restano, e il D7 lo dice."""
+    from s3dgraphy import api
+
+    from .foto import bytes_from_node
+    if queued:
+        said = {"bytes": "kept",
+                "kept_because": ["la stanza non ha ancora preso il ritiro"],
+                "sentence": "Il file resta: il ritiro aspetta la rete, e i byte "
+                            "si chiedono al nodo quando la stanza l'ha preso."}
+    else:
+        try:
+            answer = withdraw(retracted["sha256"])
+        except Exception as exc:                                 # noqa: BLE001
+            log.warning("ritiro: il nodo non ha risposto per %s: %s",
+                        retracted["sha256"], exc)
+            answer = None
+        said = bytes_from_node(answer)
+    fatto = {**{k: v for k, v in retracted.items() if k != "bytes"},
+             **{k: v for k, v in said.items() if k != "sentence"}}
+    try:
+        graph_writer.send([api.make_op("update_field", node_id=record_id,
+                                       field="data.retracted", value=fatto,
+                                       ts=_op_now())], author=author)
+    except Exception as exc:                                     # noqa: BLE001
+        log.warning("ritiro: il D7 %s non dice ancora dei byte: %s", record_id, exc)
+    data.update({k: v for k, v in said.items() if k != "sentence"})
+    return ToolResult(ok=True, data=data, message=(
+        "Foto ritirata: è uscita da questa stanza. " + said["sentence"]))
+
+
 # ── 3bis · retract_photo — una foto mandata per errore (23 dicembre 2026) ───
 
 def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
@@ -1728,15 +1766,24 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
     Il piano è di `app/foto.py::plan_retract` (i due atti di `retract_ops` del
     server per la risorsa e lo scatto, `remove_edge` per i loro archi); qui si
     decide chi può, si chiede la conferma in più per una foto già verificata,
-    si manda la lista con `graph_writer.send` (la sola via al grafo) e — solo
-    se nessun altro riferimento nomina il digest — si tolgono i byte.
+    si manda la lista con `graph_writer.send` (la sola via al grafo), e poi i
+    byte:
+
+    * **in una stanza li toglie il server** (`withdraw_asset` della stanza,
+      `DELETE /v1/rooms/{id}/asset/{ref}`, 23 dicembre 2026): solo lui sa
+      quante stanze nominano quel digest. Il D7 nasce con i due atti
+      (`bytes: asked`) e poi dice la risposta (`bytes: kept` con le stanze,
+      o `removed`);
+    * **nel contenitore locale** (nessuna stanza) escono dallo store di questo
+      nodo, solo se nessun'altra risorsa del contenitore li nomina.
 
     Chi può: chi l'ha mandata (`data.created_by` == chi firma), o chi la rotta
     dice che può per ruolo (`foto.MAY_ANY`, letto dalla stanza: owner, admin).
+    Per i byte il server rifà la sua domanda, con la firma di chi ritira.
     """
 
     def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
-        from .foto import ELSEWHERE, MAY_ANY, plan_retract
+        from .foto import MAY_ANY, bytes_from_node, plan_retract
 
         digest = str(slots.get("sha256") or "").strip()
         node_id = str(slots.get("node_id") or "").strip()
@@ -1763,24 +1810,30 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
                               data={"reason": "verified", "needs_confirm": True,
                                     "verified": plan["verified"],
                                     "sha256": plan["digest"]})
-        #: I BYTE: restano se qualcos'altro li nomina, nella stanza o nel nodo
-        kept_because = [f"nella stanza: {o}" for o in plan["others"]]
-        altrove = ELSEWHERE.get()
-        if altrove is not None:
-            kept_because += [str(x) for x in altrove(plan["digest"], tuple(plan["resources"]))]
-        can_delete = callable(getattr(asset_store, "delete", None))
-        if not can_delete and not kept_because:
-            kept_because.append("lo store di questo nodo non sa togliere byte")
+        #: I BYTE: in una stanza li conta e li toglie il server; nel
+        #: contenitore locale restano se un'altra risorsa li nomina
+        withdraw = getattr(graph_writer, "withdraw_asset", None)
+        in_room = callable(withdraw)
+        kept_because: List[str] = []
+        if not in_room:
+            kept_because = [f"nella stanza: {o}" for o in plan["others"]]
+            if not callable(getattr(asset_store, "delete", None)) and not kept_because:
+                kept_because.append("lo store di questo nodo non sa togliere byte")
         at = _now()
         record = _process_node(
             "retract_photo", author, f"{plan['digest']}:{','.join(plan['resources'])}",
             f"foto ritirata · {plan['digest'][:19]}…")
-        record["data"]["retracted"] = {
+        retracted: Dict[str, Any] = {
             "sha256": plan["digest"], "resources": plan["resources"],
             "on": plan["on"], "by": author, "at": at,
-            "was_verified": bool(plan["verified"]),
-            "bytes": "kept" if kept_because else "removed",
-            **({"kept_because": kept_because} if kept_because else {})}
+            "was_verified": bool(plan["verified"])}
+        if in_room:
+            retracted["bytes"] = "asked"
+        else:
+            retracted["bytes"] = "kept" if kept_because else "removed"
+            if kept_because:
+                retracted["kept_because"] = kept_because
+        record["data"]["retracted"] = retracted
         # GLI OROLOGI: una rimozione si timbra prima di applicarla (s3Dgraphy
         # crdt), e il relay onora il `ts` del client.
         #
@@ -1801,13 +1854,16 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
                               data={"reason": "room", "sha256": plan["digest"]})
         refused = [o for o in outcomes if not o.get("applied")
                    and o.get("reason") not in ("queued", "idempotent", "stale")]
+        queued = any(o.get("queued") for o in outcomes)
         data: Dict[str, Any] = {"sha256": plan["digest"], "resources": plan["resources"],
-                                "record": record["id"],
-                                "queued": any(o.get("queued") for o in outcomes)}
+                                "record": record["id"], "queued": queued}
         if refused:
             data["refused"] = refused
             return ToolResult(ok=False, data={**data, "reason": "room"}, message=(
                 f"La stanza non ha preso il ritiro: {refused[0].get('reason')}."))
+        if in_room:
+            return _bytes_by_the_node(graph_writer, withdraw, record["id"], retracted,
+                                      data, queued=queued, author=author)
         if kept_because:
             data.update(bytes="kept", kept_because=kept_because)
             return ToolResult(ok=True, data=data, message=(
@@ -1832,7 +1888,8 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
                       Slot("confirm", "boolean", False,
                            "sì anche se la foto è già stata verificata")],
         description="Una foto mandata per errore esce dalla stanza (due atti), "
-                    "la DTC registra il ritiro, i byte escono se nessuno li nomina.",
+                    "la DTC registra il ritiro, i byte li toglie il server se nessuna "
+                    "stanza li nomina più.",
         service="s3dgraphy", handler=handler)
 
 

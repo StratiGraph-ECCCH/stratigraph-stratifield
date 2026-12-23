@@ -169,8 +169,8 @@ def test_GLI_STORE_SANNO_TOGLIERE_I_BYTE(tmp_path):
     from app.spool import Spool
     for store in (InMemoryAssetStore(), DirectoryAssetStore(tmp_path / "d")):
         ref = store.put(b"abc", "image/jpeg")["ref"]
-        assert store.delete(ref) is True and store.get(ref) is None
-        assert store.delete(ref) is False
+        assert store.delete(ref)["removed"] is True and store.get(ref) is None
+        assert store.delete(ref)["removed"] is False
     #: la dispensa: i byte in fila escono dalla fila, e non fermano la consegna
     lassu = InMemoryAssetStore()
     spool = Spool(tmp_path / "spool", remote=lassu)
@@ -218,27 +218,6 @@ def test_LA_COPIA_NEL_CONTENITORE_LOCALE_E_LA_STESSA_FOTO(tmp_path, monkeypatch)
     assert store.get(mandata.data["sha256"]) is None
     assert mandata.data["resource_id"] not in _vivi(locale)[0]
     assert choices_of(locale._read())["photos"] == []
-
-
-def test_UN_ALTRO_RIFERIMENTO_NEL_CONTENITORE_LOCALE_TIENE_I_BYTE(tmp_path, monkeypatch):
-    from app import main
-    locale = LocalWriter(str(tmp_path / "locale.em.json"), study="Nodo")
-    monkeypatch.setattr(main, "LOCAL", locale)
-    stanza = LocalWriter(str(tmp_path / "stanza.em.json"), study="Stanza")
-    store = InMemoryAssetStore()
-    reg_stanza = build_registry(stanza, store)
-    reg_locale = build_registry(locale, store)
-    stanza.apply(GraphDelta(nodes=[{"id": "US10", "node_type": "US", "name": "US 10",
-                                    "data": {}}], author=ORCID))
-    locale.apply(GraphDelta(nodes=[{"id": "doc-9", "node_type": "document", "name": "Pianta 9",
-                                    "data": {}}], author=ORCID))
-    mandata = _manda(reg_stanza)
-    _manda(reg_locale, dove="doc-9")         # gli stessi byte, su un altro nodo
-    scope = main.Scope(who=ORCID, writer=stanza, registry=reg_stanza)
-    esito, _ = main.retract_for(scope, main.RetractIn(sha256=mandata.data["sha256"]))
-    assert esito.ok and esito.data["bytes"] == "kept"
-    assert "contenitore locale" in esito.message
-    assert store.get(mandata.data["sha256"]) is not None
 
 
 # ── MICRO i residui della prova in Chrome (23 dic 2026), punto 1 ────────────

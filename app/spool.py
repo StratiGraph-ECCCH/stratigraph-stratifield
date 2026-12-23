@@ -234,7 +234,8 @@ class Spool:
 
         Torna dove erano e dove restano: uno store condiviso che non risponde
         tiene la sua copia, e la frase lo dice invece di fingere."""
-        out: Dict[str, Any] = {"queued": False, "local": False, "remote": None}
+        out: Dict[str, Any] = {"ref": ref, "removed": False,
+                               "queued": False, "local": False, "remote": None}
         with self.queue._exclusive():
             fila = self.queue._read()
             resto = [v for v in fila if str(v.get("ref") or "") != ref]
@@ -249,10 +250,13 @@ class Spool:
                 out["remote"] = "unreachable"
             else:
                 try:
-                    out["remote"] = bool(remote.delete(ref))
+                    detto = remote.delete(ref)
+                    out["remote"] = bool(detto.get("removed")) \
+                        if isinstance(detto, dict) else bool(detto)
                 except Exception as exc:          # noqa: BLE001 — la rete
                     out["remote"] = f"unreachable: {exc}"
         self.timbri.drop(ref)
+        out["removed"] = bool(out["queued"] or out["local"] or out["remote"] is True)
         return out
 
     # ── la fila ─────────────────────────────────────────────────────────────

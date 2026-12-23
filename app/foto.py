@@ -182,10 +182,15 @@ def _natural(text: str) -> Tuple[Any, ...]:
 #     traccia che la foto è stata caricata;
 # (b) **la DTC registra il ritiro**: un D7 nuovo, `retract_photo`, con chi,
 #     quando, quale digest, quali risorse, e che cosa è successo ai byte;
-# (c) **i byte escono dal bucket solo se nessun altro riferimento** nella
-#     stanza o nel nodo punta a quel digest (un'altra risorsa, un documento
-#     della casella FOTOGRAFIE, il contenitore locale del nodo). Altrimenti
-#     restano, e il D7 dice perché.
+# (c) **i byte li toglie chi può contarne i riferimenti.** In una stanza è il
+#     server (`DELETE /v1/rooms/{id}/asset/{ref}`, stratigraph-server c83e67b,
+#     23 dic 2026): una foto è indirizzata dal suo contenuto, la stessa foto
+#     mandata in due stanze è un solo oggetto, e questo client ne vede una
+#     sola. Il nodo conta le stanze e il corpus residente, e rifiuta con 409 e
+#     i nomi quando qualcuno li nomina ancora; quando li toglie li mette nel
+#     cestino. Nel contenitore locale del nodo (nessuna stanza) i byte escono
+#     dallo store solo se nessun'altra risorsa del contenitore li nomina. Il
+#     D7 dice che cosa è successo.
 #
 # Quello che resta comunque, detto (come in `conversation.py`): il registro
 # delle operazioni del server (`oplog.py`) conserva l'operazione originale
@@ -194,13 +199,53 @@ def _natural(text: str) -> Tuple[Any, ...]:
 # ════════════════════════════════════════════════════════════════════════════
 
 import contextvars  # noqa: E402
+import re  # noqa: E402
 
-#: CHI PUÒ PER RUOLO e DOVE ALTRO stanno i byte: li dice la ROTTA
-#: (`POST /v1/photo/retract`), che sa la stanza e il nodo, e non uno slot — uno
-#: slot lo può mandare chiunque scriva a `/v1/chat`.
+#: CHI PUÒ PER RUOLO: lo dice la ROTTA (`POST /v1/photo/retract`), che sa la
+#: stanza, e non uno slot — uno slot lo può mandare chiunque scriva a `/v1/chat`.
 MAY_ANY: contextvars.ContextVar = contextvars.ContextVar("foto_may_any", default=False)
-#: `(digest, ids che si ritirano) → [dove altro]`, o None
-ELSEWHERE: contextvars.ContextVar = contextvars.ContextVar("foto_elsewhere", default=None)
+
+
+_ROOMS_SAID = re.compile(r"Rooms: (.*?)(?:\. And the resident corpus|\. A photograph|\.?$)")
+
+
+def bytes_from_node(answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Che cosa il server ha fatto dei byte (`RoomWriter.withdraw_asset`), nella
+    forma del D7: `{bytes: removed|kept, rooms?, corpus?, kept_because?,
+    purge_after?, sentence}`. `sentence` è la frase dello schermo, affermativa:
+    la foto è già uscita dalla stanza, qui si dice soltanto dei byte."""
+    if answer is None:
+        return {"bytes": "kept", "kept_because": ["il nodo non ha risposto"],
+                "sentence": "Il file resta: il nodo non ha risposto, e i byte li "
+                            "toglie lui."}
+    status = int(answer.get("status") or 0)
+    if status == 200:
+        if answer.get("withdrawn"):
+            out = {"bytes": "removed", "sentence": "Il file è nel cestino del nodo."}
+            if answer.get("purge_after"):
+                out["purge_after"] = str(answer["purge_after"])
+                out["sentence"] = (f"Il file è nel cestino del nodo, e si riprende "
+                                   f"fino al {str(answer['purge_after'])[:10]}.")
+            return out
+        out = {"bytes": "removed", "already": True,
+               "sentence": "Il file non era più sul nodo."}
+        if answer.get("purge_after"):
+            out["purge_after"] = str(answer["purge_after"])
+            out["sentence"] = "Il file era già nel cestino del nodo."
+        return out
+    detail = str(answer.get("detail") or "")
+    if status == 409:
+        found = _ROOMS_SAID.search(detail)
+        rooms = [r.strip() for r in (found.group(1) if found else "").split(",")
+                 if r.strip() and r.strip() != "—"]
+        corpus = "resident corpus" in detail
+        dove = [f"«{r}»" for r in rooms] + (["il corpus residente"] if corpus else [])
+        return {"bytes": "kept", "rooms": rooms, "corpus": corpus,
+                "kept_because": [f"lo usa anche {d}" for d in dove] or [detail],
+                "sentence": ("Il file resta perché lo usano anche "
+                             + (", ".join(dove) if dove else "altre stanze") + ".")}
+    return {"bytes": "kept", "kept_because": [detail or f"HTTP {status}"],
+            "sentence": f"Il file resta: il nodo ha detto «{detail or f'HTTP {status}'}»."}
 
 #: I campi che una risorsa fotografica porta, e che il primo atto svuota.
 _RESOURCE_FIELDS = ("name", "description", "data.url", "data.checksum",

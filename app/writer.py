@@ -997,6 +997,34 @@ class RoomWriter:
         except (urllib.error.URLError, OSError):
             return None
 
+    def withdraw_asset(self, ref: str) -> Optional[Dict[str, Any]]:
+        """I BYTE DI UNA FOTO RITIRATA li toglie il server (23 dicembre 2026).
+
+        `DELETE /v1/rooms/{id}/asset/{ref}` con la firma di chi ritira: è il
+        nodo che conta le stanze (e il corpus residente) che nominano il
+        digest, perché questo client ne vede una sola. Torna la risposta con
+        `status` (200: `withdrawn`, `purge_after`, `uploaded_by`), il rifiuto
+        come `{detail, status}` (409 con le stanze, 403 per una foto altrui),
+        o `None` quando il nodo non risponde."""
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+
+        request = urllib.request.Request(
+            f"{self.base_url}/v1/rooms/{urllib.parse.quote(self.room_id, safe='')}"
+            f"/asset/{urllib.parse.quote(ref, safe=':')}", method="DELETE",
+            headers={"Authorization": f"Bearer {self._token}"})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as answer:
+                raw = answer.read()
+                body = json.loads(raw) if raw else {}
+                return {**(body if isinstance(body, dict) else {}),
+                        "status": int(answer.status)}
+        except urllib.error.HTTPError as refusal:
+            return _refused_answer(refusal)
+        except (urllib.error.URLError, OSError):
+            return None
+
     # ── the room's own wire ──────────────────────────────────────────────
     #
     # WIRE 2 (ADR-002): `{"v": 2, "type": …, "payload": {…}}`. The relay stamps

@@ -129,7 +129,7 @@ export const arrived = () => arrivate.slice();
  * E.D.: serve un modo per cancellare una foto mandata per errore, anche quando
  * il nodo l'ha già tenuta. Il nodo fa il lavoro (`POST /v1/photo/retract`,
  * `tools.retract_photo`): la foto esce dalla stanza, la DTC registra il
- * ritiro, i byte escono dallo store se nessun altro li nomina. Qui si chiede
+ * ritiro, i byte li toglie il server se nessuna stanza li nomina più. Qui si chiede
  * con un bottone di conferma, e — per una foto che qualcuno ha già verificato
  * — una seconda volta, con la frase del nodo. */
 

@@ -2108,25 +2108,6 @@ def _may_retract_any(scope: "Scope") -> bool:
     return role in RETRACT_ROLES
 
 
-def _bytes_elsewhere(scope: "Scope"):
-    """Dove altro, NEL NODO, stanno nominati questi byte: il contenitore locale
-    quando si scrive in una stanza. Una risorsa con lo STESSO id è la stessa
-    foto — la copia che il modo a raffiche lascia nel contenitore (misurato sul
-    banco del 23 dicembre) — e non un altro riferimento: esce con lei
-    (`_retract_local_copy`)."""
-    from .foto import references
-
-    def look(digest: str, ids: tuple) -> List[str]:
-        if scope.writer is LOCAL or not digest:
-            return []
-        try:
-            local = references(LOCAL.section(), digest, skip=ids)
-        except Exception:                          # noqa: BLE001
-            return []
-        return [f"nel contenitore locale del nodo: {n}" for n in local]
-    return look
-
-
 def _retract_local_copy(scope: "Scope", resources: List[str]) -> None:
     """La copia locale della stessa foto (stessi id) esce anche dal contenitore
     del nodo, con gli stessi due atti: altrimenti tornando al contenitore la
@@ -2149,8 +2130,9 @@ def _retract_local_copy(scope: "Scope", resources: List[str]) -> None:
 def photo_retract(request: Request, body: RetractIn = Body(...)) -> Answer:
     """Una foto mandata per errore esce dalla stanza (`tools.retract_photo`):
     i due atti di `retract_ops` per ciò che la foto ha creato, un D7 che
-    registra il ritiro, e i byte fuori dallo store solo se nessun altro
-    riferimento li nomina. Firmata: chi l'ha mandata, o chi ha il ruolo."""
+    registra il ritiro, e i byte li toglie il server se nessuna stanza li nomina
+    più (`DELETE /v1/rooms/{id}/asset/{ref}`). Firmata: chi l'ha mandata, o chi
+    ha il ruolo."""
     scope = _scope(request)
     prima = (_refusals(scope), _queued(scope))
     result, slots = retract_for(scope, body)
@@ -2280,18 +2262,17 @@ def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
 
 
 def retract_for(scope: "Scope", body: RetractIn) -> Tuple[ToolResult, Dict[str, Any]]:
-    """Il ritiro per questa persona in questo posto: chi può per ruolo, dove
-    altro stanno i byte, lo strumento, e la copia locale della stessa foto."""
-    from .foto import ELSEWHERE, MAY_ANY
+    """Il ritiro per questa persona in questo posto: chi può per ruolo, lo
+    strumento, e la copia locale della stessa foto. Dove altro stanno i byte lo
+    conta il server, non questo nodo (23 dicembre 2026)."""
+    from .foto import MAY_ANY
     slots = {k: v for k, v in body.model_dump().items() if v}
     ruolo = MAY_ANY.set(_may_retract_any(scope))
-    altrove = ELSEWHERE.set(_bytes_elsewhere(scope))
     try:
         result: ToolResult = invoke(scope.registry.get("retract_photo"), slots,
                                     scope.who, registry=scope.registry)
     finally:
         MAY_ANY.reset(ruolo)
-        ELSEWHERE.reset(altrove)
     if result.ok:
         _retract_local_copy(scope, list(result.data.get("resources") or []))
     return result, slots

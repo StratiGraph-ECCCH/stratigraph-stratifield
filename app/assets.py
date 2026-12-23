@@ -78,13 +78,19 @@ class AssetStore(Protocol):
     def head(self, ref: str) -> Optional[Dict[str, Any]]:
         """`{ref, sha256, media_type, size}` without moving the bytes."""
 
-    def delete(self, ref: str) -> bool:
-        """Take the object out; True if it was there.
+    def delete(self, ref: str) -> Dict[str, Any]:
+        """Remove the bytes behind `ref`. `{ref, removed}` — never `None`.
 
-        A DECLARED DIVERGENCE from StratiGraph Server's copy (23 December 2026):
-        a field node may withdraw a photo sent by mistake, and only when nothing
-        else in the room or on the node names the digest (`app/foto.py`). The
-        store does not decide that: whoever calls has counted the references.
+        The SAME SHAPE as StratiGraph Server's copy (aligned 23 December 2026:
+        the first version here returned a `bool`, and two shapes for one verb is
+        how somebody writes `if store.delete(ref):` on a dict that is always
+        true). Idempotent: deleting twice says `removed: False` the second time.
+
+        What this method does NOT decide is WHETHER the bytes may go. For a photo
+        withdrawn from a ROOM that is the server's question
+        (`DELETE /v1/rooms/{id}/asset/{ref}`, which counts every room that names
+        the digest); this verb is used only for the node's own container, where
+        `app/foto.py` has counted the container's references.
         """
 
 
@@ -121,10 +127,11 @@ class InMemoryAssetStore:
             meta = self._meta.get(ref)
         return dict(meta) if meta else None
 
-    def delete(self, ref: str) -> bool:
+    def delete(self, ref: str) -> Dict[str, Any]:
         with self._lock:
             self._meta.pop(ref, None)
-            return self._blobs.pop(ref, None) is not None
+            existed = self._blobs.pop(ref, None) is not None
+        return {"ref": ref, "removed": existed}
 
     def count(self) -> int:
         """How many distinct objects — the number a dedup test measures."""
@@ -174,12 +181,12 @@ class DirectoryAssetStore:
         return {"ref": ref, "sha256": ref.split(":", 1)[1], "media_type": media,
                 "size": path.stat().st_size}
 
-    def delete(self, ref: str) -> bool:
+    def delete(self, ref: str) -> Dict[str, Any]:
         path = self._path(ref)
         there = path.is_file()
         for candidate in (path, path.with_suffix(".type")):
             candidate.unlink(missing_ok=True)
-        return there
+        return {"ref": ref, "removed": there}
 
 
 class S3AssetStore:
@@ -288,11 +295,11 @@ class S3AssetStore:
                 "media_type": stat.get("ContentType") or "application/octet-stream",
                 "size": int(stat.get("ContentLength") or 0)}
 
-    def delete(self, ref: str) -> bool:
+    def delete(self, ref: str) -> Dict[str, Any]:
         there = self.head(ref) is not None
         if there:
             self._client.delete_object(Bucket=self.bucket, Key=self._key(ref))
-        return there
+        return {"ref": ref, "removed": there}
 
 
 #: The S3 settings, under ONE name each — the names StratiGraph Server reads
