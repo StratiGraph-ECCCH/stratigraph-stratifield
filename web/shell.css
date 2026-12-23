@@ -629,7 +629,8 @@ input[type="date"], input[type="number"], time {
 #scheda-says, .saysit { unicode-bidi: plaintext; }
 /* i sacchetti dell'unità (23 dicembre 2026): uno per record, un tocco lo apre */
 #scheda-says .records-line { display: block; margin-top: .35em; }
-#scheda-says .record-chip { margin: 0 .15em; padding: .1em .55em; border-radius: 999px;
+#scheda-says .record-chip { display: inline-block; width: auto; min-width: 0;
+  margin: 0 .15em; padding: .1em .55em; border-radius: 999px;
   border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; }
 #scheda-says .record-chip[aria-pressed="true"] { font-weight: 600; }
 

@@ -679,6 +679,9 @@
   display: grid; gap: var(--sg-space-1); align-items: center;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .8fr) auto auto;
 }
+/* la classe e la parte di un conteggio, sotto la sua riga */
+.w-qels { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--sg-space-1); }
+.w-big .w-qels { grid-area: auto; grid-column: 1 / -1; }
 .w-lab { font-size: var(--sg-text-xs); font-weight: var(--sg-weight-subtitle); color: var(--sg-muted); }
 .w-pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sg-space-1); }
 .w-pics button {

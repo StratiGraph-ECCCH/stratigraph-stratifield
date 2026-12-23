@@ -753,6 +753,14 @@ function drawQuantities(ctx) {
     const drop = removeButton(tr("w.remove"), () => { rows.splice(i, 1); write(); ctx.draw(); });
     drop.classList.add("w-qdel");
     line.append(what, label, value, unit, drop);
+    // GLI ELEMENTI DELLA RIGA anche per una misura (23 dicembre 2026): un
+    // conteggio del sacchetto dice la CLASSE e la PARTE (em-find-class,
+    // em-find-part), un tocco per cambiarle, come la condizione del COLORE.
+    // Prima la riga le portava senza mostrarle.
+    const els = rowElementButtons(row, field, (changed) => {
+      rows[i] = changed; write(); ctx.draw();
+    });
+    if (els.length) line.append(el("div", { class: "w-qels" }, ...els));
     table.append(line);
   });
   host.append(table);
