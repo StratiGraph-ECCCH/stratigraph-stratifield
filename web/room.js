@@ -187,6 +187,13 @@ export function paintHeader(health, access) {
 
 /* ── la colonna ───────────────────────────────────────────────────────────── */
 
+/** Chiudi la scelta della stanza (`#room-pop`). */
+function closePop() {
+  const pop = $("room-pop");
+  if (pop) pop.hidden = true;
+  $("room-name")?.setAttribute("aria-expanded", "false");
+}
+
 export function paintPanel(host, health, stato) {
   const t = SG().t;
   host.textContent = "";
@@ -260,10 +267,16 @@ export function paintPanel(host, health, stato) {
   leggo.textContent = t("room.reading");
   elenco.append(leggo);
   host.append(titolo, elenco);
+  // SCELTA LA STANZA, IL PANNELLO SI CHIUDE (23 dicembre 2026, prova in
+  // Chrome: restava aperto finché non si premeva Esc o si toccava fuori).
+  // L'esito lo dice la riga della stanza nella barra; un rifiuto si dice
+  // anche nell'avviso, perché il pannello che lo mostrava non c'è più.
   void fillRooms(elenco, stato, t, async (stanza) => {
+    closePop();
     esito.textContent = t("room.pointing");
-    esito.textContent = await point(
-      { room: stanza.room, server: stanza.server }, t);
+    const { ok, said } = await pointing({ room: stanza.room, server: stanza.server }, t);
+    esito.textContent = said;
+    if (!ok && SG().show) SG().show(false, said);
     await refresh(host, health);
   });
 
@@ -379,8 +392,14 @@ export async function fillRooms(host, stato, t, onPick) {
   }));
 }
 
-/** Prova la porta per chi è firmato; se si apre, il posto si ricorda QUI. */
+/** Prova la porta per chi è firmato; se si apre, il posto si ricorda QUI.
+ *  Torna la frase da mostrare. */
 export async function point(corpo, t) {
+  return (await pointing(corpo, t)).said;
+}
+
+/** Come `point`, con l'esito: `{ok, said}`. */
+export async function pointing(corpo, t) {
   const seam = SG();
   // SEDUTO QUI, ALZATO DI LÀ: la dichiarazione vale per la stanza dove si
   // scrive, e cambiando stanza la vecchia si lascia subito, non allo scadere
@@ -402,9 +421,9 @@ export async function point(corpo, t) {
       seam.setAccess(detto);
     }
     if (seatMode(localStorage) === SEATED) seatKeeper().start();
-    return risposta.ok ? (detto.message || t("room.pointed"))
-                       : (detto.detail || t("room.refused"));
-  } catch { return t("room.unreachable"); }
+    return { ok: risposta.ok, said: risposta.ok ? (detto.message || t("room.pointed"))
+                                                : (detto.detail || t("room.refused")) };
+  } catch { return { ok: false, said: t("room.unreachable") }; }
 }
 
 async function unpoint(t) {
