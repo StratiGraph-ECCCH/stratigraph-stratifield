@@ -711,3 +711,25 @@ def test_ALLA_SCRIVANIA_LA_SERIE_E_UNA_RIGA_E_SI_RICOSTRUISCE(served, tmp_path):
     assert meta == "24 scatti · US 10, US 11 · 2 marker, 1 con coordinate · EPSG:6875"
     assert prima == "Pronta da ricostruire."
     assert chieste == [{"acquisition": "acq-1"}]
+
+
+def test_LA_FOTOCAMERA_VIENE_DAL_PRIMO_SCATTO_CHE_LA_DICE(node):
+    """Misurato sul banco: il primo scatto veniva dalla vista dal vivo del
+    browser, senza EXIF, e la serie restava senza fotocamera."""
+    import io
+    from PIL import Image
+    writer, registry, _ = node
+    senza = _jpeg(b"v" * 30)
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x010F], exif[0x0110] = "Apple", "iPhone 15 Pro"
+    Image.new("RGB", (8, 8), (120, 80, 40)).save(buf, format="JPEG", exif=exif)
+    con = buf.getvalue()
+    for raw in (senza, con):
+        _deposita(registry, raw)
+    acq = _chiudi(registry, [{"sha256": _sha(senza)}, {"sha256": _sha(con)}]).data["acquisition_id"]
+    nodi, archi = _vivi(writer)
+    [dispositivo] = [e["target"] for e in archi if e["source"] == acq
+                     and e["edge_type"] == "dtc_happened_on_device"]
+    assert nodi[dispositivo]["node_type"] == "dtc_device"
+    assert "iPhone 15 Pro" in nodi[dispositivo]["name"]

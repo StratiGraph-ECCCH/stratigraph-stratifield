@@ -204,12 +204,15 @@ export function deliverShots(seam, id) {
 
 async function manda(seam, id) {
   const t = (k, v) => (seam && seam.t ? seam.t(k, v) : k);
-  const shots = await listSeries(id);
-  let left = 0;
-  for (const voce of shots) {
+  // SI RILEGGE A OGNI PASSO: uno scatto fatto mentre parte il precedente entra
+  // nello stesso giro, invece di aspettare lo scatto dopo
+  for (;;) {
     const serie = get(id);
     if (!serie) return 0;
-    if (serie.arrived.includes(voce.sha256) && voce.sent === "arrivato") continue;
+    const shots = await listSeries(id);
+    const resto = shots.filter((v) => !(serie.arrived.includes(v.sha256) && v.sent === "arrivato"));
+    if (!resto.length) return 0;
+    const voce = resto[0];
     let esito;
     try {
       esito = await seam.post("/v1/serie/scatto", {
@@ -218,23 +221,20 @@ async function manda(seam, id) {
     } catch (err) {
       await markShot(voce.id, { sent: "non-arrivato", said: perche(err, t) });
       save({ ...get(id), said: perche(err, t) });
-      left = shots.length - (get(id) || { arrived: [] }).arrived.length;
-      return left;
+      return resto.length;
     }
     if (!esito || !esito.ok) {
       await markShot(voce.id, { sent: "rifiutato", said: (esito && esito.message) || "" });
       save({ ...get(id), said: (esito && esito.message) || "" });
-      return shots.length - (get(id) || { arrived: [] }).arrived.length;
+      return resto.length;
     }
     await markShot(voce.id, { sent: "arrivato", said: "" });
     const ora = get(id);
-    if (ora && !ora.arrived.includes(voce.sha256)) {
-      save({ ...ora, arrived: [...ora.arrived, voce.sha256], said: "" });
+    if (ora) {
+      save({ ...ora, arrived: ora.arrived.includes(voce.sha256) ? ora.arrived
+        : [...ora.arrived, voce.sha256], said: "" });
     }
   }
-  const fine = get(id);
-  left = shots.filter((v) => !(fine && fine.arrived.includes(v.sha256))).length;
-  return left;
 }
 
 /** Chiudi la serie: segnala chiusa, porta i byte che mancano e, se ci sono
@@ -472,6 +472,15 @@ export async function camera(seam, id, { onClosed = () => {} } = {}) {
     onClosed(esito);
   });
 
+  // OGNI CAMBIAMENTO della serie o dei suoi scatti (arrivato, non arrivato)
+  // ridisegna la fotocamera, raccolto in un fotogramma
+  let attesa = 0;
+  const stacca = onChange(() => {
+    if (!overlay || attesa) return;
+    attesa = requestAnimationFrame(() => { attesa = 0; void ridisegna(); });
+  });
+  const togli = overlay.remove.bind(overlay);
+  overlay.remove = () => { stacca(); togli(); };
   overlay.extra = extra;
   overlay.repaint = ridisegna;
   await ridisegna();

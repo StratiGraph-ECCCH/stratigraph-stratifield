@@ -226,9 +226,14 @@ def make_close_series(graph_writer, asset_store) -> ToolDescriptor:
             author=author, at=at)
         nodes = [*resources, acquisition]
 
-        # LA FOTOCAMERA, dal primo scatto: un fatto della serie, non di ogni foto
-        first = asset_store.get(refs[0])
-        camera = _camera(exif.read(first) or {}) if first else None
+        # LA FOTOCAMERA, dal primo scatto che la dice (uno dalla vista dal vivo
+        # del browser non ha EXIF): un fatto della serie, non di ogni foto
+        camera = None
+        for ref in refs:
+            raw = asset_store.get(ref)
+            camera = _camera(exif.read(raw) or {}) if raw else None
+            if camera:
+                break
         if camera:
             nodes.append(camera)
             edges.append({"id": f"{acq_id}__dtc_happened_on_device__{camera['id']}",
