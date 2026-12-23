@@ -205,6 +205,12 @@ class _Context:
         self.before_nodes = {k: v for k, v in self.nodes.items()}
         self.before_edges = {(e.get("source"), e.get("edge_type"), e.get("target"))
                              for e in self.edges}
+        #: IL NODO DI UN'ALTRA CASELLA (`$field.<id>.node`, E.D. 23 dicembre
+        #: 2026): il sacchetto che CONTENITORE trova o crea, su cui i conteggi
+        #: si appendono; e le unità che una casella di rapporto cita
+        #: (`$field.<id>.items`: le unità di cui il reperto è parte)
+        self.field_nodes: Dict[str, str] = {}
+        self.field_items: Dict[str, List[str]] = {}
 
     def add_node(self, node: Dict[str, Any]) -> None:
         self.nodes.setdefault(str(node["id"]), node)
@@ -428,8 +434,16 @@ def _normalise(ftype: str, value: Any) -> Any:
                     raise OperazioniError(
                         f"ogni riga di una misura è {{qualia, label, value, "
                         f"unit}} con un valore; è arrivato {item!r}")
-                items.append({k: item[k] for k in ("qualia", "label", "value",
-                                                  "unit") if not _is_empty(item.get(k))})
+                row = {k: item[k] for k in ("qualia", "label", "value", "unit")
+                       if not _is_empty(item.get(k))}
+                # GLI ELEMENTI DI UNA RIGA (SPEC §2.4 `row_element`): la classe e
+                # la parte di un conteggio del sacchetto. Fino al 23 dicembre si
+                # perdevano qui, e un conteggio atterrava senza classe; li
+                # controlla il piano contro i vocabolari dichiarati
+                row.update({k: str(v).strip() for k, v in item.items()
+                            if k not in row and k not in ("qualia", "label", "value", "unit")
+                            and isinstance(v, str) and v.strip()})
+                items.append(row)
             elif isinstance(item, dict):
                 said = _text({k: item.get(k) for k in
                               ("number", "us", "ref", "path", "url", "name",
@@ -524,8 +538,15 @@ def _resolve(template: Any, env: Dict[str, Any]) -> Any:
     if isinstance(template, str) and template.startswith("$"):
         head, *rest = template[1:].split(".")
         if head == "field":
-            # `$field.<id>.prop`
             fid = rest[0] if rest else ""
+            if len(rest) > 1 and rest[1] == "node":
+                # `$field.<id>.node`: il nodo che quell'altra casella ha trovato
+                # o creato in QUESTO piano (il sacchetto dei conteggi)
+                nodes = env.get("field_nodes") or {}
+                if fid in nodes:
+                    return nodes[fid]
+                raise _Missing(template)
+            # `$field.<id>.prop`
             props = env.get("field_props") or {}
             if fid in props:
                 return props[fid]
@@ -611,6 +632,97 @@ def _mint_found_id(spec: Dict[str, Any], fid: str) -> str:
     return stable_id(node_type, fid, str(spec.get("name") or ""))
 
 
+def _among_of(ctx: _Context, scheda: Scheda, unit_id: str,
+              among: Dict[str, Any]) -> List[str]:
+    """I nodi fra cui una casella con `among` cerca il suo (SPEC §2.4): l'unità
+    (`$unit`), o le unità che un'altra casella cita (`$field.<id>.items`) —
+    quelle di questo piano, o, se la casella non è stata toccata, quelle che
+    l'unità raggiunge già con l'arco di quella casella."""
+    target = str(among.get("target") or "")
+    if target == "$unit":
+        return [unit_id]
+    parts = target.split(".")
+    if len(parts) != 3 or parts[0] != "$field" or parts[2] != "items":
+        return []
+    fid = parts[1]
+    if fid in ctx.field_items:
+        return list(ctx.field_items[fid])
+    entry = ((scheda.recipe or {}).get("fields") or {}).get(fid) or {}
+    emit = ((entry.get("steps") or [{}])[0]).get("emit") or {}
+    if not emit.get("edge_type"):
+        return []
+    kind = str((((entry.get("resolve") or {}).get("$item") or {}).get("find") or {})
+               .get("kind") or "stratigraphic_unit")
+    out: List[str] = []
+    for edge in _edge_footprint(ctx, unit_id, emit, False, kind):
+        other = str(edge["target"] if edge["source"] == unit_id else edge["source"])
+        if other not in out:
+            out.append(other)
+    return out
+
+
+def _same_name(a: Any, b: Any) -> bool:
+    """Il nome come è scritto, gli spazi in più a parte (`sampling.find_bag`)."""
+    return " ".join(str(a or "").split()) == " ".join(str(b or "").split())
+
+
+def _find_among(ctx: _Context, spec: Dict[str, Any], among: Dict[str, Any],
+                where_from: List[str]) -> Optional[Dict[str, Any]]:
+    """Il nodo di quel tipo e di quel nome che raggiunge, con l'arco di
+    `among`, uno dei nodi `where_from`: il sacchetto P031 della US 12, non
+    quello della US 14. Il primo dei `where_from` che ne ha uno."""
+    node_type = spec.get("node_type")
+    edge_type = among.get("edge_type")
+    for anchor in where_from:
+        for edge in ctx.edges:
+            if edge.get("edge_type") != edge_type or edge.get("target") != anchor:
+                continue
+            node = ctx.nodes.get(str(edge.get("source")))
+            if node is None or node.get("node_type") != node_type:
+                continue
+            if _same_name(node.get("name"), spec.get("name")):
+                return node
+    return None
+
+
+def _host_of(entry: Dict[str, Any], ctx: _Context, unit_id: str) -> str:
+    """Il nodo su cui una voce appende la sua proprietà: l'unità, o il nodo
+    che un'altra casella ha trovato o creato (`$field.<id>.node`)."""
+    for step in entry.get("steps") or []:
+        emit = step.get("emit") or {}
+        source = str(emit.get("source") or "")
+        if emit.get("op") == "add_edge" and source.startswith("$field.") \
+                and source.endswith(".node"):
+            fid = source.split(".")[1]
+            if fid in ctx.field_nodes:
+                return ctx.field_nodes[fid]
+            raise OperazioniError(
+                f"va scritta sul nodo della casella «{fid}», che non è compilata: "
+                f"compila prima quella")
+    return unit_id
+
+
+def _unsigned_rows(ctx: _Context, entry: Dict[str, Any], host: str) -> List[Dict[str, Any]]:
+    """Le proprietà dell'ospite della qualia della voce che nessuna casella ha
+    segnato (scritte da un'altra porta: la migrazione di s3Dgraphy)."""
+    prop = entry.get("property") or {}
+    qualia = set(prop.get("accepts") or [])
+    for one in (prop.get("property_type"), (entry.get("defaults") or {}).get("$item.qualia")):
+        if one:
+            qualia.add(str(one))
+    out = []
+    for edge in ctx.edges:
+        if edge.get("edge_type") != "has_property" or edge.get("source") != host:
+            continue
+        node = ctx.nodes.get(str(edge.get("target")))
+        if node is None or _mark(node).get("field"):
+            continue
+        said = (node.get("data") or {}).get("property_type") or node.get("name")
+        if said in qualia:
+            out.append(node)
+    return out
+
+
 # ── il nome dell'unità ──────────────────────────────────────────────────────
 
 def unit_name(scheda: Scheda, values: Dict[str, Any], number: str) -> str:
@@ -640,6 +752,15 @@ def unit_name(scheda: Scheda, values: Dict[str, Any], number: str) -> str:
 
 
 # ── IL GENERATORE ───────────────────────────────────────────────────────────
+
+def record_field(scheda: Scheda) -> str:
+    """La casella che nomina l'OGGETTO del record (`per_record`, il sacchetto
+    di em-sacchetto-campo-2026 1.2.0), o "" per una scheda che descrive l'unità."""
+    for fid, entry in ((scheda.recipe or {}).get("fields") or {}).items():
+        if entry.get("per_record"):
+            return str(fid)
+    return ""
+
 
 def _ordered_fields(recipe: Dict[str, Any], scheda: Scheda,
                     values: Dict[str, Any]) -> List[str]:
@@ -797,8 +918,13 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
             f"{unit_id} è scritta in «{declared}» e la si sta compilando in "
             f"«{out.lang}»: la sua lingua non cambia")
 
-    # quale definizione e quale versione l'ha compilata (audit B5b)
-    op("update_field", node_id=unit_id, field=f"data.{MARK}", value=scheda.ref)
+    # quale definizione e quale versione l'ha compilata (audit B5b) — sull'unità,
+    # o sull'OGGETTO DEL RECORD quando la scheda ne scrive uno per record (il
+    # sacchetto, `per_record`): allora lo segna la sua casella, e l'unità resta
+    # della scheda che l'ha descritta
+    record_box = record_field(scheda)
+    if not record_box:
+        op("update_field", node_id=unit_id, field=f"data.{MARK}", value=scheda.ref)
 
     # ── 2 · i campi ─────────────────────────────────────────────────────────
     field_props: Dict[str, str] = {}
@@ -898,8 +1024,9 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
     current["field"] = "~authorship"
     marks = authorship.marks_for([f for f in out.written if f not in said_relations],
                                  authored_by, model=model)
+    record_id = ctx.field_nodes.get(record_box, unit_id) if record_box else unit_id
     for key, mark in marks.items():
-        op("update_field", node_id=unit_id, field=f"data.{key}", value=mark)
+        op("update_field", node_id=record_id, field=f"data.{key}", value=mark)
 
     # ── 4 · DOVE È STATA SCRITTA LA DESCRIZIONE (14 novembre, CHNT) ─────────
     # Accanto al valore, nella stessa lista, come l'autorialità: l'insieme
@@ -1007,9 +1134,12 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
         emit = steps[0]["emit"]
         symmetric = bool((entry.get("edge") or {}).get("symmetric"))
         wanted: Set[Tuple[str, str, str]] = set()
+        cited: List[str] = []
         for item in items:
             target_id = _resolve_item(out, ctx, op, scheda, fid, kind, str(item),
                                       values)
+            if target_id not in cited:
+                cited.append(target_id)
             env = {"unit": unit_id, "item": target_id}
             source, target = _resolve(emit["source"], env), _resolve(emit["target"], env)
             if source == target:
@@ -1021,6 +1151,9 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             if triple not in wanted:
                 wanted.add(triple)
                 _add_edge(op, ctx, *triple)
+        # le unità che questa casella cita, per chi cerca `among` di loro
+        # (DAL SACCHETTO fra i sacchetti delle unità del reperto)
+        ctx.field_items[fid] = cited
         for edge in ([] if additive else
                      _edge_footprint(ctx, unit_id, emit, symmetric, kind)):
             triple = (edge["source"], edge["edge_type"], edge["target"])
@@ -1101,15 +1234,21 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
     if minted_key:
         wanted_ids: Set[str] = set()
         prop_info = entry.get("property") or {}
+        # L'OSPITE (E.D., 23 dicembre 2026): la proprietà si appende all'unità,
+        # o al nodo che un'altra casella nomina (`attaches_to: field:<id>`, il
+        # sacchetto di CONTENITORE): allora è DI QUEL nodo — il suo id, il suo
+        # segno, e ciò che si toglie riscrivendo la casella è solo suo
+        host = _host_of(entry, ctx, unit_id)
         for index, item in enumerate(items):
-            minted = f"{unit_id}::{fid}" + (f"::{index}" if each else "")
+            minted = f"{host}::{fid}" + (f"::{index}" if each else "")
             wanted_ids.add(minted)
             mark: Dict[str, Any] = {"template": template_id, "field": fid,
-                                    "of": unit_id}
+                                    "of": host}
             if each:
                 mark["index"] = index
             env: Dict[str, Any] = {"unit": unit_id, "value": item, "item": item,
                                    "field_props": field_props,
+                                   "field_nodes": ctx.field_nodes,
                                    minted_key[1:]: minted}
             concept_spec = prop_info.get("concept") or {}
             chosen = _concept_of(item) if concept_spec else {}
@@ -1141,6 +1280,7 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             elif each and isinstance(item, dict):
                 if item.get("label"):
                     mark["label"] = item["label"]
+                _check_row_elements(scheda, fid, item)
                 if _is_empty(item.get("qualia")):
                     default = (entry.get("defaults") or {}).get("$item.qualia")
                     fallback = default or prop_info.get("box") or fid
@@ -1248,8 +1388,20 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
         # ciò che questo campo aveva coniato e non conia più
         for node in list(ctx.nodes.values()):
             mark = _mark(node)
-            if (mark.get("of") == unit_id and mark.get("field") == fid
+            if (mark.get("of") == host and mark.get("field") == fid
                     and str(node["id"]) not in wanted_ids):
+                for edge in ctx.edges_touching(str(node["id"])):
+                    drop("remove_edge", id=edge.get("id"), source=edge["source"],
+                         edge_type=edge["edge_type"], target=edge["target"])
+                drop("remove_node", id=str(node["id"]))
+        if host != unit_id:
+            # sul nodo di un'altra casella ci possono essere righe scritte da
+            # un'altra porta (la migrazione di s3Dgraphy: gli stessi conteggi,
+            # senza segno): sono di questa casella, e la casella riscritta le
+            # sostituisce invece di affiancarle
+            for node in _unsigned_rows(ctx, entry, host):
+                if str(node["id"]) in wanted_ids:
+                    continue
                 for edge in ctx.edges_touching(str(node["id"])):
                     drop("remove_edge", id=edge.get("id"), source=edge["source"],
                          edge_type=edge["edge_type"], target=edge["target"])
@@ -1257,36 +1409,74 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
         return
 
     # ── un nodo di contesto, trovato o creato, e l'arco verso di lui ───────
+    from .contract import stable_id
+
     spec_tmpl = (resolve.get("$node") or {}).get("find") or {}
+    among = spec_tmpl.get("among") if isinstance(spec_tmpl.get("among"), dict) else None
     node_step = next((s for s in steps if s["emit"]["op"] == "add_node"), None)
     edge_step = next((s for s in steps if s["emit"]["op"] == "add_edge"), None)
+    born_steps: List[Dict[str, Any]] = []
+    if among:
+        # con `among` l'arco della casella è quello SENZA `when`; gli altri
+        # (`when: created`) legano il nodo appena nato dove lo si è cercato
+        # (il sacchetto nuovo `collected_from` la prima unità del reperto)
+        edge_step = next((s for s in steps if s["emit"]["op"] == "add_edge"
+                          and not s.get("when")), edge_step)
+        born_steps = [s for s in steps if s["emit"]["op"] == "add_edge"
+                      and s.get("when") == "created" and s is not edge_step]
     wanted_targets: Set[str] = set()
     for item in items:
         env = {"unit": unit_id, "value": item, "item": item}
         spec: Dict[str, Any] = {}
         for key, sub in spec_tmpl.items():
+            if key == "among":
+                continue
             try:
                 resolved = _resolve(sub, env)
             except _Missing:
                 continue
             spec[key] = _text(resolved) if key in ("name", "url", "id") else resolved
         spec = {k: v for k, v in spec.items() if not _is_empty(v)}
-        found = _find_node(ctx, spec, fid, template_id,
-                           by_field="id" not in spec_tmpl)
+        where_from: List[str] = []
+        if among:
+            where_from = _among_of(ctx, scheda, unit_id, among)
+            if not where_from:
+                of = str(among.get("target") or "").split(".")
+                box = of[1] if len(of) > 2 else ""
+                raise OperazioniError(
+                    f"«{_text(item)}» si cerca fra i nodi delle unità della casella "
+                    f"«{box}», che non ne cita nessuna: compila prima quella"
+                    if box else f"«{_text(item)}» non ha un'unità a cui legarsi")
+            found = _find_among(ctx, spec, among, where_from)
+        else:
+            found = _find_node(ctx, spec, fid, template_id,
+                               by_field="id" not in spec_tmpl)
+        record_mark = ({**scheda.ref, "field": fid} if entry.get("per_record") else None)
         if found is not None:
             node_id = str(found["id"])
+            if record_mark is not None and _mark(found) != record_mark:
+                # il record si segna sul suo oggetto (il sacchetto), non sull'unità
+                op("update_field", node_id=node_id, field=f"data.{MARK}", value=record_mark)
         else:
-            node_id = _mint_found_id(spec, fid)
+            node_id = (_mint_found_id(spec, fid) if not among else
+                       stable_id(str(spec.get("node_type") or ""), where_from[0],
+                                 str(spec.get("name") or "")))
             if node_step is not None:
                 env["node"] = node_id
                 node = dict(_resolve(node_step["emit"]["node"], env))
-                mark = {"template": template_id, "field": fid}
+                mark = record_mark or {"template": template_id, "field": fid}
                 if isinstance(item, dict) and item.get("ref"):
                     mark["ref"] = item["ref"]
                 node["data"] = {**(node.get("data") or {}), MARK: mark}
                 op("add_node", id=node_id, node=node)
                 ctx.add_node(node)
+                for step in born_steps:
+                    emitted = _resolve(step["emit"], {**env, "among": where_from[0]})
+                    _add_edge(op, ctx, emitted["source"], emitted["edge_type"],
+                              emitted["target"])
         wanted_targets.add(node_id)
+        if not each:
+            ctx.field_nodes[fid] = node_id
         if edge_step is not None:
             env["node"] = node_id
             emitted = _resolve(edge_step["emit"], env)
@@ -1306,7 +1496,9 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             elif before_links is not None:
                 op("update_field", node_id=unit_id, field=f"data.{LINKS}.{fid}",
                    remove=True)
-        for edge in list(ctx.edges):
+        for edge in ([] if entry.get("per_record") else list(ctx.edges)):
+            # `per_record`: un altro valore è un altro record della stessa unità
+            # (un altro sacchetto), e i nodi degli altri record restano
             if edge.get("edge_type") != emit["edge_type"]:
                 continue
             if (edge.get("source") if outgoing else edge.get("target")) != unit_id:
@@ -1320,7 +1512,8 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
             if before_links is not None:
                 if other_id not in before_links:
                     continue
-            elif not _belongs_to(other, fid, template_id, scheda, emit, node_type):
+            elif not _belongs_to(other, fid, template_id, scheda, emit, node_type,
+                                 by_edge=bool(among)):
                 continue
             drop("remove_edge", id=edge.get("id"), source=edge["source"],
                  edge_type=edge["edge_type"], target=edge["target"])
@@ -1454,14 +1647,22 @@ def _concept_of(item: Any) -> Dict[str, str]:
 
 
 def _belongs_to(node: Dict[str, Any], fid: str, template_id: str,
-                scheda: Scheda, emit: Dict[str, Any], node_type: str) -> bool:
+                scheda: Scheda, emit: Dict[str, Any], node_type: str,
+                by_edge: bool = False) -> bool:
     """Un nodo di contesto raggiunto dall'unità: è di QUESTO campo?
 
     Dal segno, se c'è. Senza segno (creato da un'altra porta), solo se questo
     è l'unico campo della definizione che produce quell'arco verso quel tipo:
     altrimenti non si sa, e un arco che non si sa di chi sia non si toglie.
+
+    `by_edge` (una casella con `among`, E.D. 23 dicembre 2026): il nodo ha
+    una vita sua — il sacchetto lo scrive la sua scheda — e la casella
+    possiede l'ARCO, non il nodo: decide solo quante caselle producono
+    quell'arco verso quel tipo.
     """
     mark = _mark(node)
+    if by_edge:
+        return _rivals(scheda, emit["edge_type"], node_type) <= 1
     if mark.get("field"):
         return mark.get("field") == fid and mark.get("template") == template_id
     return _rivals(scheda, emit["edge_type"], node_type) <= 1
@@ -1560,7 +1761,8 @@ def _resolve_item(out: Plan, ctx: _Context, op, scheda: Scheda, fid: str,
 # ── IL RITORNO: dal nodo dell'unità, attraverso la stessa ricetta, ai valori ─
 
 def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
-                      unit_id: str, lens: bool = False) -> Dict[str, Any]:
+                      unit_id: str, lens: bool = False,
+                      record: str = "") -> Dict[str, Any]:
     """La lettura inversa (audit B4): ciò che la scheda mostra riaprendo l'unità.
 
     Attraversa i verdetti al contrario, con la STESSA ricetta che li ha scritti:
@@ -1579,6 +1781,13 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
     questa scheda le ha già prese. Non si traduce niente: dove le due schede
     scrivono qualia diverse il campo resta vuoto — ed è il buco che la lente
     deve far vedere.
+
+    **UN RECORD PER OGGETTO (`record`, E.D. 23 dicembre 2026).** Una scheda
+    che scrive un oggetto per record (il sacchetto, `per_record`) si rilegge
+    UN oggetto alla volta: quello nominato da `record` (il suo nome o il suo
+    id), o il primo per nome. `records` dice quali ci sono, `record` quale si
+    è letto; le caselle appese a lui (`$field.<id>.node`) leggono le sue
+    proprietà, anche quelle senza segno (la migrazione di s3Dgraphy).
 
     **CIÒ CHE NESSUN CAMPO LEGGE (2026-09-28).** Una voce con una qualia FISSA
     (`property.property_type`) prende col proprio segno solo le proprietà di
@@ -1653,6 +1862,25 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
 
     used: Set[str] = set()
 
+    # L'OGGETTO DEL RECORD (il sacchetto): quelli dell'unità, e quello letto
+    record_box = record_field(scheda)
+    records: Dict[str, List[str]] = {}
+    chosen: Optional[Dict[str, Any]] = None
+    if record_box:
+        find = (((entries.get(record_box) or {}).get("resolve") or {}).get("$node")
+                or {}).get("find") or {}
+        among = find.get("among") or {}
+        mine = [ctx.nodes[str(e.get("source"))] for e in ctx.edges
+                if e.get("edge_type") == among.get("edge_type")
+                and e.get("target") == unit_id and str(e.get("source")) in ctx.nodes
+                and ctx.nodes[str(e.get("source"))].get("node_type") == find.get("node_type")]
+        mine = sorted({str(n["id"]): n for n in mine}.values(),
+                      key=lambda n: _natural_key(str(n.get("name") or "")))
+        records[record_box] = [str(n.get("name") or n["id"]) for n in mine]
+        chosen = next((n for n in mine if record and (str(n["id"]) == record
+                                                      or _same_name(n.get("name"), record))),
+                      None if record else (mine[0] if mine else None))
+
     for f in scheda.fields:
         fid = str(f.get("id"))
         ftype = str(f.get("type") or "")
@@ -1660,6 +1888,27 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
         verdict = entry.get("verdict")
         steps = entry.get("steps") or []
         resolve = entry.get("resolve") or {}
+        if fid == record_box:
+            if chosen is not None:
+                values[fid] = str(chosen.get("name") or "")
+            continue
+        hosted = next((str((s.get("emit") or {}).get("source")).split(".")[1]
+                       for s in steps
+                       if str((s.get("emit") or {}).get("source") or "").startswith("$field.")
+                       and str((s.get("emit") or {}).get("source")).endswith(".node")), None)
+        if hosted is not None:
+            if hosted != record_box or chosen is None:
+                continue
+            host = str(chosen["id"])
+            nodes = sorted((n for n in ctx.nodes.values()
+                            if _mark(n).get("of") == host and _mark(n).get("field") == fid),
+                           key=lambda n: int(_mark(n).get("index") or 0))
+            nodes = nodes or _unsigned_rows(ctx, entry, host)
+            if nodes:
+                rows = [_row_of(entry, n) if entry.get("each")
+                        else _typed(ftype, n.get("description")) for n in nodes]
+                values[fid] = rows if entry.get("each") else rows[0]
+            continue
         if verdict == "identity":
             if fid == scheda.unit_field or len(scheda.human_key) == 1:
                 values[fid] = number_of(unit)
@@ -1761,21 +2010,16 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
                             row[key] = data[key]
                     rows.append(row)
                 elif bool(entry.get("each")):
-                    row: Dict[str, Any] = {}
-                    if not mark.get("qualia_missing"):
-                        row["qualia"] = data.get("property_type") or node.get("name")
-                    if mark.get("label"):
-                        row["label"] = mark["label"]
-                    row["value"] = said
-                    if data.get("units"):
-                        row["unit"] = data["units"]
-                    rows.append(row)
+                    rows.append(_row_of(entry, node))
                 else:
                     rows.append(_typed(ftype, said))
             values[fid] = rows if entry.get("each") else rows[0]
             continue
-        # un nodo di contesto: dall'arco
-        edge_step = next((s for s in steps if s["emit"]["op"] == "add_edge"), None)
+        # un nodo di contesto: dall'arco (con `among`, quello senza `when`: gli
+        # altri legano il nodo appena nato dove lo si è cercato)
+        edge_step = next((s for s in steps if s["emit"]["op"] == "add_edge"
+                          and not (((resolve.get("$node") or {}).get("find") or {})
+                                   .get("among") and s.get("when"))), None)
         node_type = ((resolve.get("$node") or {}).get("find") or {}).get("node_type")
         if edge_step is None:
             continue
@@ -1794,7 +2038,9 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
             if pointed is not None:
                 if str(other["id"]) not in pointed:
                     continue
-            elif not _belongs_to(other, fid, scheda.id, scheda, emit, node_type):
+            elif not _belongs_to(other, fid, scheda.id, scheda, emit, node_type,
+                                 by_edge=bool(((resolve.get("$node") or {}).get("find")
+                                               or {}).get("among"))):
                 continue
             found.append(other)
         if not found:
@@ -1812,7 +2058,7 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
     authored = {}
     validated = []
     for fid in values:
-        said = authorship.read(unit, fid)
+        said = authorship.read(chosen if chosen is not None else unit, fid)
         if said["declared"]:
             authored[fid] = said["by"] if not said["validated"] else "human"
             if said["validated"]:
@@ -1821,7 +2067,10 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
                 authored[fid] = authorship.AI
     out = {"unit_id": unit_id, "values": values, "authored_by": authored,
            "validated": validated, "silent": silent,
-           "declared": _mark(unit) or None}
+           "declared": _mark(chosen if chosen is not None else unit) or None}
+    if record_box:
+        out["records"] = records
+        out["record"] = str(chosen["id"]) if chosen is not None else ""
     if lens:
         unread = []
         for edge in ctx.edges:
@@ -1839,6 +2088,33 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
         out["unread"] = sorted(unread, key=lambda u: (str(u.get("field") or ""),
                                                       str(u["property"])))
     return out
+
+
+def _row_of(entry: Dict[str, Any], node: Dict[str, Any]) -> Dict[str, Any]:
+    """Una riga di misura dal suo nodo: qualia, etichetta, valore, unità, e
+    gli elementi della riga (`row_element`: la classe e la parte di un
+    conteggio)."""
+    mark = _mark(node)
+    data = node.get("data") or {}
+    row: Dict[str, Any] = {}
+    if not mark.get("qualia_missing"):
+        row["qualia"] = data.get("property_type") or node.get("name")
+    if mark.get("label"):
+        row["label"] = mark["label"]
+    row["value"] = node.get("description") if node.get("description") not in (None, "") \
+        else data.get("value")
+    if data.get("units"):
+        row["unit"] = data["units"]
+    for path in row_element_paths(entry):
+        key = path.split(".", 1)[1]
+        if not _is_empty(data.get(key)):
+            row[key] = data[key]
+    return row
+
+
+def _natural_key(text: str) -> Tuple[Any, ...]:
+    return tuple((0, int(p)) if p.isdigit() else (1, p.casefold())
+                 for p in re.split(r"(\d+)", text) if p)
 
 
 def _typed(ftype: str, said: Any) -> Any:

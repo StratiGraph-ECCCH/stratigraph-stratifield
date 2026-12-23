@@ -627,6 +627,11 @@ input[type="date"], input[type="number"], time {
  * ancora italiani scritti nel codice (vedi il referto del 24 ottobre), e in una
  * riga RTL il loro punto finale andava in testa. */
 #scheda-says, .saysit { unicode-bidi: plaintext; }
+/* i sacchetti dell'unità (23 dicembre 2026): uno per record, un tocco lo apre */
+#scheda-says .records-line { display: block; margin-top: .35em; }
+#scheda-says .record-chip { margin: 0 .15em; padding: .1em .55em; border-radius: 999px;
+  border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; }
+#scheda-says .record-chip[aria-pressed="true"] { font-weight: 600; }
 
 /* ── IL RUOLO SI VEDE (25 ottobre) ───────────────────────────────────────────
  * Quello che la STANZA dice di chi è firmato (`GET /v1/room`), scritto sul

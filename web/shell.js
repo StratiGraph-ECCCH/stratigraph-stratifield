@@ -642,7 +642,8 @@ async function openScheda(id, su = null, lang = null) {
       // IL RITORNO (19 ottobre): i valori si RILEGGONO dal grafo, attraverso
       // la stessa ricetta che li ha scritti. Fino a ieri una scheda riaperta
       // mostrava solo il numero — e quello che il browser ricordava.
-      const reread = await refill(def, String(su.us), Boolean(su.lens));
+      const reread = await refill(def, String(su.us), Boolean(su.lens), "",
+                                  String(su.record || ""));
       if (reread && reread.other && !su.reread) {
         // l'unità dice di essere stata compilata con un'ALTRA definizione: si
         // riapre con quella, perché le sue caselle non sono queste
@@ -652,6 +653,7 @@ async function openScheda(id, su = null, lang = null) {
         says.hidden = false;
         says.textContent = reread.note;
       }
+      paintRecords(says, def.id, su, lang);
     } else {
       state.lens = null;
       state.nodeId = "";
@@ -692,7 +694,7 @@ async function openScheda(id, su = null, lang = null) {
  *  Torna `{other}` se l'unità dichiara un'altra definizione, `{note}` se c'è
  *  qualcosa da dire, `null` se il nodo non risponde (e allora la scheda si
  *  apre col solo numero, e lo si dice). */
-async function refill(def, us, lens = false, node = "") {
+async function refill(def, us, lens = false, node = "", record = "") {
   const seam = SG();
   state.lens = null;
   state.byId = Boolean(node && !us);
@@ -705,12 +707,16 @@ async function refill(def, us, lens = false, node = "") {
   state.authored = {};
   state.validated = new Set();
   state.loaded = new Set();
+  state.records = null;
   if (state.keyField) state.values[state.keyField] = us;
   let read;
   try {
     const path = `/v1/scheda/${encodeURIComponent(def.id)}/unita?`
       + (us ? `us=${encodeURIComponent(us)}` : `node=${encodeURIComponent(node)}`)
-      + (lens ? "&lente=1" : "");
+      + (lens ? "&lente=1" : "")
+      // UN SACCHETTO ALLA VOLTA (23 dicembre 2026): la scheda del sacchetto
+      // scrive un nodo per record, e `record` dice quale rileggere
+      + (record ? `&record=${encodeURIComponent(record)}` : "");
     // chi E DOVE, col token rinnovato: la strada firmata (`widgets.ask`)
     const answer = await ask(path, {});
     if (!answer.ok) {
@@ -724,6 +730,8 @@ async function refill(def, us, lens = false, node = "") {
   const withId = read.read_with && read.read_with.template;
   if (withId && withId !== def.id) return { other: withId };
   if (lens && read.lens) state.lens = read.lens;
+  // I SACCHETTI DELL'UNITÀ: quali ci sono, e quale si è riletto
+  state.records = read.records ? { all: read.records, chosen: read.record || "" } : null;
   for (const [key, value] of Object.entries(read.values || {})) {
     state.values[key] = value;
     state.loaded.add(key);
@@ -753,6 +761,41 @@ async function refill(def, us, lens = false, node = "") {
                      description_field: read.description_field || null };
   void loadReview();
   return read.note ? { note: read.note } : {};
+}
+
+/** I SACCHETTI DI QUESTA UNITÀ (23 dicembre 2026): una scheda che scrive un
+ *  oggetto per record ne rilegge uno alla volta. La riga li nomina tutti, e
+ *  un tocco riapre la scheda su quello; un numero nuovo nel CONTENITORE è un
+ *  sacchetto nuovo. */
+function paintRecords(says, id, su, lang) {
+  const recs = state.records;
+  if (!recs) return;
+  const [box, names] = Object.entries(recs.all || {})[0] || ["", []];
+  if (!box) return;
+  if (says.hidden) says.textContent = "";
+  for (const old of says.querySelectorAll(".records-line")) old.remove();
+  const line = document.createElement("span");
+  line.className = "records-line";
+  line.dataset.box = box;
+  if (!names.length) {
+    line.textContent = tr("scheda.records.none",
+      "This unit has no bag yet: the number in CONTAINER makes the first one.");
+  } else {
+    line.append(tr("scheda.records", "Bags of this unit:") + " ");
+    const shown = state.values[box] || "";
+    for (const name of names) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "record-chip";
+      b.textContent = name;
+      b.setAttribute("aria-pressed", String(name === shown));
+      b.addEventListener("click", () => openScheda(id, { ...su, record: name }, lang));
+      line.append(b, " ");
+    }
+    line.append(tr("scheda.records.new", "A new number in CONTAINER is a new bag."));
+  }
+  says.hidden = false;
+  says.append(line);
 }
 
 function markNav(id) {

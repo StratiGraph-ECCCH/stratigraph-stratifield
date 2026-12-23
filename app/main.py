@@ -1195,7 +1195,8 @@ def _della(found: Any, number: str) -> str:
 
 @v1.get("/scheda/{scheda_id}/unita", tags=["scheda"])
 def read_scheda(scheda_id: str, request: Request, us: str = "",
-                lente: bool = False, node: str = "") -> Dict[str, Any]:
+                lente: bool = False, node: str = "",
+                record: str = "") -> Dict[str, Any]:
     """IL RITORNO (audit B4): i valori di un'unità, riletti dal grafo.
 
     Dal nodo dell'unità nella sezione — la stanza, o il container locale —
@@ -1215,9 +1216,14 @@ def read_scheda(scheda_id: str, request: Request, us: str = "",
     questo — ma la risposta a «che cosa di questa unità sa dire la scheda X».
     `lens` dice con che cosa è stata scritta, quali caselle il grafo riempie e
     quali restano vuote.
+
+    **Una scheda che scrive un oggetto per record** (il sacchetto, E.D. 23
+    dicembre 2026) si rilegge con sé stessa, qualunque scheda abbia descritto
+    l'unità: `record` nomina il sacchetto (nome o id), senza è il primo, e
+    `records` dice quali sacchetti l'unità ha.
     """
     from . import scheda as schede
-    from .operazioni import MARK, OperazioniError, values_from_graph
+    from .operazioni import MARK, OperazioniError, record_field, values_from_graph
     from .tools import unit_id_for
 
     scope = _scope(request)            # firma valida, o 401 dall'autenticatore
@@ -1258,8 +1264,8 @@ def read_scheda(scheda_id: str, request: Request, us: str = "",
     unit_id = str(unit["id"]) if unit else unit_id_for(number)
     declared = ((unit or {}).get("data") or {}).get(MARK) or {}
     read_with, note = asked, ""
-    if lente:
-        pass                           # si legge con quella chiesta: è la lente
+    if lente or record_field(asked):
+        pass                           # la lente, o il record: con quella chiesta
     elif isinstance(declared, dict) and declared.get("template") and not declared.get("stub"):
         if (declared.get("template"), declared.get("version")) != (asked.id, asked.version):
             other = schede.find(str(declared["template"]),
@@ -1274,7 +1280,8 @@ def read_scheda(scheda_id: str, request: Request, us: str = "",
                         f"{declared.get('version') or ''}, che questo nodo non "
                         f"serve: riletta con «{asked.id}» {asked.version}")
     try:
-        read = values_from_graph(read_with, section, unit_id, lens=lente)
+        read = values_from_graph(read_with, section, unit_id, lens=lente,
+                                 record=(record or "").strip())
     except OperazioniError as problem:
         raise HTTPException(status_code=404, detail=str(problem)) from None
     unread = read.pop("unread", [])

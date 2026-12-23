@@ -1,0 +1,583 @@
+{
+  "format": "stratigraph-templates/compiled-definition",
+  "format_version": "1",
+  "header": {
+    "id": "em-sacchetto-campo-2026",
+    "version": "1.2.0",
+    "standard": {
+      "authority": "Extended Matrix",
+      "code": "TMA-CAMPO",
+      "version": "2026",
+      "kind": "field_model",
+      "title": {
+        "it": "Sacchetto — conteggio dei reperti di un'unità per sacchetto (logica ICCD TMA)",
+        "en": "Bag — finds of a unit counted by bag (the logic of ICCD TMA)"
+      },
+      "license": "CC BY 4.0",
+      "attribution": "Extended Matrix — StratiGraph WP3, CNR-ISPC; logica derivata dalla normativa ICCD TMA (MiC — ICCD)",
+      "source": "Logica della Tabella Materiali ICCD (TMA) ridotta al campo; frasario T7.3 (A31, A33); decisioni di E.D. del 15 dic 2026 (MICRO-DM1) e del 23 dic 2026 (il sacchetto è un nodo, FindsBagNode)",
+      "invented": false
+    },
+    "source_language": "it",
+    "languages": [
+      "it",
+      "en"
+    ],
+    "vocabularies": [
+      {
+        "id": "em-find-class",
+        "authority": "Extended Matrix",
+        "status": "resolvable",
+        "origin": "originated",
+        "version": "0.1.0",
+        "uri": "https://w3id.org/extendedmatrix/vocab/find-class/",
+        "license": "CC BY 4.0"
+      },
+      {
+        "id": "em-find-part",
+        "authority": "Extended Matrix",
+        "status": "resolvable",
+        "origin": "originated",
+        "version": "0.1.0",
+        "uri": "https://w3id.org/extendedmatrix/vocab/find-part/",
+        "license": "CC BY 4.0"
+      },
+      {
+        "id": "em-place-level",
+        "authority": "Extended Matrix",
+        "status": "resolvable",
+        "origin": "originated",
+        "version": "0.1.0",
+        "uri": "https://w3id.org/extendedmatrix/vocab/place-level/",
+        "license": "CC BY 4.0"
+      }
+    ],
+    "digest": "sha256:7113b9c7057adf5b359f2ee0c5c232a6ad5fb18b6a310f73f4a2c516e4b8f6cd",
+    "datamodel": {
+      "nodes": "1.6.85",
+      "node_registry": "1.6.85",
+      "connections": "1.6.81",
+      "visual_rules": "1.6.76",
+      "qualia": "1.6.36",
+      "translations": "1.42",
+      "digest": "sha256:0333cc524e55a2f74e70ddaf101005c602fba11153f107236c1c6ca9642bf9ac",
+      "files": {
+        "nodes": {
+          "digest": "sha256:389d88e3a33d870d94e19bcfc479be5c8b1a414c6dbb6155fd36fad64a390248",
+          "version": "1.6.85"
+        },
+        "node_registry": {
+          "digest": "sha256:84774a25e4b2bb72f532f98d42a2dc88900e32d18906de9b6a21ff0c995064f9",
+          "version": "1.6.85"
+        },
+        "connections": {
+          "digest": "sha256:3deba16b0b22d52d746a3f61b0af4ee98e58ba9495d5ab4a1f06e1811e1d2952",
+          "version": "1.6.81"
+        },
+        "qualia": {
+          "digest": "sha256:b9248b31e78fcebafcbdf641152b666497f8756df414bfb9aaaa102f1204bc28",
+          "version": "1.6.36"
+        }
+      },
+      "em_ttl": "1.6.46",
+      "s3dgraphy": "1.6.0.dev233",
+      "taken_from": {
+        "git_commit": "ac3c20896132fee32e7f0d551fb55d9f96b94f65",
+        "git_dirty": false
+      },
+      "snapshot": "registry/s3dgraphy-snapshot.json"
+    },
+    "compiled_by": {
+      "name": "stratigraph-templates",
+      "version": "0.1.0"
+    }
+  },
+  "visual": {
+    "identity": {
+      "human_key": [
+        "localita",
+        "area",
+        "us"
+      ],
+      "pattern": "US {us} — {area} ({localita})",
+      "unit_field": "us",
+      "uid": {
+        "policy": "minted_by_creator",
+        "opaque": true,
+        "display": "on_request",
+        "derive_from_human_key": false
+      },
+      "deduplication": "by_human_key_in_context"
+    },
+    "provenance": {
+      "per_field": true,
+      "authors": [
+        "human",
+        "ai"
+      ],
+      "states": [
+        "asserted",
+        "ai_drafted",
+        "human_validated"
+      ],
+      "clock": "s3dgraphy_crdt_field_clock"
+    },
+    "paragraphs": [
+      {
+        "id": "unita",
+        "labels": {
+          "it": "Unità",
+          "en": "Unit"
+        },
+        "fields": [
+          "us",
+          "localita",
+          "area"
+        ]
+      },
+      {
+        "id": "contenitore",
+        "labels": {
+          "it": "Contenitore",
+          "en": "Container"
+        },
+        "fields": [
+          "contenitore"
+        ]
+      },
+      {
+        "id": "conteggi",
+        "labels": {
+          "it": "Conteggi",
+          "en": "Counts"
+        },
+        "fields": [
+          "conteggi",
+          "osservazioni"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "id": "us",
+        "paragraph": "unita",
+        "type": "identifier",
+        "required": true,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "US",
+          "en": "SU"
+        }
+      },
+      {
+        "id": "localita",
+        "paragraph": "unita",
+        "type": "text",
+        "required": true,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "LOCALITÀ",
+          "en": "LOCALITY"
+        }
+      },
+      {
+        "id": "area",
+        "paragraph": "unita",
+        "type": "text",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "AREA/EDIFICIO/STRUTTURA",
+          "en": "AREA / BUILDING / STRUCTURE"
+        }
+      },
+      {
+        "id": "contenitore",
+        "paragraph": "contenitore",
+        "type": "text",
+        "required": true,
+        "repeatable": false,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "CONTENITORE (SACCHETTO)",
+          "en": "CONTAINER (BAG)"
+        }
+      },
+      {
+        "id": "conteggi",
+        "paragraph": "conteggi",
+        "type": "quantity_list",
+        "required": false,
+        "repeatable": true,
+        "recorded_in": "trench",
+        "labels": {
+          "it": "CONTEGGI",
+          "en": "COUNTS"
+        },
+        "row_elements": {
+          "find_class": {
+            "scheme": "em-find-class"
+          },
+          "find_part": {
+            "scheme": "em-find-part"
+          }
+        }
+      },
+      {
+        "id": "osservazioni",
+        "paragraph": "conteggi",
+        "type": "longtext",
+        "required": false,
+        "repeatable": false,
+        "recorded_in": "lab",
+        "labels": {
+          "it": "OSSERVAZIONI",
+          "en": "OBSERVATIONS"
+        }
+      }
+    ],
+    "sheet": null,
+    "notes": {}
+  },
+  "recipe": {
+    "operations": [
+      "add_node",
+      "update_field",
+      "remove_node",
+      "add_edge",
+      "remove_edge"
+    ],
+    "unit": {
+      "resolve": {
+        "$unit": {
+          "find": {
+            "human_key": [
+              "localita",
+              "area",
+              "us"
+            ],
+            "rule": "by_human_key_in_context"
+          },
+          "create": true
+        }
+      },
+      "steps": [
+        {
+          "emit": {
+            "op": "add_node",
+            "node": {
+              "id": "$unit",
+              "node_type": "$unit.node_type",
+              "name": "$unit.name"
+            }
+          },
+          "when": "created"
+        }
+      ],
+      "name": {
+        "pattern": "US {us} — {area} ({localita})",
+        "unit_field": "us"
+      },
+      "node_type": {
+        "decided_by": null,
+        "table": {},
+        "when_empty": "not decided by the definition",
+        "note": "decided when the unit is CREATED: update_field addresses name, description and data.* only, so an existing unit's node_type cannot be changed by an operation of this vocabulary"
+      }
+    },
+    "fields": {
+      "us": {
+        "verdict": "identity",
+        "steps": [],
+        "names": "$unit",
+        "designator": true
+      },
+      "localita": {
+        "verdict": "node",
+        "each": false,
+        "resolve": {
+          "$node": {
+            "find": {
+              "node_type": "LocationNodeGroup",
+              "name": "$value",
+              "data": {
+                "kind": "toponym",
+                "level": "sito"
+              }
+            },
+            "create": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$node",
+                "node_type": "LocationNodeGroup",
+                "name": "$value",
+                "data": {
+                  "kind": "toponym",
+                  "level": "sito"
+                }
+              }
+            },
+            "when": "created"
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "is_in_location",
+              "source": "$unit",
+              "target": "$node"
+            }
+          }
+        ],
+        "node": {
+          "class": "LocationNodeGroup",
+          "node_type": "LocationNodeGroup"
+        },
+        "edge": {
+          "canonical": true,
+          "symmetric": false,
+          "reverse": "includes_location",
+          "rdf": {
+            "predicate": "http://www.cidoc-crm.org/cidoc-crm/P53_has_former_or_current_location",
+            "subject": "source"
+          }
+        },
+        "where": {
+          "kind": "toponym",
+          "level": "sito"
+        }
+      },
+      "area": {
+        "verdict": "node",
+        "each": false,
+        "resolve": {
+          "$node": {
+            "find": {
+              "node_type": "LocationNodeGroup",
+              "name": "$value",
+              "data": {
+                "kind": "study",
+                "level": "area"
+              }
+            },
+            "create": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$node",
+                "node_type": "LocationNodeGroup",
+                "name": "$value",
+                "data": {
+                  "kind": "study",
+                  "level": "area"
+                }
+              }
+            },
+            "when": "created"
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "is_in_location",
+              "source": "$unit",
+              "target": "$node"
+            }
+          }
+        ],
+        "node": {
+          "class": "LocationNodeGroup",
+          "node_type": "LocationNodeGroup"
+        },
+        "edge": {
+          "canonical": true,
+          "symmetric": false,
+          "reverse": "includes_location",
+          "rdf": {
+            "predicate": "http://www.cidoc-crm.org/cidoc-crm/P53_has_former_or_current_location",
+            "subject": "source"
+          }
+        },
+        "where": {
+          "kind": "study",
+          "level": "area"
+        }
+      },
+      "contenitore": {
+        "verdict": "node",
+        "each": false,
+        "resolve": {
+          "$node": {
+            "find": {
+              "node_type": "finds_bag",
+              "name": "$value",
+              "among": {
+                "edge_type": "collected_from",
+                "source": "$node",
+                "target": "$unit"
+              }
+            },
+            "create": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$node",
+                "node_type": "finds_bag",
+                "name": "$value"
+              }
+            },
+            "when": "created"
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "collected_from",
+              "source": "$node",
+              "target": "$unit"
+            }
+          }
+        ],
+        "node": {
+          "class": "FindsBagNode",
+          "node_type": "finds_bag"
+        },
+        "edge": {
+          "canonical": true,
+          "symmetric": false,
+          "reverse": "filled_bag",
+          "rdf": {
+            "extension": "https://w3id.org/em/ontology#collectedFrom",
+            "subject": "source"
+          }
+        },
+        "among": {
+          "edge_type": "collected_from",
+          "of": "self"
+        },
+        "per_record": true
+      },
+      "conteggi": {
+        "verdict": "property",
+        "each": true,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "$item.qualia",
+                "description": "$item.value",
+                "data": {
+                  "property_type": "$item.qualia",
+                  "units": "$item.unit",
+                  "find_class": "$item.find_class",
+                  "find_part": "$item.find_part"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$field.contenitore.node",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "per_item_from": "$item.qualia",
+          "box": "finds_count",
+          "accepts": [
+            "finds_count"
+          ],
+          "row_element": {
+            "find_class": {
+              "scheme": "em-find-class",
+              "em_json": "data.find_class",
+              "from": "$item.find_class"
+            },
+            "find_part": {
+              "scheme": "em-find-part",
+              "em_json": "data.find_part",
+              "from": "$item.find_part"
+            }
+          }
+        },
+        "defaults": {
+          "$item.qualia": "finds_count"
+        },
+        "after": [
+          "contenitore"
+        ]
+      },
+      "osservazioni": {
+        "verdict": "property",
+        "each": false,
+        "resolve": {
+          "$prop": {
+            "mint": true
+          }
+        },
+        "steps": [
+          {
+            "emit": {
+              "op": "add_node",
+              "node": {
+                "id": "$prop",
+                "node_type": "property",
+                "name": "observations",
+                "description": "$value",
+                "data": {
+                  "property_type": "observations"
+                }
+              }
+            }
+          },
+          {
+            "emit": {
+              "op": "add_edge",
+              "edge_type": "has_property",
+              "source": "$field.contenitore.node",
+              "target": "$prop"
+            }
+          }
+        ],
+        "property": {
+          "property_type": "observations",
+          "registered_qualia": false
+        },
+        "after": [
+          "contenitore"
+        ]
+      }
+    },
+    "anchors": {},
+    "open": [
+      {
+        "field": "",
+        "what": "no field has verdict 'node_type': the definition does not say which node type the unit is, so the creator has to"
+      }
+    ]
+  }
+}

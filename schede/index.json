@@ -132,9 +132,26 @@
             "em_ttl": "1.6.46",
             "digest": "sha256:0333cc524e55a2f74e70ddaf101005c602fba11153f107236c1c6ca9642bf9ac"
           }
+        },
+        "1.1.0": {
+          "path": "em-reperto-campo-2026/1.1.0.json",
+          "digest": "sha256:139da0cebfcdd2ac5f574c5b9c2e9c00de14956ab5df68cbcf5433f90840e0e8",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "RA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.85",
+            "connections": "1.6.81",
+            "qualia": "1.6.36",
+            "em_ttl": "1.6.46",
+            "digest": "sha256:0333cc524e55a2f74e70ddaf101005c602fba11153f107236c1c6ca9642bf9ac"
+          }
         }
       },
-      "latest": "1.0.1"
+      "latest": "1.1.0"
     },
     "em-sacchetto-campo-2026": {
       "versions": {
@@ -171,9 +188,26 @@
             "em_ttl": "1.6.46",
             "digest": "sha256:0333cc524e55a2f74e70ddaf101005c602fba11153f107236c1c6ca9642bf9ac"
           }
+        },
+        "1.2.0": {
+          "path": "em-sacchetto-campo-2026/1.2.0.json",
+          "digest": "sha256:7113b9c7057adf5b359f2ee0c5c232a6ad5fb18b6a310f73f4a2c516e4b8f6cd",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "TMA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.85",
+            "connections": "1.6.81",
+            "qualia": "1.6.36",
+            "em_ttl": "1.6.46",
+            "digest": "sha256:0333cc524e55a2f74e70ddaf101005c602fba11153f107236c1c6ca9642bf9ac"
+          }
         }
       },
-      "latest": "1.1.0"
+      "latest": "1.2.0"
     },
     "es-ue-demo-2026": {
       "versions": {
