@@ -59,6 +59,72 @@ def _pagina(p, base):
     return browser, page
 
 
+def test_L_ELENCO_SI_AGGIORNA_RIGA_PER_RIGA_e_non_rinasce(served):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser, page = _pagina(p, served)
+        try:
+            detto = page.evaluate("""async () => {
+              const m = window.__room, t = window.SG.t;
+              const host = document.createElement("div");
+              document.body.append(host);
+              await m.fillRooms(host, { room: "saggio" }, t, () => {});
+              const prima = [...host.children];
+              const nomi1 = prima.map((b) => b.dataset.room);
+              await m.fillRooms(host, { room: "saggio" }, t, () => {});
+              const stesse = [...host.children].every((b, i) => b === prima[i]);
+              // cambia solo il ruolo di una stanza: la riga resta lo stesso nodo
+              window.__stanze = [{ room: "podere", title: "Podere Sette", role: "viewer" },
+                                 { room: "saggio", title: "Saggio B", role: "editor" }];
+              await m.fillRooms(host, { room: "saggio" }, t, () => {});
+              const podere = host.querySelector('[data-room="podere"]');
+              const ruolo = podere.children[1].textContent;
+              // un'altra stanza diventa quella dove scrivi: si sposta, non rinasce
+              await m.fillRooms(host, { room: "podere" }, t, () => {});
+              return { nomi1, stesse, ruolo,
+                       stessoNodo: host.querySelector('[data-room="podere"]') === podere,
+                       ordine: [...host.children].map((b) => b.dataset.room),
+                       corrente: host.querySelector('[aria-current="true"]').dataset.room };
+            }""")
+        finally:
+            browser.close()
+    assert detto["nomi1"] == ["saggio", "podere"]
+    assert detto["stesse"] is True
+    assert detto["ruolo"] == "viewer"          # il t() finto non la traduce
+    assert detto["stessoNodo"] is True
+    assert detto["ordine"] == ["podere", "saggio"] and detto["corrente"] == "podere"
+
+
+def test_IL_PANNELLO_NON_SI_RIDISEGNA_A_OGNI_BATTITO(served):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser, page = _pagina(p, served)
+        try:
+            detto = page.evaluate("""async () => {
+              const m = window.__room;
+              const host = document.getElementById("nav-room");
+              const salute = { writes_to: "room podere at https://srv.test" };
+              const stato = { room: "podere", server: "https://srv.test", role: "owner" };
+              m.paintPanel(host, salute, stato);
+              await new Promise((r) => setTimeout(r, 50));
+              const riga = host.querySelector('[data-room="podere"]');
+              const figli = [...host.children];
+              for (let i = 0; i < 5; i++) {                 // cinque battiti
+                m.paintPanel(host, salute, stato);
+                await new Promise((r) => setTimeout(r, 20));
+              }
+              return { righe: host.querySelectorAll(".room-item").length,
+                       stessaRiga: host.querySelector('[data-room="podere"]') === riga,
+                       stessiFigli: [...host.children].every((c, i) => c === figli[i]),
+                       chieste: window.__chieste };
+            }""")
+        finally:
+            browser.close()
+    assert detto["righe"] == 2
+    assert detto["stessaRiga"] is True and detto["stessiFigli"] is True
+    assert detto["chieste"] >= 2          # l'elenco si rilegge, ma non rinasce
+
+
 def test_SCELTA_LA_STANZA_IL_PANNELLO_SI_CHIUDE(served):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:

@@ -187,6 +187,26 @@ export function paintHeader(health, access) {
 
 /* ── la colonna ───────────────────────────────────────────────────────────── */
 
+/* L'ELENCO DELLE STANZE SI DISEGNA UNA VOLTA (23 dicembre 2026, prova in
+ * Chrome): il pannello si ridisegnava a ogni battito, e con lui l'elenco — i
+ * riferimenti alle righe cambiavano fra un istante e l'altro, e su un telefono
+ * lento un tocco poteva cadere sulla riga sbagliata, o su nessuna. Adesso il
+ * pannello si ridisegna solo quando quello che dice cambia (`panelKey`), e
+ * l'elenco è un solo elemento per pagina, riconciliato per chiave (la stanza)
+ * da `fillRooms`: una riga che non cambia resta lo stesso nodo. */
+let elencoStanze = null;
+
+/** Ciò che il pannello dice, in una chiave: se non cambia, non si ridisegna.
+ *  Pura. */
+export function panelKey(health, stato, signed, t) {
+  const s = stato || {};
+  const ultima = s.last_delivery || {};
+  return JSON.stringify([headline(health, t, stato), s.pending || 0, s.pending_refused || "",
+                         ultima.count || 0, ultima.hhmm || "", leftBehind(health, t),
+                         Boolean(signed), s.room || "", s.server || "", s.role || "",
+                         (health && health.server_hint) || ""]);
+}
+
 /** Chiudi la scelta della stanza (`#room-pop`). */
 function closePop() {
   const pop = $("room-pop");
@@ -196,6 +216,13 @@ function closePop() {
 
 export function paintPanel(host, health, stato) {
   const t = SG().t;
+  const chiave = panelKey(health, stato, SG().signed, t);
+  if (host.dataset.painted === chiave && elencoStanze && host.contains(elencoStanze)) {
+    // NIENTE DI NUOVO DA DIRE: solo l'elenco si rilegge, riga per riga
+    void fillRooms(elencoStanze, stato, t, elencoStanze.onPick);
+    return;
+  }
+  host.dataset.painted = chiave;
   host.textContent = "";
 
   const dove = document.createElement("p");
@@ -219,6 +246,8 @@ export function paintPanel(host, health, stato) {
       manda.disabled = true;
       manda.textContent = t("f.delivering");
       $("room-says").textContent = await deliver(t);
+      manda.disabled = false;
+      manda.textContent = t("f.deliver_now");
       await refresh(host, health);
     });
     host.append(coda, manda);
@@ -259,13 +288,16 @@ export function paintPanel(host, health, stato) {
   const titolo = document.createElement("p");
   titolo.className = "room-mine-title";
   titolo.textContent = t("room.mine");
-  const elenco = document.createElement("div");
-  elenco.id = "room-list";
-  elenco.className = "room-list";
-  const leggo = document.createElement("p");
-  leggo.className = "hint";
-  leggo.textContent = t("room.reading");
-  elenco.append(leggo);
+  if (!elencoStanze) {
+    elencoStanze = document.createElement("div");
+    elencoStanze.id = "room-list";
+    elencoStanze.className = "room-list";
+    const leggo = document.createElement("p");
+    leggo.className = "hint";
+    leggo.textContent = t("room.reading");
+    elencoStanze.append(leggo);
+  }
+  const elenco = elencoStanze;
   host.append(titolo, elenco);
   // SCELTA LA STANZA, IL PANNELLO SI CHIUDE (23 dicembre 2026, prova in
   // Chrome: restava aperto finché non si premeva Esc o si toccava fuori).
@@ -332,25 +364,46 @@ function roleName(role, t) {
   return detto === "rolename." + role ? role : detto;
 }
 
-/** Chiede al nodo le stanze di chi è firmato e le disegna come voci. */
+/** Una frase al posto dell'elenco, se non è già quella. */
+function sayInList(host, testo) {
+  if (host.saidInList === testo) return;
+  host.saidInList = testo;
+  host.replaceChildren(Object.assign(document.createElement("p"), {
+    className: "hint", textContent: testo }));
+}
+
+/** Le righe dell'elenco, nell'ordine in cui si mostrano: quella dove scrivi
+ *  per prima. Pura: `[{key, name, role, current}]`. */
+export function roomRows(stanze, qui, t) {
+  const ordinate = (stanze || []).filter((r) => r.room === qui)
+    .concat((stanze || []).filter((r) => r.room !== qui));
+  return ordinate.map((r) => ({ key: String(r.room), name: String(r.title || r.room),
+                                role: r.room === qui ? t("room.current") : roleName(r.role, t),
+                                current: r.room === qui }));
+}
+
+/** Chiede al nodo le stanze di chi è firmato e le disegna come voci.
+ *
+ *  RICONCILIATE PER CHIAVE (23 dicembre 2026): una riga per stanza, trovata
+ *  per `data-room`; si cambia solo il testo che è cambiato e si sposta solo
+ *  la riga fuori posto. Un tocco colpisce la riga che si vede. `onPick` si
+ *  legge al momento del tocco (`host.onPick`), così la riga non lo deve
+ *  ricevere di nuovo. */
 export async function fillRooms(host, stato, t, onPick) {
   const seam = SG();
+  host.onPick = onPick;
   // SENZA FIRMA non si chiede: sarebbe un 401 ogni venti secondi
-  if (!seam.signed) { host.replaceChildren(); return; }
+  if (!seam.signed) { host.saidInList = ""; host.replaceChildren(); return; }
   let letto;
   try {
     const risposta = await seam.request("/v1/rooms", {});
     letto = await risposta.json().catch(() => ({}));
     if (!risposta.ok) {
-      host.replaceChildren(Object.assign(document.createElement("p"), {
-        className: "hint",
-        textContent: t("room.cannotList", { why: letto.detail || risposta.status }),
-      }));
+      sayInList(host, t("room.cannotList", { why: letto.detail || risposta.status }));
       return;
     }
   } catch {
-    host.replaceChildren(Object.assign(document.createElement("p"), {
-      className: "hint", textContent: t("room.unreachable") }));
+    sayInList(host, t("room.unreachable"));
     return;
   }
   const stanze = letto.rooms || [];
@@ -359,37 +412,41 @@ export async function fillRooms(host, stato, t, onPick) {
   // `{"server": "", "rooms": []}`, e la pagina diceva «non hai ancora un ruolo
   // in nessuna stanza di questo server» a chi era proprietario di una stanza.
   // Qui si dice che cosa manca — il server — e come si entra: dal link.
-  if (!stanze.length && !letto.server) {
-    host.replaceChildren(Object.assign(document.createElement("p"), {
-      className: "hint", textContent: t("room.noServer") }));
-    return;
+  if (!stanze.length && !letto.server) { sayInList(host, t("room.noServer")); return; }
+  if (!stanze.length) { sayInList(host, t("room.none")); return; }
+  host.saidInList = "";
+  const righe = roomRows(stanze, stato && stato.room, t);
+  const vuole = new Set(righe.map((r) => r.key));
+  const ci = new Map();
+  for (const figlio of [...host.children]) {
+    const k = figlio.dataset && figlio.dataset.room;
+    if (k && vuole.has(k) && !ci.has(k)) ci.set(k, figlio);
+    else figlio.remove();
   }
-  if (!stanze.length) {
-    host.replaceChildren(Object.assign(document.createElement("p"), {
-      className: "hint", textContent: t("room.none") }));
-    return;
-  }
-  const qui = stato && stato.room;
-  // QUELLA DOVE SCRIVI PER PRIMA: è la riga che si cerca con l'occhio
-  const ordinate = stanze.filter((r) => r.room === qui)
-    .concat(stanze.filter((r) => r.room !== qui));
-  host.replaceChildren(...ordinate.map((r) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "navitem room-item";
-    b.dataset.room = r.room;
-    const nome = document.createElement("span");
-    nome.className = "room-item-name";
-    nome.textContent = r.title || r.room;
-    const ruolo = document.createElement("span");
-    ruolo.className = "count";
-    ruolo.textContent = r.room === qui
-      ? t("room.current") : roleName(r.role, t);
-    b.append(nome, ruolo);
-    if (r.room === qui) b.setAttribute("aria-current", "true");
-    b.addEventListener("click", () => onPick({ room: r.room, server: letto.server }));
-    return b;
-  }));
+  righe.forEach((r, i) => {
+    let b = ci.get(r.key);
+    if (!b) {
+      b = document.createElement("button");
+      b.type = "button";
+      b.className = "navitem room-item";
+      b.dataset.room = r.key;
+      const nome = document.createElement("span");
+      nome.className = "room-item-name";
+      const ruolo = document.createElement("span");
+      ruolo.className = "count";
+      b.append(nome, ruolo);
+      b.addEventListener("click", () => {
+        if (host.onPick) host.onPick({ room: b.dataset.room, server: b.dataset.server || "" });
+      });
+    }
+    b.dataset.server = String(letto.server || "");
+    const [nome, ruolo] = b.children;
+    if (nome.textContent !== r.name) nome.textContent = r.name;
+    if (ruolo.textContent !== r.role) ruolo.textContent = r.role;
+    if (r.current) { if (b.getAttribute("aria-current") !== "true") b.setAttribute("aria-current", "true"); }
+    else if (b.hasAttribute("aria-current")) b.removeAttribute("aria-current");
+    if (host.children[i] !== b) host.insertBefore(b, host.children[i] || null);
+  });
 }
 
 /** Prova la porta per chi è firmato; se si apre, il posto si ricorda QUI.
