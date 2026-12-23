@@ -338,3 +338,116 @@ def test_UNA_SERIE_SI_SCATTA_SI_CHIUDE_E_RIPRENDE_DOPO_UN_BUCO(served, tmp_path)
     assert len(set(scatti)) == 3
     #: entrata nella stanza, gli scatti lasciano il telefono
     assert restano == 0
+
+
+# ── 4 · i marker: nome e coordinate facoltative, nella forma di `GCPSetIn` ──
+
+def test_I_MARKER_STANNO_NELL_ACQUISIZIONE_COME_UN_GCPSET(node):
+    writer, registry, _ = node
+    raw = _jpeg(b"m" * 20)
+    _deposita(registry, raw)
+    esito = _chiudi(registry, [{"sha256": _sha(raw)}], markers=[
+        {"name": "M1", "x": "2310045,12", "y": "4651022.5", "z": "112.3"},
+        {"name": "M2", "x": 1, "y": 2, "z": 3},
+        {"name": "M3"},
+        {"name": "  "},
+        {"name": "M1", "x": 9, "y": 9, "z": 9}], crs="EPSG:6875")
+    assert esito.ok, esito.message
+    nodi, _ = _vivi(writer)
+    gcps = nodi[esito.data["acquisition_id"]]["data"]["gcps"]
+    assert gcps["crs"] == "EPSG:6875"
+    assert gcps["name"] == "Marker della serie"
+    assert gcps["points"] == [
+        {"id": "M1", "world": [2310045.12, 4651022.5, 112.3], "observations": []},
+        {"id": "M2", "world": [1.0, 2.0, 3.0], "observations": []},
+        {"id": "M3", "world": [], "observations": []}]
+    #: la forma è quella di `GCPSetIn` del server (stratigraph-server/app/main.py):
+    #: `points[{id, world: [float], observations: [], uncertainty?}]`, `crs`,
+    #: `id`, `name` — e nient'altro
+    assert set(gcps) <= {"points", "crs", "id", "name"}
+    for punto in gcps["points"]:
+        assert set(punto) <= {"id", "world", "observations", "uncertainty"}
+        assert all(isinstance(v, float) for v in punto["world"])
+
+
+def test_SENZA_CRS_I_MARKER_SONO_IN_GRIGLIA_LOCALE(node):
+    from app.serie import gcps_of
+    locale = gcps_of([{"name": "A", "x": 0, "y": 0, "z": 0}], "")
+    assert locale["crs"] is None
+    assert gcps_of([], "EPSG:32633") is None
+
+
+@needs_node
+def test_LA_RIGA_DEI_MARKER():
+    detto = sorgenti.esegui("""
+globalThis.indexedDB = {};
+const m = await import("./web/serie.js");
+const t = (k, v) => v ? `${k} ${JSON.stringify(v)}` : k;
+console.log(JSON.stringify({
+  due: m.markersLine([{ name: "M1", x: "1", y: "2,5", z: "3" }, { name: "M2" }], "EPSG:6875", t),
+  locale: m.markersLine([{ name: "M1", x: 0, y: 0, z: 0 }], "", t),
+  nessuno: m.markersLine([], "", t),
+  meta: m.hasCoords({ x: "1", y: "", z: "3" }) }));
+""")
+    assert detto["due"] == 'serie.markers.count {"n":2,"coords":1} · EPSG:6875'
+    assert detto["locale"] == 'serie.markers.count {"n":1,"coords":1} · serie.markers.local'
+    assert detto["nessuno"] == "" and detto["meta"] is False
+
+
+def test_I_MARKER_SI_ANNOTANO_NELLA_SERIE_E_PARTONO_CON_LEI(served, tmp_path):
+    from playwright.sync_api import sync_playwright
+    from tests.test_la_cache_e_sempre_fresca import _until
+    from tests.test_la_porta_di_servizio_si_chiude import _chrome, fake_jwt
+
+    OUT = Path(SCHERMATE) if SCHERMATE else tmp_path
+    OUT.mkdir(parents=True, exist_ok=True)
+    chiusure = []
+
+    def chiudi(route):
+        chiusure.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+            "ok": True, "message": "Serie consegnata: 1 scatti, US 10.",
+            "data": {"acquisition_id": "acq-2", "count": 1}}))
+
+    with sync_playwright() as p:
+        browser = _chrome(p)
+        context = browser.new_context(service_workers="block",
+                                      viewport={"width": 390, "height": 844}, has_touch=True)
+        page = context.new_page()
+        page.route("**/v1/room/units", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=json.dumps({"units": UNITA})))
+        page.route("**/v1/serie/scatto", lambda r: r.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps({"ok": True, "data": {}})))
+        page.route("**/v1/serie", chiudi)
+        page.goto(served + "?token=" + fake_jwt(ORCID) + "#foto")
+        _until(page, "() => Boolean(window.SG && window.SG.signed)")
+        _until(page, "() => Boolean(document.querySelector('#photos-sec .fld-serie'))", timeout=10)
+        page.click("#photos-sec .fld-serie")
+        _until(page, "() => document.querySelectorAll('.serie-unit').length === 2", timeout=5)
+        page.click(".serie-unit:nth-child(1)")
+        page.click(".serie-open")
+        _until(page, "() => Boolean(document.querySelector('.serie-cam'))", timeout=5)
+        page.set_input_files(".serie-cam input[type=file]", [_jpg(7)])
+        page.click(".serie-marker")
+        page.fill(".serie-m-crs", "EPSG:6875")
+        page.fill(".serie-m-name", "M1")
+        page.fill(".serie-m-x", "2310045.12")
+        page.fill(".serie-m-y", "4651022.5")
+        page.fill(".serie-m-z", "112.3")
+        page.click(".serie-m-add")
+        page.fill(".serie-m-name", "M2")
+        page.click(".serie-m-add")
+        _until(page, "() => document.querySelectorAll('.serie-markers li').length === 2", timeout=5)
+        page.screenshot(path=str(OUT / "5-marker-della-serie.png"))
+        page.click(".serie-m-done")
+        _until(page, "() => document.querySelector('.serie-mline').textContent !== ''", timeout=5)
+        riga = page.inner_text(".serie-mline")
+        page.click(".serie-close")
+        _until(page, "() => !document.querySelector('.serie-cam')", timeout=8)
+        browser.close()
+    assert riga == "2 marker, 1 con coordinate · EPSG:6875"
+    assert chiusure and chiusure[0]["crs"] == "EPSG:6875"
+    assert chiusure[0]["markers"] == [
+        {"name": "M1", "x": "2310045.12", "y": "4651022.5", "z": "112.3"},
+        {"name": "M2", "x": "", "y": "", "z": ""}]

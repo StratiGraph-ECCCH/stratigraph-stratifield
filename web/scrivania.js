@@ -548,7 +548,8 @@ export function mount(shell) {
         const stato = s.closed ? t("serie.state.delivering") : t("serie.state.open");
         row.append(el("div", { class: "serie-main" },
           el("b", { text: s.name || t("serie.unnamed") }),
-          el("span", { class: "serie-meta", text: [s.subjects.map((u) => u.name).join(", "), stato]
+          el("span", { class: "serie-meta", text: [s.subjects.map((u) => u.name).join(", "), stato,
+                                                   serie.markersLine(s.markers, s.crs, t)]
             .filter(Boolean).join(" · ") }),
           s.said ? el("span", { class: "serie-said hint", text: s.said }) : null));
         const conta = el("span", { class: "serie-n" });

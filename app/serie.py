@@ -260,5 +260,56 @@ def make_close_series(graph_writer, asset_store) -> ToolDescriptor:
 
 
 def _extra_metadata(slots: Dict[str, Any]) -> Dict[str, Any]:
-    """Quello che la serie porta oltre agli scatti e alle US."""
-    return {}
+    """Quello che la serie porta oltre agli scatti e alle US: i marker."""
+    gcps = gcps_of(slots.get("markers") or [], slots.get("crs"))
+    return {GCPS_KEY: gcps} if gcps else {}
+
+
+# ── I MARKER (punto 4) ──────────────────────────────────────────────────────
+#
+# Sul telefono un marker è un NOME e, se si sanno, tre COORDINATE in un CRS
+# dichiarato — o in una griglia locale di cantiere (CRS assente). I punti sulle
+# foto (`observations`, immagine e pixel) si segnano alla scrivania: dal
+# telefono partono vuoti.
+#
+# La forma è quella che il server sa leggere, `GCPSetIn`
+# (stratigraph-server/app/main.py): `{id, name, crs, points: [{id, world:
+# [x, y, z], observations: [...]}]}`. Un marker senza coordinate ha `world: []`
+# — `GCPSetIn` lo legge, e chi chiede la ricostruzione lo lascia fuori
+# (`engine_gcps`): un punto senza coordinate non controlla niente
+# (`s3dgraphy.api.gcp_set` lo rifiuta).
+
+#: Dove stanno i marker di una serie.
+GCPS_KEY = "gcps"
+GCPS_NAME = "Marker della serie"
+
+
+def _number(value: Any) -> Optional[float]:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    text = str(value or "").strip().replace(" ", "").replace(",", ".")
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+def gcps_of(markers: Any, crs: Any) -> Optional[Dict[str, Any]]:
+    """I marker di una serie come un insieme di punti di controllo, o None."""
+    points: List[Dict[str, Any]] = []
+    seen = set()
+    for marker in markers or []:
+        if not isinstance(marker, dict):
+            continue
+        name = str(marker.get("name") or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        world = [_number(marker.get(k)) for k in ("x", "y", "z")]
+        points.append({"id": name,
+                       "world": world if all(v is not None for v in world) else [],
+                       "observations": []})
+    if not points:
+        return None
+    return {"name": GCPS_NAME, "crs": str(crs).strip() if str(crs or "").strip() else None,
+            "points": points}

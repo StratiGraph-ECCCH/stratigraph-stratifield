@@ -86,6 +86,87 @@ export function proposedName(subjects, t) {
   return names.length ? t("serie.name.default", { units: names.join(", ") }) : "";
 }
 
+/* ── i marker (punto 4) ──────────────────────────────────────────────────
+ *
+ * Sul telefono un marker è un NOME e, se si sanno, tre coordinate nel CRS
+ * della serie — o in una griglia locale (CRS vuoto). I punti sulle foto si
+ * segnano alla scrivania. Il nodo li salva nell'acquisizione nella forma che
+ * `GCPSetIn` del server legge (`app/serie.py`, `gcps_of`). */
+
+export function addMarker(id, { name = "", x = "", y = "", z = "" } = {}) {
+  const serie = get(id);
+  const nome = String(name || "").trim();
+  if (!serie || !nome) return serie;
+  const altri = serie.markers.filter((m) => m.name !== nome);
+  return save({ ...serie, markers: [...altri, { name: nome, x: String(x || "").trim(),
+                                                 y: String(y || "").trim(),
+                                                 z: String(z || "").trim() }] });
+}
+
+export function removeMarker(id, name) {
+  const serie = get(id);
+  if (!serie) return serie;
+  return save({ ...serie, markers: serie.markers.filter((m) => m.name !== name) });
+}
+
+export function setCrs(id, crs) {
+  const serie = get(id);
+  return serie ? save({ ...serie, crs: String(crs || "").trim() }) : serie;
+}
+
+/** Un marker ha coordinate quando ha tutte e tre le cifre. Pura. */
+export function hasCoords(m) {
+  const n = (v) => String(v ?? "").trim() !== "" && !Number.isNaN(Number(String(v).replace(",", ".")));
+  return Boolean(m) && n(m.x) && n(m.y) && n(m.z);
+}
+
+/** «2 marker, 1 con coordinate · EPSG:6875». Pura. */
+export function markersLine(markers, crs, t) {
+  const tutti = (markers || []).length;
+  if (!tutti) return "";
+  const con = (markers || []).filter(hasCoords).length;
+  return t("serie.markers.count", { n: tutti, coords: con }) + " · "
+    + (String(crs || "").trim() || t("serie.markers.local"));
+}
+
+/** Il pannello dei marker, dentro la fotocamera. */
+export function markersPanel(host, seam, id, { done = () => {} } = {}) {
+  const t = (k, v) => seam.t(k, v);
+  const serie = get(id);
+  if (!serie) return;
+  const campo = (cls, label, attrs = {}) => el("input", { type: "text", class: cls,
+    "aria-label": label, placeholder: label, ...attrs });
+  const nome = campo("serie-m-name", t("serie.marker.name"));
+  const x = campo("serie-m-x", "x", { inputmode: "decimal" });
+  const y = campo("serie-m-y", "y", { inputmode: "decimal" });
+  const z = campo("serie-m-z", "z", { inputmode: "decimal" });
+  const crs = campo("serie-m-crs", t("serie.marker.crs.placeholder"), { value: serie.crs || "" });
+  crs.addEventListener("change", () => setCrs(id, crs.value));
+  const ridisegna = () => markersPanel(host, seam, id, { done });
+  const elenco = el("ul", { class: "serie-markers" }, ...serie.markers.map((m) =>
+    el("li", {},
+      el("b", { text: m.name }),
+      el("span", { text: hasCoords(m) ? `${m.x}, ${m.y}, ${m.z}` : t("serie.marker.tomeasure") }),
+      el("button", { type: "button", class: "serie-m-remove", text: t("serie.marker.remove"),
+                     onclick: () => { removeMarker(id, m.name); ridisegna(); } }))));
+  const aggiungi = el("button", { type: "button", class: "serie-m-add", text: t("serie.marker.add"),
+    onclick: () => {
+      if (!nome.value.trim()) { nome.focus(); return; }
+      setCrs(id, crs.value);
+      addMarker(id, { name: nome.value, x: x.value, y: y.value, z: z.value });
+      ridisegna();
+    } });
+  host.replaceChildren(el("div", { class: "serie-mpanel" },
+    el("b", { text: t("serie.markers") }),
+    el("p", { class: "hint", text: t("serie.marker.note") }),
+    elenco,
+    el("label", { class: "serie-m-row" }, el("span", { text: t("serie.marker.crs") }), crs),
+    el("div", { class: "serie-m-row serie-m-new" }, nome, x, y, z),
+    el("div", { class: "row" }, aggiungi,
+       el("button", { type: "button", class: "serie-m-done", text: t("serie.marker.done"),
+                      onclick: () => { setCrs(id, crs.value); host.replaceChildren(); done(); } }))));
+}
+
 /* ── l'indicazione di copertura ──────────────────────────────────────────
  *
  * UN'INDICAZIONE, e lo dice: quanti scatti ci sono e che cosa conviene fare.
@@ -298,6 +379,8 @@ export async function camera(seam, id, { onClosed = () => {} } = {}) {
                                   text: t("serie.phonecam") });
   const chiudi = el("button", { type: "button", class: "primary serie-close", text: t("serie.close") });
   const pausa = el("button", { type: "button", class: "serie-pause", text: t("serie.pause") });
+  const marker = el("button", { type: "button", class: "serie-marker", text: t("serie.markers") });
+  const mline = el("span", { class: "serie-mline" });
   const extra = el("div", { class: "serie-extra" });
   overlay = el("div", { class: "serie-cam", role: "dialog", "aria-label": t("serie.new") },
     el("div", { class: "serie-top" },
@@ -308,7 +391,7 @@ export async function camera(seam, id, { onClosed = () => {} } = {}) {
     el("div", { class: "serie-view" }, video),
     hint, said, strip, extra,
     el("div", { class: "serie-actions" }, telefono, scatta, chiudi),
-    el("div", { class: "row serie-more" }, pausa),
+    el("div", { class: "row serie-more" }, marker, mline, pausa),
     file);
   document.body.append(overlay);
 
@@ -330,6 +413,7 @@ export async function camera(seam, id, { onClosed = () => {} } = {}) {
     hint.textContent = t(c.key, { n: c.n, min: c.min || "" }) + " " + t("serie.hint.declared");
     hint.dataset.level = c.level;
     said.textContent = ora.said || "";
+    mline.textContent = markersLine(ora.markers, ora.crs, t);
     for (const u of urls) URL.revokeObjectURL(u);
     urls.length = 0;
     strip.replaceChildren(...shots.slice(-8).reverse().map((v) => {
@@ -368,6 +452,7 @@ export async function camera(seam, id, { onClosed = () => {} } = {}) {
     await tieni(blob, `scatto-${String(n).padStart(3, "0")}.jpg`);
   });
   telefono.addEventListener("click", () => file.click());
+  marker.addEventListener("click", () => markersPanel(extra, seam, id, { done: ridisegna }));
   file.addEventListener("change", async () => {
     const files = [...(file.files || [])];
     file.value = "";
