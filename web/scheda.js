@@ -60,8 +60,8 @@ const tr = (key, fallback) => (SG().t ? SG().t(key) : fallback);
  * portatile su un tavolino in cantiere. La scelta si ricorda.
  */
 const MODES = ["phone", "tablet", "desktop"];
-const MODE_KEY = "sg.scheda.mode.v1";
-const LAST_KEY = "sg.scheda.last.v1";
+const MODE_KEY = "stratifield:scheda.mode.v1";
+const LAST_KEY = "stratifield:scheda.last.v1";
 
 export function proposeMode(width) {
   if (width < 680) return "phone";
@@ -106,7 +106,7 @@ export function proposeMode(width) {
  * È anche ciò che ripara la sera di E.D., dove la scelta e l'arrivo erano tutti
  * e due su una finestra da scrivania.
  *
- * Nessuna chiave nuova: la stessa `sg.scheda.mode.v1`, con dentro un oggetto.
+ * Nessuna chiave nuova: la stessa `stratifield:scheda.mode.v1`, con dentro un oggetto.
  * Una seconda chiave sarebbe stato un secondo stato da tenere in accordo, e
  * questa interfaccia ha già pagato quella forma con le due caselle «US».
  */
@@ -250,7 +250,7 @@ const el = (tag, attrs = {}, ...kids) => {
  * worker serve il guscio, e una definizione che il nodo dichiara deve essere
  * disponibile senza rete. Una definizione che il telefono non ha mai visto e
  * non può scaricare **si dice**, non si finge — vedi `openScheda`. */
-const DEF_KEY = (id, lang) => `sg.scheda.def.${id}.${lang}`;
+const DEF_KEY = (id, lang) => `stratifield:scheda.def.${id}.${lang}`;
 
 async function fetchDefinition(id, lang) {
   const url = `${SG().node}/v1/schede/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}`;

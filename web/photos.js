@@ -4,7 +4,7 @@
  * ## QUALE DELLE DUE CODE TIENE LE FOTO
  *
  * Ce ne sono due, e due notti fa averle confuse è costato una notte: quella del
- * browser (`sg.queue.v1` in `localStorage`) e quella del servizio
+ * browser (`stratifield:queue.v1` in `localStorage`) e quella del servizio
  * (`app/bridge.py`, e da stanotte `app/spool.py`). **Tutte e due**, e non è una
  * risposta comoda: sono due tratte diverse dello stesso viaggio.
  *
@@ -45,7 +45,9 @@
  * quanto una riga; il posto giusto per una riga è quello dove è sempre stata.
  */
 
-const DB = "sg-photos";
+import { openDb } from "./archivi.js";
+
+const DB = "stratifield:photos";
 const STORE = "photos";
 const VERSION = 1;
 
@@ -81,19 +83,14 @@ export const NON_ARRIVATA = "non-arrivata";
 
 let _db = null;
 
+//: il nome di prima del prefisso (fino a dev6): le foto che ci sono ancora si
+//: portano nel database nuovo alla prima apertura (`archivi.js`)
+const DB_OLD = "sg-photos";
+
 function open() {
   if (_db) return Promise.resolve(_db);
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        db.createObjectStore(STORE, { keyPath: "id" });
-      }
-    };
-    req.onsuccess = () => { _db = req.result; resolve(_db); };
-    req.onerror = () => reject(req.error);
-  });
+  return openDb({ name: DB, old: DB_OLD, version: VERSION, store: STORE })
+    .then((db) => { _db = db; return db; });
 }
 
 function tx(mode, work) {

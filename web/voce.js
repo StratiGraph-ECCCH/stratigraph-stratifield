@@ -31,14 +31,16 @@
  * `/v1/voce/…` e `/v1/diario/…` del nodo di StratiField, firmate da
  * `SG.request`. Il riconoscitore del browser non c'è: l'ascolto è di ARC. */
 
+import { openDb } from "./archivi.js";
+
 const SG = () => window.SG || {};
 const $ = (id) => document.getElementById(id);
 const t = (k, v) => (SG().t ? SG().t(k, v) : k);
 
-const AREA_KEY = "sg.voce.area.v1";
-const MODE_KEY = "sg.voce.mode.v1";
-const ACTIVE_KEY = "sg.voce.active.v1";
-const DB_NAME = "sg-voce";
+const AREA_KEY = "stratifield:voce.area.v1";
+const MODE_KEY = "stratifield:voce.mode.v1";
+const ACTIVE_KEY = "stratifield:voce.active.v1";
+const DB_NAME = "stratifield:voce";
 const DB_STORE = "diari";
 
 function el(tag, attrs = {}, ...kids) {
@@ -108,13 +110,10 @@ export function sentenceStart(sentence, segments) {
 // ── IndexedDB: l'audio del diario resta sul telefono finché non è al sicuro ──
 
 function db() {
-  return new Promise((resolve, reject) => {
-    if (!window.indexedDB) { reject(new Error("no IndexedDB")); return; }
-    const open = indexedDB.open(DB_NAME, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(DB_STORE, { keyPath: "id" });
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
-  });
+  if (!window.indexedDB) return Promise.reject(new Error("no IndexedDB"));
+  // col prefisso dal 23 dicembre 2026; l'audio sotto il nome di prima si porta
+  // nel nuovo alla prima apertura (`archivi.js`)
+  return openDb({ name: DB_NAME, old: "sg-voce", version: 1, store: DB_STORE });
 }
 async function dbPut(item) {
   const d = await db();

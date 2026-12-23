@@ -40,8 +40,8 @@ const lvlWord = (lvl) => t("lvl." + (LVL[lvl] || "place"));
 
 /** I livelli, con il loro stato. I tagli SPENTI all'inizio (E.D.). */
 export const layers = { places: true, cuts: false, base: true, me: true };
-const BASE_KEY = "sg.map.base";
-const CACHE_KEY = (room) => `sg.map.v1.${room || "local"}`;
+const BASE_KEY = "stratifield:map.base";
+const CACHE_KEY = (room) => `stratifield:map.v1.${room || "local"}`;
 
 let me = null;            // {lon, lat, acc}
 let last = null;          // l'ultima lettura (dal nodo o dalla cache)

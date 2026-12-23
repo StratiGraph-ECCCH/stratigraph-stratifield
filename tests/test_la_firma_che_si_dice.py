@@ -226,14 +226,14 @@ def test_NEL_BROWSER_dopo_l_inattivita_SI_TORNA_ALLA_PORTA(served):
         #: e la firma silenziosa già tentata in questa scheda
         page.add_init_script("""(() => {
           if (location.hostname !== "127.0.0.1") return;
-          sessionStorage.setItem('sg.silent' + location.pathname, '1');
-          localStorage.setItem('sg.shift.v1', JSON.stringify({ refresh: 'r', id: '',
+          sessionStorage.setItem('stratifield:silent' + location.pathname, '1');
+          localStorage.setItem('stratifield:shift.v1', JSON.stringify({ refresh: 'r', id: '',
             until: Date.now() + 3600000, subject: '%s' }));
-          localStorage.setItem('sg.active.v1', String(Date.now() - 3600000));
+          localStorage.setItem('stratifield:active.v1', String(Date.now() - 3600000));
         })()""" % ORCID)
         page.goto(served)
         _until(page, "() => !document.getElementById('gate').hidden")
         assert page.evaluate("window.SG.signed") is False
-        assert page.evaluate("localStorage.getItem('sg.shift.v1')") is None
+        assert page.evaluate("localStorage.getItem('stratifield:shift.v1')") is None
         assert "30" in page.inner_text("#answer")
         browser.close()

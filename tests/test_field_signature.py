@@ -93,7 +93,7 @@ def test_the_token_is_never_written_to_storage():
         assert "TOKEN" not in key, f"{store}.setItem({key.strip()}) stores a token"
     # …and no assignment reads one back out
     assert not re.search(r"TOKEN\s*=\s*\w*[sS]torage", CODE)
-    assert "sg.queue" in CODE and "sg.pkce" in CODE, "the two keys we DO write"
+    assert "stratifield:queue" in CODE and "stratifield:pkce" in CODE, "the two keys we DO write"
 
 
 def test_only_the_verifier_and_the_state_survive_the_redirect():

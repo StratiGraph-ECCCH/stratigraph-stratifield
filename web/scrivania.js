@@ -93,8 +93,8 @@ export function sectionOf(panel) {
  * e l'ispettore nascosti. Nel mockup v7.2 la scrivania si apre sulla Scheda.
  *
  * La sezione scelta si ricorda SUL DISPOSITIVO, accanto alla lingua
- * (`sg.locale.v1`): chi ricarica torna dove era. «voice» è «Detta». */
-export const SECTION_KEY = "sg.section.v1";
+ * (`stratifield:locale.v1`): chi ricarica torna dove era. «voice» è «Detta». */
+export const SECTION_KEY = "stratifield:section.v1";
 const OPENABLE = ["voice", "sheet", "units", "finds", "photos", "excavation", "map",
                   "stamps"];
 

@@ -6,7 +6,7 @@ l'ispettore nascosti. Adesso:
 
 * alla scrivania, all'avvio e passando da «In campo»: Scheda se c'è una scheda
   aperta o un'unità toccata per ultima, altrimenti Unità (`openingSection`);
-* la sezione scelta si ricorda sul dispositivo (`sg.section.v1`) e un
+* la sezione scelta si ricorda sul dispositivo (`stratifield:section.v1`) e un
   ricaricamento ci torna; «Detta» si ricorda come «voice»;
 * in campo non cambia niente;
 * la lingua: la scelta salvata vince, al primo avvio decide `navigator.language`.
@@ -59,7 +59,7 @@ def test_what_is_kept_is_the_section_of_the_panel_in_front():
         "import { sectionToKeep, SECTION_KEY } from './web/scrivania.js';"
         "console.log(JSON.stringify([SECTION_KEY, ...['voice', 'work', 'scheda', 'index',"
         " 'finds', 'photos-sec', 'excavation', 'map', 'boh'].map(sectionToKeep)]));")
-    assert got == ["sg.section.v1", "voice", "voice", "sheet", "units", "finds", "photos",
+    assert got == ["stratifield:section.v1", "voice", "voice", "sheet", "units", "finds", "photos",
                    "excavation", "map", None]
 
 

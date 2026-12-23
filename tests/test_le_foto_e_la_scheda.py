@@ -581,7 +581,9 @@ def test_i_byte_non_passano_piu_da_localstorage():
     modulo = (WEB / "photos.js").read_text(encoding="utf-8")
     codice = "\n".join(riga for riga in modulo.split("\n")
                        if not riga.strip().startswith(("*", "/*", "//")))
-    assert "indexedDB" in codice
+    #: IndexedDB per mano di `archivi.js` (col prefisso dal 23 dicembre 2026)
+    assert 'openDb({ name: DB' in codice
+    assert "indexedDB.open" in (WEB / "archivi.js").read_text(encoding="utf-8")
     assert "localStorage" not in codice, (
         "le foto sono tornate nella coda delle frasi: nove e poi si rompe")
 

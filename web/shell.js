@@ -48,7 +48,7 @@ const MODES = [
 ];
 const tr = (key, fallback, values) =>
   (SG().t ? SG().t(key, values) : fallback);
-const THEME_KEY = "sg.theme.v1";
+const THEME_KEY = "stratifield:theme.v1";
 
 /* ── il tema ────────────────────────────────────────────────────────────────
  *
@@ -496,12 +496,12 @@ async function loadSchede() {
     const answer = await fetch(`${SG().node}/v1/schede`,
                                { headers: { Accept: "application/json" } });
     listing = await answer.json();
-    try { localStorage.setItem("sg.schede.v1", JSON.stringify(listing)); }
+    try { localStorage.setItem("stratifield:schede.v1", JSON.stringify(listing)); }
     catch { /* full */ }
   } catch {
     // Offline: quello che il telefono ha già visto. E se non ha visto niente,
     // lo dice — non finge una lista.
-    try { listing = JSON.parse(localStorage.getItem("sg.schede.v1") || "null"); }
+    try { listing = JSON.parse(localStorage.getItem("stratifield:schede.v1") || "null"); }
     catch { listing = null; }
   }
   if (!listing || !listing.schede || !listing.schede.length) {
@@ -560,7 +560,7 @@ async function loadSchede() {
 function cardLanguageFor(id, wanted) {
   let declared = [];
   try {
-    const listing = JSON.parse(localStorage.getItem("sg.schede.v1") || "null");
+    const listing = JSON.parse(localStorage.getItem("stratifield:schede.v1") || "null");
     const item = ((listing && listing.schede) || []).find((x) => x.id === id);
     declared = (item && item.languages) || [];
   } catch { /* nessuna lista: si prova con la lingua dell'interfaccia */ }
@@ -1589,7 +1589,7 @@ function wireThumbbar() {
 /** Le definizioni che il nodo serve, dalla lista tenuta sul dispositivo. */
 function listing() {
   try {
-    return (JSON.parse(localStorage.getItem("sg.schede.v1") || "null") || {}).schede || [];
+    return (JSON.parse(localStorage.getItem("stratifield:schede.v1") || "null") || {}).schede || [];
   } catch { return []; }
 }
 
@@ -1798,7 +1798,7 @@ function wireShell() {
     markNav("");
     // ALLA SCRIVANIA «Detta» non ha un indirizzo suo: se restasse `#unita`,
     // ricaricando l'indirizzo vincerebbe sulla scelta ricordata (MICRO, 14
-    // novembre). Si toglie, e l'avvio legge `sg.section.v1`. In campo no.
+    // novembre). Si toglie, e l'avvio legge `stratifield:section.v1`. In campo no.
     if (state.mode === "desktop" && window.location.hash) {
       history.pushState(null, "", window.location.pathname + window.location.search);
     }
@@ -1879,7 +1879,7 @@ function wireShell() {
     prefix: (u) => prefixOf(u),
     onRead: () => { if (deskUI) deskUI.paint(); },
     schede: () => {
-      try { return (JSON.parse(localStorage.getItem("sg.schede.v1") || "null")
+      try { return (JSON.parse(localStorage.getItem("stratifield:schede.v1") || "null")
                     || {}).schede || []; } catch { return []; }
     },
   });

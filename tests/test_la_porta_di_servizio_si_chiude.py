@@ -152,7 +152,7 @@ def test_IL_TOKEN_SI_RINNOVA_PRIMA_DI_SCADERE(served):
         browser, page = _page(p, served, auth_config=ENFORCING,
                               token_answers=answers, seen=seen)
         page.goto(served)
-        page.evaluate("""() => sessionStorage.setItem('sg.pkce' + location.pathname,
+        page.evaluate("""() => sessionStorage.setItem('stratifield:pkce' + location.pathname,
                           JSON.stringify({verifier: 'v', state: 's'}))""")
         page.goto(served + "?code=c&state=s")
         _until(page, "() => Boolean(window.SG && window.SG.signed)")

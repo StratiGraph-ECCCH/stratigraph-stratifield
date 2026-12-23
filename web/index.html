@@ -25,6 +25,10 @@
   is not one hex in this page.
 -->
 <script src="./brand/skin.js"></script>
+<!-- LA MEMORIA DI STRATIFIELD HA UN PREFISSO SUO (23 dicembre 2026): le
+     chiavi vecchie `sg.*` diventano `stratifield:*` qui, prima di ogni lettura,
+     perché su `em.localhost` la memoria è anche quella di EMStudio. -->
+<script src="./memoria.js"></script>
 <link rel="stylesheet" href="./brand/stratigraph-theme.css">
 <link rel="stylesheet" href="./brand/skins.css">
 <link rel="stylesheet" href="./shell.css">
@@ -417,7 +421,7 @@ const LOCALE_NAMES = { en: "English", it: "Italiano", ro: "Română",
 //: the locales whose script runs right to left. The DOCUMENT follows the
 //: interface; a sheet (il Foglio) follows ITS OWN language — see `scriptDir`.
 const RTL_LOCALES = new Set(["he", "ar", "fa", "ur", "yi"]);
-const LOCALE_KEY = "sg.locale.v1";
+const LOCALE_KEY = "stratifield:locale.v1";
 
 const STRINGS = {
   en: {
@@ -3737,7 +3741,7 @@ let REFRESH = "";
 
 //: IL TURNO SUL DISPOSITIVO: {refresh, id, until, subject, name}. `until` è la
 //: fine della giornata in cui si è firmato; dopo, il turno non riprende più.
-const SHIFT_KEY = "sg.shift.v1";
+const SHIFT_KEY = "stratifield:shift.v1";
 function endOfDay() {
   const d = new Date();
   d.setHours(23, 59, 0, 0);
@@ -3791,10 +3795,10 @@ function settle(work) {
 // periodo senza uso, e l'app torna a chiedere chi la usa. Quanti minuti lo dice
 // il NODO (`/v1/auth-config` → `idle_minutes`, da
 // `EM_STRATIFIELD_SIGNATURE_IDLE_MINUTES`, 30 se non è scritta, 0 = mai); qui
-// si conta. L'ultimo tocco sta sul dispositivo (`sg.active.v1`): un'ora, non
+// si conta. L'ultimo tocco sta sul dispositivo (`stratifield:active.v1`): un'ora, non
 // una credenziale, e deve sopravvivere a uno schermo che si spegne e a una
 // scheda che il browser chiude.
-const ACTIVE_KEY = "sg.active.v1";
+const ACTIVE_KEY = "stratifield:active.v1";
 /** È passato troppo dall'ultimo uso? Pura: `last` e `now` in ms, `minutes`
  *  dal nodo; senza un ultimo uso, o con 0 minuti, mai. */
 function idleOver(last, now, minutes) {
@@ -3817,7 +3821,7 @@ for (const gesto of ["pointerdown", "keydown"]) {
   document.addEventListener(gesto, () => touched(), { capture: true, passive: true });
 }
 //: la frase da dire al ritorno dal logout del realm, che ricarica la pagina
-const IDLE_SAID_KEY = "sg.idle.said" + location.pathname;
+const IDLE_SAID_KEY = "stratifield:idle.said" + location.pathname;
 /** Se la firma è rimasta senza uso troppo a lungo, chiudila — nel realm, non
  *  solo qui: altrimenti la firma silenziosa la riprenderebbe al prossimo
  *  avvio, come la stessa persona. `true` se è scaduta. */
@@ -3843,7 +3847,7 @@ function expireIfIdle() {
 // con un codice senza chiedere niente, o con `login_required`) e lo DICE:
 // «Firmi come <nome> · non sei tu? cambia firma». Una volta per scheda del
 // browser (`SILENT_KEY`): un realm che dice no non diventa un rimbalzo continuo.
-const SILENT_KEY = "sg.silent" + location.pathname;
+const SILENT_KEY = "stratifield:silent" + location.pathname;
 /** Si tenta la firma silenziosa? Pura. */
 function silentWorth({ signed, canSign, tried, returning }) {
   return !signed && canSign && !tried && !returning;
@@ -3974,7 +3978,7 @@ function lapse() {
 // everybody (`app/scrivani.py`), it has one writer per person and room, and the
 // room is what this page says. A place is not a credential, so it may sit on the
 // device (like the language); absent, the node writes where IT is configured.
-const WHERE_KEY = "sg.where.v1";
+const WHERE_KEY = "stratifield:where.v1";
 function readWhere() {
   try { return JSON.parse(localStorage.getItem(WHERE_KEY) || "null"); }
   catch { return null; }
@@ -4286,12 +4290,12 @@ const canSign = () =>
 // with the tab. They are not credentials: they are use-and-throw, and the
 // verifier is DELETED the moment the code is exchanged. One left behind is a
 // spare key on the doormat.
-const PKCE_KEY = "sg.pkce" + location.pathname;
+const PKCE_KEY = "stratifield:pkce" + location.pathname;
 //: …e IL POSTO DA CUI SI ERA ARRIVATI (`?server=…&room=…`, `arrivo.js`). La
 //: firma passa da Keycloak e torna con `?code=…`: senza questa riga la stanza
 //: del link si perdeva e si atterrava sulla dettatura, nel container locale
 //: (SF-01 della scrivania, misurato il 31 ottobre). Non è una credenziale.
-const ARRIVAL_KEY = "sg.arrival" + location.pathname;
+const ARRIVAL_KEY = "stratifield:arrival" + location.pathname;
 function arrivalQuery() {
   const query = new URLSearchParams(location.search);
   const kept = new URLSearchParams();
@@ -4561,7 +4565,7 @@ window.SG = {
 // the node is on the surface. Anything that cannot be sent now is kept, in
 // order, and sent when the node answers again. Nothing is lost and nothing is
 // sent twice out of order.
-const QUEUE_KEY = "sg.queue.v1";
+const QUEUE_KEY = "stratifield:queue.v1";
 const readQueue = () => JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
 const writeQueue = (q) => localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
 
@@ -5133,7 +5137,7 @@ function checkSays(where) {
  * (`Answer.saved_at`: accettata dalla stanza o dal container, non in coda, non
  * rifiutata). Sul dispositivo, perché ricaricare la pagina non la cancelli: è
  * un fatto passato, non uno stato. */
-const SAVED_KEY = "sg.saved.v1";
+const SAVED_KEY = "stratifield:saved.v1";
 let LAST_SAVED = (() => {
   try { return Date.parse(localStorage.getItem(SAVED_KEY) || "") || 0; } catch { return 0; }
 })();

@@ -25,7 +25,7 @@
 
 /** Dove la pagina ricorda la dichiarazione. Per dispositivo, non per persona:
  *  è QUESTO computer che sta a bordo campo. */
-export const SEAT_KEY = "sg.seat";
+export const SEAT_KEY = "stratifield:seat";
 export const SEATED = "seated";
 export const BURSTS = "bursts";
 

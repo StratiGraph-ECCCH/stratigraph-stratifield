@@ -391,13 +391,13 @@ def test_UN_SOLO_POSTO_SCRIVE_LA_SCELTA():
     la prosa tolta (`sorgenti.senza_prosa`), e l'ago è la chiave letterale.
 
     Una riga onesta che la faccia scattare dovrebbe essere una stringa che
-    contiene `sg.scheda.mode.v1` **fuori da un commento**, in un file che non
+    contiene `stratifield:scheda.mode.v1` **fuori da un commento**, in un file che non
     deve nominare quella chiave: cioè esattamente la rottura che questa guardia
     cerca. Il commento — la riga onesta plausibile, e quella che ha morso in
     `check-members` il 5 ottobre — è già tolto.
     """
     shell = sorgenti.senza_prosa((WEB / "shell.js").read_text(encoding="utf-8"))
-    assert "sg.scheda.mode.v1" not in shell, (
+    assert "stratifield:scheda.mode.v1" not in shell, (
         "shell.js nomina di nuovo la chiave: la possiede scheda.js")
     assert "rememberMode(value, viewWidth())" in shell
     #  …e chi disegna il ritorno lo chiede alla funzione pura invece di
@@ -414,9 +414,9 @@ def test_E_UN_COMMENTO_CHE_NOMINA_LA_CHIAVE_non_fa_scattare_niente():
     repo: il messaggio di un recinto scritto come commento faceva fallire il
     recinto stesso. Qui non può, e questa è la prova invece della promessa.
     """
-    finto = ('// la chiave sg.scheda.mode.v1 la possiede scheda.js\n'
+    finto = ('// la chiave stratifield:scheda.mode.v1 la possiede scheda.js\n'
              'const x = 1;\n')
-    assert "sg.scheda.mode.v1" not in sorgenti.senza_prosa(finto)
+    assert "stratifield:scheda.mode.v1" not in sorgenti.senza_prosa(finto)
     #  …e una scrittura VERA la fa scattare ancora
-    vero = 'localStorage.setItem("sg.scheda.mode.v1", value);\n'
-    assert "sg.scheda.mode.v1" in sorgenti.senza_prosa(vero)
+    vero = 'localStorage.setItem("stratifield:scheda.mode.v1", value);\n'
+    assert "stratifield:scheda.mode.v1" in sorgenti.senza_prosa(vero)

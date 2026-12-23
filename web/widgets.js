@@ -282,7 +282,7 @@ export function orcidOk(text) {
 
 /* ── i vocabolari, in cache come le definizioni ─────────────────────────── */
 
-const VOC_KEY = (scheme, lang) => `sg.voc.${scheme}.${lang}`;
+const VOC_KEY = (scheme, lang) => `stratifield:voc.${scheme}.${lang}`;
 const vocs = new Map();
 
 export async function vocabularyFor(scheme, lang) {

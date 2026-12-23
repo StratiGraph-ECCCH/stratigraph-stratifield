@@ -79,7 +79,10 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) =>
-    Promise.all(keys.filter((k) => k !== SHELL && k !== TILES).map((k) => caches.delete(k)))
+    // SOLO LE CACHE DI STRATIFIELD (23 dicembre 2026): l'origine può essere
+    // anche quella di EMStudio (`em.localhost`), e le sue cache non sono nostre
+    Promise.all(keys.filter((k) => /^sg-(shell|tiles)-/.test(k) && k !== SHELL && k !== TILES)
+      .map((k) => caches.delete(k)))
   ).then(() => self.clients.claim()));
 });
 
