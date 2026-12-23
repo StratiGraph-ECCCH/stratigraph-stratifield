@@ -20,17 +20,20 @@ Misurato su dev231 (connections 1.6.x, data model 1.6.83): ricevono una foto
 le unità stratigrafiche (tutta la famiglia `StratigraphicNode`: US, USV, USD,
 e i reperti SF/RSF/VSF), i documenti (`DocumentNode`), i luoghi
 (`LocationNodeGroup`: sito, area, saggio), le unità di paesaggio (UT, UT0,
-distretto), e i modelli e le regioni d'annotazione. **Non** la riceve il
-campione (`SampleNode`): ha `has_documentation` verso un documento, non una
-risorsa. Il sacchetto non è un nodo (`s3dgraphy.sampling`: è una proprietà
-`finds_count` dell'unità). Le due mancanze sono nel referto come proposta per
-E.D.: qui non si aggiunge nessun arco.
+distretto), e i modelli e le regioni d'annotazione. Allora non la ricevevano
+il campione e il sacchetto, che non era un nodo: le due mancanze erano nel
+referto come proposta per E.D.
+
+Su dev233 (E.D., 23 dicembre 2026) s3Dgraphy le ha chiuse: il SACCHETTO è un
+nodo (`FindsBagNode`) e con il CAMPIONE (`SampleNode`) è fra le sorgenti di
+`has_linked_resource`. Il pannello li offre nei loro gruppi, Sacchetti e
+Campioni; qui non si è aggiunto nessun arco, li ha aggiunti il datamodel.
 
 ## CHE COSA SI OFFRE NEL CAMPO
 
 Il datamodel dice che cosa è *permesso*; il pannello offre ciò che *serve* a
-chi scava, raggruppato per tipo: unità, reperti, documenti, luoghi, unità di
-paesaggio. Le parti interne del paradato (proprietà, estrattori,
+chi scava, raggruppato per tipo: unità, reperti, sacchetti, campioni,
+documenti, luoghi, unità di paesaggio. Le parti interne del paradato (proprietà, estrattori,
 combinatori), i modelli 3D e le regioni d'annotazione sono permessi e non si
 offrono dal telefono: si legano dove si costruiscono (EMStudio). Ogni gruppo
 passa comunque dal datamodel: un tipo che l'arco non ammette più sparisce dal
@@ -48,7 +51,7 @@ from typing import Any, Dict, List, Optional, Tuple
 PHOTO_EDGE = "has_linked_resource"
 
 #: I gruppi del pannello, nell'ordine in cui si mostrano.
-GROUPS = ("unit", "find", "document", "place", "landscape")
+GROUPS = ("unit", "find", "bag", "sample", "document", "place", "landscape")
 
 
 def _config_dir() -> pathlib.Path:
@@ -123,6 +126,10 @@ def group_of(node: Dict[str, Any]) -> Optional[str]:
     ancestors = classes_of(str(node.get("node_type") or ""))
     if is_unit(node):
         return "find" if any("SpecialFind" in c for c in ancestors[:1]) else "unit"
+    if "FindsBagNode" in ancestors:
+        return "bag"
+    if "SampleNode" in ancestors:
+        return "sample"
     if "DocumentNode" in ancestors:
         return "document"
     if "LocationNodeGroup" in ancestors:

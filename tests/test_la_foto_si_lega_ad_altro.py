@@ -6,6 +6,11 @@ le sorgenti di `has_linked_resource` e la gerarchia delle classi — e non una
 lista scritta qui (`app/foto.py`). Misurato su dev231: reperti, documenti,
 luoghi, unità di paesaggio sì; il campione no (nessun arco: proposta nel
 referto, non un arco aggiunto qui).
+
+Su dev233 (E.D., 23 dicembre 2026) s3Dgraphy ha accolto la proposta: il
+SACCHETTO è un nodo (FindsBagNode) e il CAMPIONE è fra le sorgenti di
+`has_linked_resource`. Il pannello offre anche Sacchetti e Campioni, senza
+una riga scritta qui per deciderlo: lo dice il datamodel.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ STANZA = [
      "data": {"level": "saggio"}},
     {"id": "ut-4", "node_type": "UT", "name": "UT 4", "data": {}},
     {"id": "smp-1", "node_type": "sample", "name": "C1", "data": {}},
+    {"id": "bag-1", "node_type": "finds_bag", "name": "P031", "data": {}},
     {"id": "prop-1", "node_type": "property", "name": "colore", "data": {}},
     {"id": "ep-1", "node_type": "EpochNode", "name": "Età del Ferro", "data": {}},
     {"id": "via", "node_type": "document", "name": "Tolto",
@@ -53,14 +59,20 @@ def test_I_BERSAGLI_LI_DICE_IL_DATAMODEL(node):
     from app.foto import edge_for
     writer, _ = node
     gruppi = {t["id"]: t["group"] for t in choices_of(writer._read())["targets"]}
-    assert gruppi == {"US10": "unit", "sf-1": "find", "doc-1": "document",
-                      "loc-b": "place", "ut-4": "landscape"}
+    assert gruppi == {"US10": "unit", "sf-1": "find", "bag-1": "bag", "smp-1": "sample",
+                      "doc-1": "document", "loc-b": "place", "ut-4": "landscape"}
+    #: l'ordine del pannello: le unità, i reperti, i sacchetti, i campioni…
+    ordine = [t["group"] for t in choices_of(writer._read())["targets"]]
+    assert ordine == ["unit", "find", "bag", "sample", "document", "place", "landscape"]
     #: il nome come è scritto (la testa prima di « — »)
     nomi = {t["id"]: t["name"] for t in choices_of(writer._read())["targets"]}
     assert nomi["sf-1"] == "SF01"
-    #: il campione: il datamodel non gli lega una risorsa
-    assert edge_for({"node_type": "sample"}) is None
+    #: il campione e il sacchetto ricevono una foto (dev233)
+    assert edge_for({"node_type": "sample"}) == "has_linked_resource"
+    assert edge_for({"node_type": "finds_bag"}) == "has_linked_resource"
     assert edge_for({"node_type": "document"}) == "has_linked_resource"
+    #: un'epoca no: il datamodel non gliela lega
+    assert edge_for({"node_type": "EpochNode"}) is None
 
 
 def test_LE_SORGENTI_SONO_QUELLE_DI_s3Dgraphy():
@@ -74,7 +86,8 @@ def test_LE_SORGENTI_SONO_QUELLE_DI_s3Dgraphy():
 
 
 @pytest.mark.parametrize("dove, nome", [("doc-1", "Pianta 3"), ("loc-b", "Saggio B"),
-                                        ("sf-1", "SF01"), ("ut-4", "UT 4")])
+                                        ("sf-1", "SF01"), ("ut-4", "UT 4"),
+                                        ("bag-1", "P031"), ("smp-1", "C1")])
 def test_LA_FOTO_SI_LEGA_A_UN_DOCUMENTO_A_UN_LUOGO_A_UN_REPERTO(node, dove, nome):
     writer, registry = node
     esito = invoke(registry.route("attach_photo_to_su"),
@@ -94,7 +107,7 @@ def test_UN_NODO_CHE_NON_RICEVE_UNA_FOTO_SI_DICE(node):
     writer, registry = node
     prima = len(writer.section()["nodes"])
     esito = invoke(registry.route("attach_photo_to_su"),
-                   {"photo": b"\xff\xd8jpeg", "us": "C1", "node": "smp-1"},
+                   {"photo": b"\xff\xd8jpeg", "us": "Età del Ferro", "node": "ep-1"},
                    ORCID, registry=registry)
     assert esito.ok is False
     assert "non riceve una foto" in esito.message
@@ -113,11 +126,14 @@ const conAltro = m.targetChoices([{ id: "US10", name: "US 10" }], [
   { id: "loc-b", name: "Saggio B", group: "place" },
   { id: "US10", name: "US 10", group: "unit" },
   { id: "doc-1", name: "Pianta 3", group: "document" },
-  { id: "sf-1", name: "SF01 — vaso", group: "find" }]);
+  { id: "sf-1", name: "SF01 — vaso", group: "find" },
+  { id: "smp-1", name: "C1", group: "sample" },
+  { id: "bag-1", name: "P031", group: "bag" }]);
 const soloUnita = m.targetChoices([{ id: "u-03", name: "US_03 — strato" }], []);
 console.log(JSON.stringify({ conAltro, soloUnita }));
 """)
-    assert [g["group"] for g in detto["conAltro"]] == ["unit", "find", "document", "place"]
+    assert [g["group"] for g in detto["conAltro"]] == ["unit", "find", "bag", "sample",
+                                                       "document", "place"]
     assert detto["conAltro"][1]["items"] == [{"id": "sf-1", "label": "SF01"}]
     assert detto["soloUnita"] == [{"group": "unit",
                                    "items": [{"id": "u-03", "label": "US_03"}]}]
@@ -126,7 +142,8 @@ console.log(JSON.stringify({ conAltro, soloUnita }));
 def test_LA_PAGINA_HA_LE_PAROLE_DEI_GRUPPI():
     pagina = (Path(__file__).resolve().parent.parent / "web" / "index.html").read_text()
     for chiave in ("photos.group.unit", "photos.group.find", "photos.group.document",
-                   "photos.group.place", "photos.group.landscape", "photos.ask.what",
+                   "photos.group.place", "photos.group.landscape", "photos.group.bag",
+                   "photos.group.sample", "photos.ask.what",
                    "photos.ask.target"):
         assert pagina.count(f'"{chiave}"') >= 2, chiave
     sorgente = (Path(__file__).resolve().parent.parent / "web" / "photos.js").read_text()

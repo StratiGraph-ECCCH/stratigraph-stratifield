@@ -567,11 +567,12 @@ export function unitChoices(units) {
 }
 
 /** I gruppi del pannello, nell'ordine del nodo (`app/foto.py::GROUPS`). */
-export const GROUPS = ["unit", "find", "document", "place", "landscape"];
+export const GROUPS = ["unit", "find", "bag", "sample", "document", "place", "landscape"];
 
 /** A CHE COSA SI LEGA UNA FOTO (23 dicembre 2026): non solo le unità, ma ciò
- *  che il datamodel lascia legare a una risorsa — reperti, documenti, luoghi,
- *  unità di paesaggio — raggruppato per tipo, coi nomi come sono scritti.
+ *  che il datamodel lascia legare a una risorsa — reperti, sacchetti e
+ *  campioni (s3Dgraphy dev233), documenti, luoghi, unità di paesaggio —
+ *  raggruppato per tipo, coi nomi come sono scritti.
  *  `targets` è ciò che il nodo legge dalla stanza (`/v1/room/choices`); senza,
  *  restano le unità di `room/units`. Pura: `[{group, items: [{id, label}]}]`. */
 export function targetChoices(units, targets) {
