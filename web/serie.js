@@ -1,0 +1,405 @@
+/* LA SERIE DI FOTO PER LA FOTOGRAMMETRIA, sul telefono (23 dicembre 2026).
+ *
+ * E.D.: «sarebbe utile una funzione per scattare una serie di foto per la
+ * fotogrammetria di una o più US». Una serie è UN'ACQUISIZIONE nella stanza,
+ * non N foto sciolte (`app/serie.py`):
+ *
+ *   1. «Nuova serie»: si scelgono una o più US dall'elenco della stanza e si dà
+ *      un nome;
+ *   2. la fotocamera resta aperta e si scatta di seguito; un contatore, una
+ *      striscia di miniature, un'indicazione di copertura — dichiarata come
+ *      indicazione: la copertura vera si vede dopo la ricostruzione;
+ *   3. «Chiudi serie».
+ *
+ * LA RETE CHE CADE. Ogni scatto passa dalla stessa coda delle foto singole
+ * (`photos.js`, IndexedDB): i byte sul telefono prima di tutto, poi al nodo uno
+ * alla volta (`POST /v1/serie/scatto`), fermandosi al primo che non passa. La
+ * serie diventa acquisizione nella stanza solo quando il nodo ha tutti i byte
+ * (`POST /v1/serie`), in un colpo solo; se gliene manca qualcuno lo dice e la
+ * serie li rimanda. Lo stato della serie sta qui (`localStorage`, poche righe):
+ * una serie interrotta — la pagina ricaricata, il telefono spento — riprende da
+ * dove era.
+ */
+
+import { base64, blobOf, forget, keepShot, listSeries, markShot,
+         onChange as onPhotos } from "./photos.js";
+
+const KEY = "stratifield:serie.v1";
+
+/* ── lo stato, sul dispositivo ─────────────────────────────────────────── */
+
+export function readAll() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
+    return raw && typeof raw === "object" && raw.series ? raw : { series: {} };
+  } catch { return { series: {} }; }
+}
+
+function writeAll(all) {
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* pieno */ }
+  avvisa();
+}
+
+/** Le serie di questo dispositivo che non sono ancora entrate nella stanza. */
+export function pending() {
+  return Object.values(readAll().series).filter((s) => !s.acquisition)
+    .sort((a, b) => a.at - b.at);
+}
+
+export function get(id) {
+  return readAll().series[id] || null;
+}
+
+function save(serie) {
+  const all = readAll();
+  all.series[serie.id] = serie;
+  writeAll(all);
+  return serie;
+}
+
+function drop(id) {
+  const all = readAll();
+  delete all.series[id];
+  writeAll(all);
+}
+
+const ascolti = new Set();
+export function onChange(fn) { ascolti.add(fn); return () => ascolti.delete(fn); }
+function avvisa() {
+  for (const fn of [...ascolti]) { try { void fn(); } catch { /* staccato */ } }
+}
+onPhotos(() => avvisa());
+
+/** Apri una serie: `subjects` sono le US scelte `[{id, name}]`. */
+export function open({ name = "", subjects = [] } = {}) {
+  const id = (crypto.randomUUID ? crypto.randomUUID()
+    : String(Date.now()) + Math.random().toString(16).slice(2));
+  return save({ id, name: String(name || "").trim(),
+                subjects: subjects.map((s) => ({ id: String(s.id), name: String(s.name || s.id) })),
+                markers: [], crs: "", at: Date.now(), closed: false,
+                arrived: [], acquisition: "", said: "" });
+}
+
+/** Il nome proposto per una serie: le US che riguarda. Pura. */
+export function proposedName(subjects, t) {
+  const names = (subjects || []).map((s) => s.name || s.id).filter(Boolean);
+  return names.length ? t("serie.name.default", { units: names.join(", ") }) : "";
+}
+
+/* ── l'indicazione di copertura ──────────────────────────────────────────
+ *
+ * UN'INDICAZIONE, e lo dice: quanti scatti ci sono e che cosa conviene fare.
+ * Se coprono davvero lo dice la ricostruzione, non il conteggio. I numeri sono
+ * quelli di una US piccola (decine di foto, design note §3): sotto 20 la
+ * ricostruzione spesso non si chiude; da 40 in su si è larghi. */
+export const POCHI = 20;
+export const BENE = 40;
+
+/** `{level, key, n}`: pura. */
+export function coverage(n) {
+  if (n < POCHI) return { level: "few", key: "serie.hint.few", n, min: POCHI };
+  if (n < BENE) return { level: "some", key: "serie.hint.some", n, min: BENE };
+  return { level: "good", key: "serie.hint.good", n };
+}
+
+/* ── mandare ─────────────────────────────────────────────────────────────── */
+
+function perche(err, t) {
+  if (err && err.kind === "unsigned") return t("photos.sent.unsigned");
+  if (err && err.kind === "refused") return err.detail || t("photos.sent.silent");
+  return t("photos.sent.silent");
+}
+
+const inCorso = new Map();
+
+/** Porta al nodo gli scatti della serie che non ci sono ancora, in ordine,
+ *  fermandosi al primo che non passa. Torna quanti ne mancano ancora. */
+export function deliverShots(seam, id) {
+  if (inCorso.has(id)) return inCorso.get(id);
+  const p = manda(seam, id).finally(() => inCorso.delete(id));
+  inCorso.set(id, p);
+  return p;
+}
+
+async function manda(seam, id) {
+  const t = (k, v) => (seam && seam.t ? seam.t(k, v) : k);
+  const shots = await listSeries(id);
+  let left = 0;
+  for (const voce of shots) {
+    const serie = get(id);
+    if (!serie) return 0;
+    if (serie.arrived.includes(voce.sha256) && voce.sent === "arrivato") continue;
+    let esito;
+    try {
+      esito = await seam.post("/v1/serie/scatto", {
+        serie: id, photo_base64: await base64(voce), sha256: voce.sha256,
+        media_type: voce.type, filename: voce.name });
+    } catch (err) {
+      await markShot(voce.id, { sent: "non-arrivato", said: perche(err, t) });
+      save({ ...get(id), said: perche(err, t) });
+      left = shots.length - (get(id) || { arrived: [] }).arrived.length;
+      return left;
+    }
+    if (!esito || !esito.ok) {
+      await markShot(voce.id, { sent: "rifiutato", said: (esito && esito.message) || "" });
+      save({ ...get(id), said: (esito && esito.message) || "" });
+      return shots.length - (get(id) || { arrived: [] }).arrived.length;
+    }
+    await markShot(voce.id, { sent: "arrivato", said: "" });
+    const ora = get(id);
+    if (ora && !ora.arrived.includes(voce.sha256)) {
+      save({ ...ora, arrived: [...ora.arrived, voce.sha256], said: "" });
+    }
+  }
+  const fine = get(id);
+  left = shots.filter((v) => !(fine && fine.arrived.includes(v.sha256))).length;
+  return left;
+}
+
+/** Chiudi la serie: segnala chiusa, porta i byte che mancano e, se ci sono
+ *  tutti, consegnala al nodo come una sola acquisizione. Si può richiamare
+ *  quante volte si vuole: è così che una serie interrotta riprende. */
+export async function close(seam, id) {
+  const t = (k, v) => (seam && seam.t ? seam.t(k, v) : k);
+  let serie = get(id);
+  if (!serie) return { ok: false };
+  if (!serie.closed) serie = save({ ...serie, closed: true });
+  const shots = await listSeries(id);
+  if (!shots.length) {
+    drop(id);
+    return { ok: true, empty: true };
+  }
+  const left = await deliverShots(seam, id);
+  if (left) return { ok: false, left, said: (get(id) || {}).said || "" };
+  serie = get(id);
+  let esito;
+  try {
+    esito = await seam.post("/v1/serie", {
+      serie: id, name: serie.name,
+      subjects: serie.subjects.map((s) => s.id),
+      shots: shots.map((v) => ({ sha256: v.sha256, filename: v.name, media_type: v.type })),
+      markers: serie.markers, crs: serie.crs || null });
+  } catch (err) {
+    save({ ...get(id), said: perche(err, t) });
+    return { ok: false, said: perche(err, t) };
+  }
+  if (!esito || !esito.ok) {
+    const data = (esito && esito.data) || {};
+    // IL NODO NON HA TUTTI I BYTE (uno store perso, una dispensa pulita): quelli
+    // tornano da mandare, e la prossima chiusura li rimanda
+    if (data.reason === "bytes-missing") {
+      const missing = new Set(data.missing || []);
+      for (const v of shots) if (missing.has(v.sha256)) await markShot(v.id, { sent: "" });
+      save({ ...get(id), arrived: get(id).arrived.filter((d) => !missing.has(d)) });
+    }
+    save({ ...get(id), said: (esito && esito.message) || "" });
+    return { ok: false, said: (esito && esito.message) || "", reason: data.reason };
+  }
+  // ENTRATA: gli scatti lasciano il telefono, la serie resta come ricordo breve
+  for (const v of shots) await forget(v.id);
+  save({ ...get(id), acquisition: esito.data.acquisition_id, count: esito.data.count,
+         said: esito.message || "" });
+  return { ok: true, acquisition: esito.data.acquisition_id, said: esito.message };
+}
+
+/** Riprendi le serie chiuse che non sono entrate (al rientro della rete, alla
+ *  riapertura della pagina). Una alla volta. */
+export async function resume(seam) {
+  for (const s of pending()) {
+    if (s.closed) await close(seam, s.id);
+    else await deliverShots(seam, s.id);
+  }
+}
+
+/** Le serie di questo dispositivo già entrate nella stanza si dimenticano. */
+export function forgetDone() {
+  const all = readAll();
+  for (const [id, s] of Object.entries(all.series)) if (s.acquisition) delete all.series[id];
+  writeAll(all);
+}
+
+/* ── farsi vedere ────────────────────────────────────────────────────────── */
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids) if (kid) node.append(kid);
+  return node;
+}
+
+/** Il pannello «Nuova serie»: il nome e le US della stanza da spuntare. */
+export function newPanel(host, seam, { units = [], label = (u) => u.name || u.id,
+                                       onOpen = () => {}, onCancel = () => {} } = {}) {
+  const t = (k, v) => seam.t(k, v);
+  const scelte = new Map();
+  const nome = el("input", { type: "text", class: "serie-name", "aria-label": t("serie.name"),
+                             placeholder: t("serie.name.placeholder") });
+  let toccato = false;
+  nome.addEventListener("input", () => { toccato = true; });
+  const apri = el("button", { type: "button", class: "primary serie-open", text: t("serie.open"),
+                              disabled: true });
+  const ripeti = () => {
+    apri.disabled = scelte.size === 0;
+    if (!toccato) nome.value = proposedName([...scelte.values()], t);
+  };
+  const lista = el("div", { class: "serie-units" }, ...units.map((u) => {
+    const box = el("input", { type: "checkbox", value: u.id });
+    box.addEventListener("change", () => {
+      if (box.checked) scelte.set(u.id, { id: u.id, name: label(u) });
+      else scelte.delete(u.id);
+      ripeti();
+    });
+    return el("label", { class: "serie-unit" }, box, el("span", { text: label(u) }));
+  }));
+  apri.addEventListener("click", () => {
+    const serie = open({ name: nome.value || proposedName([...scelte.values()], t),
+                         subjects: [...scelte.values()] });
+    onOpen(serie);
+  });
+  host.replaceChildren(el("div", { class: "serie-new" },
+    el("h3", { text: t("serie.new") }),
+    el("p", { class: "hint", text: t("serie.new.note") }),
+    el("p", { class: "serie-h", text: t("serie.units") }),
+    units.length ? lista : el("p", { class: "hint", text: t("serie.units.none") }),
+    el("p", { class: "serie-h", text: t("serie.name") }), nome,
+    el("div", { class: "row" }, apri,
+       el("button", { type: "button", class: "serie-cancel", text: t("photos.cancel"),
+                      onclick: () => onCancel() }))));
+}
+
+/* ── la fotocamera che resta aperta ─────────────────────────────────────── */
+
+let overlay = null;
+
+/** Apri la fotocamera di una serie, a tutto schermo. La vista dal vivo
+ *  (`getUserMedia`) quando il browser la dà; sempre accanto, la fotocamera del
+ *  telefono (`capture`), che scrive l'EXIF completo — focale compresa — e su
+ *  iOS si riapre a ogni scatto. */
+export async function camera(seam, id, { onClosed = () => {} } = {}) {
+  const t = (k, v) => seam.t(k, v);
+  if (overlay) overlay.remove();
+  const serie = get(id);
+  if (!serie) return null;
+  const video = el("video", { class: "serie-video", autoplay: true, playsinline: true, muted: true });
+  const conto = el("b", { class: "serie-count" });
+  const hint = el("p", { class: "serie-hint", role: "status" });
+  const said = el("p", { class: "serie-said hint", role: "status" });
+  const strip = el("div", { class: "serie-strip" });
+  const file = el("input", { type: "file", accept: "image/*", capture: "environment",
+                             multiple: true, hidden: true });
+  const scatta = el("button", { type: "button", class: "serie-shutter",
+                                "aria-label": t("serie.shoot"), title: t("serie.shoot") });
+  const telefono = el("button", { type: "button", class: "serie-phonecam",
+                                  text: t("serie.phonecam") });
+  const chiudi = el("button", { type: "button", class: "primary serie-close", text: t("serie.close") });
+  const pausa = el("button", { type: "button", class: "serie-pause", text: t("serie.pause") });
+  const extra = el("div", { class: "serie-extra" });
+  overlay = el("div", { class: "serie-cam", role: "dialog", "aria-label": t("serie.new") },
+    el("div", { class: "serie-top" },
+      el("div", {}, el("b", { class: "serie-title", text: serie.name }),
+         el("span", { class: "serie-units-line",
+                      text: serie.subjects.map((s) => s.name).join(", ") })),
+      conto),
+    el("div", { class: "serie-view" }, video),
+    hint, said, strip, extra,
+    el("div", { class: "serie-actions" }, telefono, scatta, chiudi),
+    el("div", { class: "row serie-more" }, pausa),
+    file);
+  document.body.append(overlay);
+
+  let stream = null;
+  const urls = [];
+  const ferma = () => {
+    if (stream) for (const tr of stream.getTracks()) tr.stop();
+    stream = null;
+    for (const u of urls) URL.revokeObjectURL(u);
+    urls.length = 0;
+  };
+
+  async function ridisegna() {
+    const shots = await listSeries(id);
+    const ora = get(id) || serie;
+    conto.textContent = t(shots.length === 1 ? "serie.count.one" : "serie.count.many",
+                          { n: shots.length });
+    const c = coverage(shots.length);
+    hint.textContent = t(c.key, { n: c.n, min: c.min || "" }) + " " + t("serie.hint.declared");
+    hint.dataset.level = c.level;
+    said.textContent = ora.said || "";
+    for (const u of urls) URL.revokeObjectURL(u);
+    urls.length = 0;
+    strip.replaceChildren(...shots.slice(-8).reverse().map((v) => {
+      const blob = blobOf(v);
+      const url = blob ? URL.createObjectURL(blob) : "";
+      if (url) urls.push(url);
+      return el("span", { class: "serie-thumb" + (v.sent === "arrivato" ? " arrived" : ""),
+                          title: v.name },
+        url ? el("img", { src: url, alt: v.name }) : null);
+    }));
+  }
+
+  async function tieni(blob, name) {
+    const f = blob instanceof File ? blob : new File([blob], name, { type: blob.type || "image/jpeg" });
+    try {
+      await keepShot(f, id);
+    } catch (err) {
+      seam.show(false, t("photos.nokeep"), String(err && err.name || ""));
+      return;
+    }
+    await ridisegna();
+    void deliverShots(seam, id).then(ridisegna);
+  }
+
+  scatta.addEventListener("click", async () => {
+    if (!stream || !video.videoWidth) { file.click(); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.92));
+    if (!blob) return;
+    const n = (await listSeries(id)).length + 1;
+    scatta.classList.add("flash");
+    setTimeout(() => scatta.classList.remove("flash"), 120);
+    await tieni(blob, `scatto-${String(n).padStart(3, "0")}.jpg`);
+  });
+  telefono.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const files = [...(file.files || [])];
+    file.value = "";
+    for (const f of files) await tieni(f, f.name || "scatto.jpg");
+  });
+  pausa.addEventListener("click", () => {
+    ferma(); overlay.remove(); overlay = null; onClosed({ paused: true });
+  });
+  chiudi.addEventListener("click", async () => {
+    chiudi.disabled = true;
+    ferma();
+    said.textContent = t("serie.closing");
+    const esito = await close(seam, id);
+    overlay.remove(); overlay = null;
+    if (esito.ok && !esito.empty) seam.show(true, esito.said || t("serie.closed"));
+    else if (!esito.ok) seam.show(false, t("serie.closed.waiting"), esito.said || "");
+    onClosed(esito);
+  });
+
+  overlay.extra = extra;
+  overlay.repaint = ridisegna;
+  await ridisegna();
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" },
+                 width: { ideal: 4096 }, height: { ideal: 3072 } }, audio: false });
+      video.srcObject = stream;
+    }
+  } catch { stream = null; }
+  if (!stream) {
+    video.replaceWith(el("p", { class: "hint serie-nolive", text: t("serie.nolive") }));
+  }
+  return overlay;
+}

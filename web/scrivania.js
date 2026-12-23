@@ -24,7 +24,8 @@
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
 import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
-import { askRetract, fillThumb, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
+import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
+import * as serie from "./serie.js";
 import { openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
@@ -434,6 +435,10 @@ export function mount(shell) {
                                  text: t("act.add_photos"),
                                  onclick: () => { const c = $("camera"); if (c) c.click(); } }));
     }
+    // LA SERIE PER LA FOTOGRAMMETRIA (23 dicembre 2026, `serie.js`): in campo
+    // «Nuova serie» accanto allo scatto singolo; le serie di questo dispositivo
+    // che non sono ancora entrate nella stanza, con «Riprendi»
+    wrap.append(paintSeriesBlock());
     // 1 · QUELLE DI QUESTO DISPOSITIVO, che aspettano: ciò che fa `photos.js`
     const waiting = el("div", { class: "waiting dk-waiting" });
     wrap.append(waiting);
@@ -502,6 +507,63 @@ export function mount(shell) {
     }
     host.replaceChildren(wrap);
     paintTabs();
+  }
+
+  /* ── le serie per la fotogrammetria ──────────────────────────────────── */
+  serie.onChange(() => {
+    const sec = $("photos-sec");
+    if (sec && !sec.hidden && !document.querySelector(".serie-cam")) return paintPhotoSection();
+    return undefined;
+  });
+  // UNA SERIE INTERROTTA RIPRENDE: al rientro della rete, e poco dopo l'avvio
+  // (quando la firma c'è)
+  window.addEventListener("online", () => { void serie.resume(SG()); });
+  setTimeout(() => { if (SG().signed) void serie.resume(SG()); }, 4000);
+
+  function openCamera(id) {
+    void serie.camera(SG(), id, { onClosed: () => { void paintPhotoSection(); } });
+  }
+
+  function paintSeriesBlock() {
+    const block = el("div", { class: "serie-block" });
+    const panel = el("div", { class: "serie-panel" });
+    if (!isDesk()) {
+      // A FREDDO la stanza può non essere ancora letta: si rilegge, come fa
+      // «altro numero», e il pannello offre le sue unità
+      block.append(el("button", { type: "button", class: "fld-serie", text: t("serie.new"),
+        onclick: async () => {
+          if (!room.read) await loadRoom();
+          serie.newPanel(panel, SG(), {
+            units: byNumber((room.units || []).filter((u) => !isFind(u))),
+            label: (u) => unitLabel(u, shell.prefix(u)),
+            onOpen: (s) => { panel.replaceChildren(); openCamera(s.id); },
+            onCancel: () => panel.replaceChildren() });
+        } }));
+    }
+    block.append(panel);
+    const mie = serie.pending();
+    if (mie.length) {
+      block.append(el("div", { class: "serie-rows serie-local" }, ...mie.map((s) => {
+        const row = el("div", { class: "serie-row", "data-serie": s.id });
+        const stato = s.closed ? t("serie.state.delivering") : t("serie.state.open");
+        row.append(el("div", { class: "serie-main" },
+          el("b", { text: s.name || t("serie.unnamed") }),
+          el("span", { class: "serie-meta", text: [s.subjects.map((u) => u.name).join(", "), stato]
+            .filter(Boolean).join(" · ") }),
+          s.said ? el("span", { class: "serie-said hint", text: s.said }) : null));
+        const conta = el("span", { class: "serie-n" });
+        void listSeries(s.id).then((v) => {
+          conta.textContent = t(v.length === 1 ? "serie.count.one" : "serie.count.many", { n: v.length });
+        });
+        row.append(conta);
+        row.append(el("button", { type: "button", class: "serie-resume",
+          text: s.closed ? t("serie.retry") : t("serie.resume"),
+          onclick: () => (s.closed ? void serie.close(SG(), s.id).then(() => paintPhotoSection())
+                                   : openCamera(s.id)) }));
+        return row;
+      })));
+    }
+    return block;
   }
 
   async function paintExcavation() {

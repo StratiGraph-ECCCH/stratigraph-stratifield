@@ -307,7 +307,7 @@ export function blobOf(voce) {
  *  in IndexedDB è un riferimento che Safari su iOS, dopo una ricarica, può non
  *  saper più leggere — e la lettura che non torna lasciava la consegna appesa
  *  senza una parola. Un `ArrayBuffer` è la foto stessa. */
-export async function keep(file, { us = "" } = {}) {
+export async function keep(file, { us = "", serie = "" } = {}) {
   const id = (crypto.randomUUID ? crypto.randomUUID()
     : String(Date.now()) + Math.random().toString(16).slice(2));
   let bytes = null;
@@ -330,13 +330,49 @@ export async function keep(file, { us = "" } = {}) {
     said: "",
     sha256: await digest(bytes || file),
   };
+  if (serie) Object.assign(voce, { serie: String(serie), state: SERIE, seq: seq++ });
   await tx("readwrite", (s) => s.put(voce));
   avvisa();
   return voce;
 }
 
+/** Le foto SINGOLE: gli scatti di una serie (`voce.serie`) stanno nello
+ *  stesso archivio ma non nella striscia, non si legano a un'unità e partono
+ *  con la serie (`serie.js`). */
 export function list() {
+  return listAll().then((voci) => voci.filter((v) => !v.serie));
+}
+
+/** Tutto l'archivio, foto singole e scatti di serie. */
+export function listAll() {
   return tx("readonly", (s) => s.getAll());
+}
+
+/** Gli scatti di una serie, dal più vecchio. */
+export function listSeries(serie) {
+  return listAll().then((voci) => voci.filter((v) => v.serie === serie)
+    .sort((a, b) => a.at - b.at || a.seq - b.seq));
+}
+
+/* ── GLI SCATTI DI UNA SERIE (23 dicembre 2026) ─────────────────────────────
+ *
+ * Una serie per la fotogrammetria passa dalla STESSA coda delle foto singole:
+ * i byte sul disco del telefono prima di tutto, poi al nodo uno alla volta.
+ * Cambia solo che cosa porta la voce: l'id della serie al posto dell'unità, e
+ * lo stato `SERIE` — uno scatto non si collega a un'unità, è un membro della
+ * serie. Resta qui finché la serie non è entrata nella stanza: se il nodo dice
+ * che gli manca, lo si rimanda. */
+export const SERIE = "serie";
+let seq = 0;
+
+/** Tieni uno scatto di una serie. Come `keep`: i byte prima di tutto. */
+export function keepShot(file, serie) {
+  return keep(file, { serie });
+}
+
+/** Segna l'esito dell'invio di uno scatto (`arrivato`, `non-arrivato`). */
+export function markShot(id, patch) {
+  return segna(id, patch);
 }
 
 /** Togli una foto dalla coda. Chiamata da `deliver` quando il nodo l'ha presa,

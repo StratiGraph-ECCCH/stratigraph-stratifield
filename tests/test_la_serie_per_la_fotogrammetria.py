@@ -28,6 +28,7 @@ from app.assets import InMemoryAssetStore                      # noqa: E402
 from app.contract import GraphDelta, invoke                    # noqa: E402
 from app.tools import build_registry                           # noqa: E402
 from app.writer import LocalWriter                             # noqa: E402
+from tests.test_la_porta_di_servizio_si_chiude import served   # noqa: E402,F401
 
 ORCID = "0000-0002-1825-0097"
 
@@ -204,3 +205,136 @@ def test_LE_ROTTE_DELLA_SERIE(tmp_path, monkeypatch):
         "shots": [{"sha256": _sha(raw), "filename": "IMG_1.jpg"}]})
     assert b.status_code == 200 and b.json()["ok"], b.text
     assert b.json()["data"]["count"] == 1
+
+
+# ── 2 e 3 · sul telefono: «Nuova serie», gli scatti di seguito, la chiusura ──
+
+import os                                                      # noqa: E402
+
+import sorgenti                                                # noqa: E402
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+SCHERMATE = os.environ.get("SF_SCHERMATE", "")
+UNITA = [{"id": "US10", "number": "10", "name": "US 10", "node_type": "US"},
+         {"id": "US11", "number": "11", "name": "US 11", "node_type": "US"}]
+needs_node = pytest.mark.skipif(not sorgenti.HA_NODE, reason="niente node")
+
+
+@needs_node
+def test_L_INDICAZIONE_DI_COPERTURA_E_IL_NOME_PROPOSTO():
+    detto = sorgenti.esegui("""
+globalThis.indexedDB = {};
+const m = await import("./web/serie.js");
+const t = (k, v) => v ? `${k} ${JSON.stringify(v)}` : k;
+console.log(JSON.stringify({
+  zero: m.coverage(0), pochi: m.coverage(19), alcuni: m.coverage(20), bene: m.coverage(40),
+  nome: m.proposedName([{ id: "US10", name: "US 10" }, { id: "US11", name: "US 11" }], t),
+  vuoto: m.proposedName([], t) }));
+""")
+    assert detto["zero"]["level"] == detto["pochi"]["level"] == "few"
+    assert detto["alcuni"]["level"] == "some" and detto["bene"]["level"] == "good"
+    assert detto["nome"] == 'serie.name.default {"units":"US 10, US 11"}'
+    assert detto["vuoto"] == ""
+
+
+def test_LA_PAGINA_HA_LE_PAROLE_DELLA_SERIE():
+    pagina = (WEB / "index.html").read_text(encoding="utf-8")
+    for chiave in ("serie.new", "serie.close", "serie.count.many", "serie.hint.declared",
+                   "serie.resume", "serie.closed.waiting"):
+        assert pagina.count(f'"{chiave}"') >= 2, chiave
+    #: la serie usa la stessa coda delle foto singole, con l'id della serie
+    sorgente = (WEB / "serie.js").read_text(encoding="utf-8")
+    assert 'from "./photos.js"' in sorgente and "keepShot(" in sorgente
+    assert '"stratifield:serie.v1"' in sorgente
+
+
+def _jpg(i: int) -> dict:
+    raw = bytes([255, 216]) + bytes([i]) * 64 + bytes([255, 217])
+    return {"name": f"IMG_{i:04d}.jpg", "mimeType": "image/jpeg", "buffer": raw}
+
+
+def test_UNA_SERIE_SI_SCATTA_SI_CHIUDE_E_RIPRENDE_DOPO_UN_BUCO(served, tmp_path):
+    """Sul telefono (nodo simulato sulla rete): «Nuova serie», due US, tre
+    scatti di seguito; il secondo trova la rete giù, la serie chiusa resta sul
+    dispositivo; tornata la rete riprende e arriva come una sola acquisizione."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_la_cache_e_sempre_fresca import _until
+    from tests.test_la_porta_di_servizio_si_chiude import _chrome, fake_jwt
+
+    OUT = Path(SCHERMATE) if SCHERMATE else tmp_path
+    OUT.mkdir(parents=True, exist_ok=True)
+    rete = {"giu": False}
+    scatti, chiusure = [], []
+
+    def scatto(route):
+        corpo = json.loads(route.request.post_data or "{}")
+        if rete["giu"] and len(scatti) >= 1:
+            route.abort()
+            return
+        scatti.append(corpo["sha256"])
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+            "ok": True, "tool": "series_shot", "message": "Scatto arrivato al nodo.",
+            "data": {"sha256": corpo["sha256"]}}))
+
+    def chiudi(route):
+        corpo = json.loads(route.request.post_data or "{}")
+        chiusure.append(corpo)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+            "ok": True, "tool": "close_series",
+            "message": "Serie consegnata: 3 scatti, US 10, US 11.",
+            "data": {"acquisition_id": "acq-1", "count": len(corpo["shots"])}}))
+
+    with sync_playwright() as p:
+        browser = _chrome(p)
+        context = browser.new_context(service_workers="block",
+                                      viewport={"width": 390, "height": 844}, has_touch=True)
+        page = context.new_page()
+        page.route("**/v1/room/units", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=json.dumps({"units": UNITA})))
+        page.route("**/v1/serie/scatto", scatto)
+        page.route("**/v1/serie", chiudi)
+        page.goto(served + "?token=" + fake_jwt(ORCID) + "#foto")
+        _until(page, "() => Boolean(window.SG && window.SG.signed)")
+        _until(page, "() => Boolean(document.querySelector('#photos-sec .fld-serie'))", timeout=10)
+        page.click("#photos-sec .fld-serie")
+        _until(page, "() => document.querySelectorAll('.serie-unit').length === 2", timeout=5)
+        page.click(".serie-unit:nth-child(1)")
+        page.click(".serie-unit:nth-child(2)")
+        nome = page.input_value(".serie-name")
+        page.screenshot(path=str(OUT / "1-nuova-serie.png"))
+        page.click(".serie-open")
+        _until(page, "() => Boolean(document.querySelector('.serie-cam'))", timeout=5)
+        page.set_input_files(".serie-cam input[type=file]", [_jpg(1)])
+        _until(page, "() => document.querySelector('.serie-count').textContent.includes('1')",
+               timeout=5)
+        _until(page, "() => Boolean(document.querySelector('.serie-thumb.arrived'))", timeout=5)
+        rete["giu"] = True
+        page.set_input_files(".serie-cam input[type=file]", [_jpg(2), _jpg(3)])
+        _until(page, "() => document.querySelectorAll('.serie-thumb').length === 3", timeout=5)
+        conto = page.inner_text(".serie-count")
+        indicazione = page.inner_text(".serie-hint")
+        page.screenshot(path=str(OUT / "2-scatti-di-seguito.png"))
+        page.click(".serie-close")
+        _until(page, "() => !document.querySelector('.serie-cam')", timeout=8)
+        _until(page, "() => Boolean(document.querySelector('.serie-local .serie-row'))", timeout=5)
+        in_attesa = page.inner_text(".serie-local .serie-row")
+        page.screenshot(path=str(OUT / "3-chiusa-in-attesa-della-rete.png"))
+        assert chiusure == []
+        rete["giu"] = False
+        page.click(".serie-local .serie-resume")
+        _until(page, "() => !document.querySelector('.serie-local .serie-row')", timeout=8)
+        page.screenshot(path=str(OUT / "4-serie-consegnata.png"))
+        restano = page.evaluate("""async () => (await (await import("./photos.js")).listAll()).length""")
+        browser.close()
+    assert nome == "Serie US 10, US 11"
+    assert conto == "3 scatti"
+    assert "È un'indicazione" in indicazione
+    assert "chiusa, in viaggio verso il nodo" in in_attesa and "3 scatti" in in_attesa
+    assert len(chiusure) == 1
+    assert chiusure[0]["subjects"] == ["US10", "US11"]
+    assert chiusure[0]["name"] == "Serie US 10, US 11"
+    assert [s["filename"] for s in chiusure[0]["shots"]] == ["IMG_0001.jpg", "IMG_0002.jpg",
+                                                             "IMG_0003.jpg"]
+    assert len(set(scatti)) == 3
+    #: entrata nella stanza, gli scatti lasciano il telefono
+    assert restano == 0
