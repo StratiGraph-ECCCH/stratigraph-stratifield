@@ -622,10 +622,12 @@ def _through_the_recipe(graph_writer, scheda, values: Dict[str, Any], *,
                      authored_by=authored_by, model=model, additive=additive,
                      relations=relations, lang=lang, node_id=node_id)
     if migrated and migrated["migrated"]:
+        said = migrated["report"]
         made.notes.append(
             f"la stanza aveva il sacchetto del modello vecchio: migrata prima di "
-            f"scrivere ({len(migrated['report']['bags_created'])} sacchetti, "
-            f"{migrated['report']['counts_moved']} conteggi; atto {migrated['record']})")
+            f"scrivere ({_quanti(len(said['bags_created']), 'sacchetto', 'sacchetti')}, "
+            f"{_quanti(said['counts_moved'], 'conteggio', 'conteggi')}; "
+            f"atto {migrated['record']})")
     process = _process_node(kind, author, made.unit_id, detail)
     ops = list(made.ops) + list(extra_ops or [])
     fields_of = list(made.op_fields) + [""] * len(extra_ops or [])
@@ -1836,6 +1838,11 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
 
 # ── 3ter · migrate_bags — il sacchetto del modello vecchio (23 dicembre 2026) ─
 
+def _quanti(n: int, one: str, many: str) -> str:
+    """«1 sacchetto», «2 sacchetti»."""
+    return f"{n} {one if n == 1 else many}"
+
+
 def make_migrate_bags(graph_writer) -> ToolDescriptor:
     """Una stanza col sacchetto del modello vecchio si porta al sacchetto nodo.
 
@@ -1868,9 +1875,11 @@ def make_migrate_bags(graph_writer) -> ToolDescriptor:
             return ToolResult(ok=False, data={**data, "refused": refused, "reason": "room"},
                               message=f"La stanza non ha preso la migrazione: "
                                       f"{refused[0].get('reason')}.")
-        message = (f"Sacchetti migrati: {len(said['bags_created'])} sacchetti nati, "
-                   f"{said['counts_moved']} conteggi spostati, {said['finds_linked']} "
-                   f"reperti legati al loro sacchetto.")
+        message = (f"Sacchetti migrati: "
+                   f"{_quanti(len(said['bags_created']), 'sacchetto nato', 'sacchetti nati')}, "
+                   f"{_quanti(said['counts_moved'], 'conteggio spostato', 'conteggi spostati')}, "
+                   f"{_quanti(said['finds_linked'], 'reperto legato', 'reperti legati')} "
+                   f"al suo sacchetto.")
         if said["left"]:
             message += f" Restano come erano: {len(said['left'])} (il perché è nell'atto)."
         return ToolResult(ok=True, data=data, message=message)
