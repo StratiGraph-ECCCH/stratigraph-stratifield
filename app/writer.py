@@ -533,10 +533,17 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     from .conversazione import is_message
     from .foto import photo_targets
 
+    from .serie import members_of_series, series_of
+
     out: Dict[str, List[Dict[str, Any]]] = {"epochs": [], "activities": [],
-                                            "photos": [], "targets": []}
+                                            "photos": [], "targets": [],
+                                            "series": []}
     seen = set()
     for section in (document.get("graphs") or {}).values():
+        #: LE SERIE PER LA FOTOGRAMMETRIA (23 dicembre 2026): una riga ciascuna,
+        #: e i loro scatti NON fra le foto — sono la serie (`app/serie.py`)
+        out["series"].extend(series_of(section))
+        scatti = members_of_series(section)
         #: A CHE COSA SI LEGA UNA FOTO in questa stanza (23 dicembre 2026):
         #: unità, reperti, documenti, luoghi — quello che il datamodel ammette
         out["targets"].extend(photo_targets(section))
@@ -560,7 +567,7 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
                 out["epochs"].append({"id": nid, "name": str(node.get("name") or nid)})
             elif kind == "ActivityNodeGroup":
                 out["activities"].append({"id": nid, "name": str(node.get("name") or nid)})
-            elif kind in ("resource", "document") and data.get("url"):
+            elif kind in ("resource", "document") and data.get("url") and nid not in scatti:
                 url = str(data["url"])
                 if url in seen:
                     continue

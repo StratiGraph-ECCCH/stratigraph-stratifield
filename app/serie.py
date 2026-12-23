@@ -454,3 +454,64 @@ def job_view(answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if result.get("model_id"):
         out["model_id"] = result["model_id"]
     return out
+
+
+# ── LA SERIE ALLA SCRIVANIA, UNA RIGA SOLA (punto 6) ────────────────────────
+#
+# La stanza la dice così: il nome, quanti scatti (gli archi `dtc_had_output`
+# vivi, non la cache `member_count`), le US, i marker, e lo stato della
+# ricostruzione — il modello se c'è (un D7 con `dtc_had_input` verso questa
+# acquisizione e `dtc_had_output` verso una risorsa), altrimenti l'ultimo
+# lavoro chiesto da questo nodo (`JOBS`). Gli scatti NON compaiono fra le foto
+# della stanza: sono la serie (`members_of_series`).
+
+def members_of_series(section: Dict[str, Any]) -> set:
+    """Gli id delle risorse che sono scatti di una serie, vivi."""
+    from s3dgraphy.crdt import live_edges
+
+    series = {str(n.get("id")) for n in section.get("nodes") or [] if is_series(n)}
+    return {str(e.get("target")) for e in live_edges(section)
+            if e.get("edge_type") == "dtc_had_output" and str(e.get("source")) in series}
+
+
+def series_of(section: Dict[str, Any],
+              jobs: Optional[Dict[str, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Le serie della stanza, una riga ciascuna."""
+    from s3dgraphy.crdt import is_removed, live_edges
+
+    jobs = JOBS if jobs is None else jobs
+    nodes = {str(n.get("id")): n for n in section.get("nodes") or []
+             if not is_removed(n)}
+    edges = list(live_edges(section))
+    out: List[Dict[str, Any]] = []
+    for nid, node in nodes.items():
+        if not is_series(node):
+            continue
+        data = node.get("data") if isinstance(node.get("data"), dict) else {}
+        members = [str(e.get("target")) for e in edges
+                   if str(e.get("source")) == nid and e.get("edge_type") == "dtc_had_output"
+                   and str(e.get("target")) in nodes]
+        subjects = [{"id": str(s), "name": _named(nodes[str(s)]) if str(s) in nodes else str(s)}
+                    for s in data.get(SUBJECTS_KEY) or []]
+        points = ((data.get(GCPS_KEY) or {}).get("points") or [])
+        processes = [str(e.get("source")) for e in edges
+                     if str(e.get("target")) == nid and e.get("edge_type") == "dtc_had_input"]
+        model = None
+        for proc in processes:
+            for e in edges:
+                target = nodes.get(str(e.get("target")))
+                if (str(e.get("source")) == proc and e.get("edge_type") == "dtc_had_output"
+                        and target is not None and target.get("node_type") == "resource"):
+                    model = {"id": str(target["id"]), "name": _named(target)}
+        out.append({
+            "id": nid, "name": _named(node), "count": len(members),
+            "subjects": subjects,
+            "markers": len(points),
+            "coords": len([p for p in points if len(p.get("world") or []) == 3]),
+            "crs": (data.get(GCPS_KEY) or {}).get("crs") or "",
+            "by": str(data.get("created_by") or ""),
+            "at": str(data.get("created_at") or ""),
+            "model": model,
+            "job": dict(jobs[nid]) if nid in jobs else None})
+    out.sort(key=lambda r: r["at"], reverse=True)
+    return out

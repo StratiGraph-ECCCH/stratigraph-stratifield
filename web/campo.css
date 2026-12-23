@@ -445,3 +445,9 @@
 .serie-m-row { display: grid; gap: 4px; }
 .serie-m-new { grid-template-columns: 2fr 1fr 1fr 1fr; }
 .serie-m-new input, .serie-m-crs { min-height: 40px; min-width: 0; }
+.serie-roomlist:empty { display: none; }
+.serie-title-room { margin: var(--sg-space-2) 0 4px; font-size: var(--sg-text-sm); }
+.serie-room { grid-template-columns: 1fr auto; }
+.serie-state { font-size: var(--sg-text-xs); }
+.serie-state[data-state="model"] { color: var(--sg-ok); font-weight: 600; }
+.serie-state[data-state="failed"] { color: var(--sg-warn); }

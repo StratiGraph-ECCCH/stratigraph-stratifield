@@ -600,3 +600,114 @@ console.log(JSON.stringify({
     assert detto == {"coda": "serie.job.running", "corre": 'serie.job.running.pct {"pct":42}',
                      "fatto": "serie.job.done", "fermo": 'serie.job.failed {"why":"boom"}',
                      "tace": "serie.job.unreachable"}
+
+
+# ── 6 · alla scrivania la serie è una riga sola ─────────────────────────────
+
+def test_LA_SERIE_E_UNA_RIGA_E_I_SUOI_SCATTI_NON_SONO_FRA_LE_FOTO(node):
+    from app.writer import choices_of
+    writer, registry, _ = node
+    foto = [_jpeg(bytes([40 + i]) * 30) for i in range(4)]
+    for raw in foto:
+        _deposita(registry, raw)
+    acq = _chiudi(registry, [{"sha256": _sha(r)} for r in foto], markers=[
+        {"name": "M1", "x": 1, "y": 2, "z": 3}, {"name": "M2"}], crs="EPSG:6875"
+    ).data["acquisition_id"]
+    scelte = choices_of(writer._read())
+    assert scelte["photos"] == []
+    [riga] = scelte["series"]
+    assert riga["id"] == acq and riga["name"] == "Serie della US 10 e 11"
+    assert riga["count"] == 4
+    assert riga["subjects"] == [{"id": "US10", "name": "US 10"}, {"id": "US11", "name": "US 11"}]
+    assert (riga["markers"], riga["coords"], riga["crs"]) == (2, 1, "EPSG:6875")
+    assert riga["model"] is None and riga["by"] == ORCID
+
+
+def test_IL_MODELLO_DEL_SERVER_COMPARE_NELLA_RIGA(node):
+    """La delta che scrive il server (`build_photogrammetry_delta`): un D7 con
+    `dtc_had_input` verso l'acquisizione e `dtc_had_output` verso il modello."""
+    from s3dgraphy.photogrammetry.delta import ProducedModel, build_photogrammetry_delta
+    from app.writer import choices_of
+    writer, registry, _ = node
+    raw = _jpeg(b"g" * 30)
+    _deposita(registry, raw)
+    acq = _chiudi(registry, [{"sha256": _sha(raw)}]).data["acquisition_id"]
+    fatto = build_photogrammetry_delta(
+        input_resources=[], acquisition=acq, subject="US10", author=ORCID,
+        output_model=ProducedModel(checksum="sha256:" + "cd" * 32, name="US 10 modello",
+                                   media_type="model/gltf-binary"))
+    assert fatto.ok, fatto.message
+    writer.apply(GraphDelta(nodes=fatto.delta.nodes, edges=fatto.delta.edges,
+                            process=fatto.delta.process, author=ORCID))
+    [riga] = choices_of(writer._read())["series"]
+    assert riga["model"] == {"id": fatto.model_id, "name": "US 10 modello"}
+
+
+def test_ALLA_SCRIVANIA_LA_SERIE_E_UNA_RIGA_E_SI_RICOSTRUISCE(served, tmp_path):
+    """Alla scrivania (nodo simulato sulla rete): la serie è una riga con
+    scatti, US, marker e stato; «Ricostruisci» chiama il nodo, la riga segue il
+    lavoro e, a lavoro finito, dice il modello che la stanza ha."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_la_cache_e_sempre_fresca import _until
+    from tests.test_la_porta_di_servizio_si_chiude import _chrome, fake_jwt
+
+    OUT = Path(SCHERMATE) if SCHERMATE else tmp_path
+    OUT.mkdir(parents=True, exist_ok=True)
+    riga = {"id": "acq-1", "name": "Serie US 10, US 11", "count": 24,
+            "subjects": [{"id": "US10", "name": "US 10"}, {"id": "US11", "name": "US 11"}],
+            "markers": 2, "coords": 1, "crs": "EPSG:6875", "by": ORCID, "at": "",
+            "model": None, "job": None}
+    stato = {"letture": 0, "modello": False}
+    chieste = []
+
+    def scelte(route):
+        r = dict(riga)
+        if stato["modello"]:
+            r["model"] = {"id": "model-1", "name": "Modello US 10"}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"epochs": [], "activities": [], "photos": [], "targets": [], "series": [r]}))
+
+    def ricostruisci(route):
+        chieste.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+            "ok": True, "message": "Ricostruzione avviata da 24 scatti, in coordinate locali: "
+                                   "la serie non ha marker.",
+            "data": {"job_id": "job-1", "status": "staging"}}))
+
+    def lavoro(route):
+        stato["letture"] += 1
+        fatto = stato["letture"] >= 3
+        if fatto:
+            stato["modello"] = True
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"job_id": "job-1", "status": "done" if fatto else "running",
+             "progress": 100 if fatto else 40}))
+
+    with sync_playwright() as p:
+        browser = _chrome(p)
+        context = browser.new_context(service_workers="block",
+                                      viewport={"width": 1366, "height": 900})
+        context.add_init_script("window.SF_SERIE_POLL_MS = 300;")
+        page = context.new_page()
+        page.route("**/v1/room/units", lambda r: r.fulfill(
+            status=200, content_type="application/json", body=json.dumps({"units": UNITA})))
+        page.route("**/v1/room/choices", scelte)
+        page.route("**/v1/serie/ricostruisci", ricostruisci)
+        page.route("**/v1/serie/ricostruzione/*", lavoro)
+        page.goto(served + "?token=" + fake_jwt(ORCID) + "#foto")
+        _until(page, "() => Boolean(window.SG && window.SG.signed)")
+        _until(page, "() => Boolean(document.querySelector('#photos-sec .serie-room'))", timeout=10)
+        meta = page.inner_text("#photos-sec .serie-room .serie-meta")
+        prima = page.inner_text("#photos-sec .serie-room .serie-state")
+        page.screenshot(path=str(OUT / "6-scrivania-una-riga.png"))
+        page.click("#photos-sec .serie-build")
+        _until(page, "() => (document.querySelector('#photos-sec .serie-state') || {})"
+                     ".textContent?.includes('40%')", timeout=5)
+        page.screenshot(path=str(OUT / "7-ricostruzione-in-corso.png"))
+        _until(page, "() => (document.querySelector('#photos-sec .serie-state') || {})"
+                     ".textContent?.includes('Modello US 10')", timeout=8)
+        page.screenshot(path=str(OUT / "8-modello-nella-stanza.png"))
+        browser.close()
+    assert meta == "24 scatti · US 10, US 11 · 2 marker, 1 con coordinate · EPSG:6875"
+    assert prima == "Pronta da ricostruire."
+    assert chieste == [{"acquisition": "acq-1"}]

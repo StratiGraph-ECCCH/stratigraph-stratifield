@@ -541,6 +541,13 @@ export function mount(shell) {
         } }));
     }
     block.append(panel);
+    // LE SERIE DELLA STANZA, una riga ciascuna (punto 6): qui sul telefono e
+    // alla scrivania, con «Ricostruisci» e lo stato del lavoro
+    const stanza = el("div", { class: "serie-roomlist" });
+    serie.paintRoomSeries(stanza, SG(), (known.choices && known.choices.series) || [], {
+      readOnly: Boolean(SG().readOnly),
+      reload: async () => { known.choices = (await readJSON("/v1/room/choices")) || known.choices;
+                            void paintPhotoSection(); } });
     const mie = serie.pending();
     if (mie.length) {
       block.append(el("div", { class: "serie-rows serie-local" }, ...mie.map((s) => {
@@ -564,6 +571,7 @@ export function mount(shell) {
         return row;
       })));
     }
+    block.append(stanza);
     return block;
   }
 

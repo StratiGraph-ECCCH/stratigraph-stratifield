@@ -528,3 +528,93 @@ export function jobLine(job, t) {
   if (st === "unknown") return t("serie.job.unknown");
   return "";
 }
+
+/* ── le serie della stanza, una riga ciascuna (punto 6) ─────────────────────
+ *
+ * Alla scrivania e sul telefono: il nome, quanti scatti, le US, i marker, e lo
+ * stato della ricostruzione — il modello se è nella stanza, altrimenti il
+ * lavoro in corso (chiesto al nodo ogni pochi secondi finché la riga si vede),
+ * altrimenti «Ricostruisci». Le righe vengono da `GET /v1/room/choices`
+ * (`series`), che il nodo legge dal grafo (`app/serie.py`, `series_of`). */
+
+/** La riga dei dati di una serie: «24 scatti · US 10, US 11 · 2 marker…». Pura. */
+export function rowMeta(r, t) {
+  const parts = [t(r.count === 1 ? "serie.count.one" : "serie.count.many", { n: r.count })];
+  const us = (r.subjects || []).map((s) => s.name || s.id).join(", ");
+  if (us) parts.push(us);
+  if (r.markers) {
+    parts.push(t("serie.markers.count", { n: r.markers, coords: r.coords || 0 }) + " · "
+               + (r.crs || t("serie.markers.local")));
+  }
+  return parts.join(" · ");
+}
+
+/** Lo stato di una serie della stanza. Pura. */
+export function rowState(r, job, t) {
+  if (r.model) return t("serie.model", { name: r.model.name || r.model.id });
+  if (job) return jobLine(job, t);
+  return t("serie.tobuild");
+}
+
+//: ogni quanto si chiede al nodo come va il lavoro (una prova lo accorcia)
+const pollMs = () => Number(globalThis.SF_SERIE_POLL_MS) || 5000;
+
+export function paintRoomSeries(host, seam, rows, { reload = () => {}, readOnly = false } = {}) {
+  const t = (k, v) => seam.t(k, v);
+  if (!rows || !rows.length) { host.replaceChildren(); return; }
+  const lavori = new Map(rows.filter((r) => r.job).map((r) => [r.id, r.job]));
+  const righe = rows.map((r) => {
+    const stato = el("span", { class: "serie-state", role: "status" });
+    const bottone = el("button", { type: "button", class: "serie-build", text: t("serie.build") });
+    const disegna = () => {
+      const job = lavori.get(r.id);
+      stato.textContent = rowState(r, job, t);
+      stato.dataset.state = r.model ? "model" : (job ? job.status : "none");
+      bottone.hidden = readOnly || Boolean(r.model) || Boolean(job && RUNNING.includes(job.status));
+    };
+    bottone.addEventListener("click", async () => {
+      bottone.disabled = true;
+      const esito = await reconstruct(seam, r.id);
+      bottone.disabled = false;
+      if (esito && esito.ok) {
+        lavori.set(r.id, { job_id: esito.data.job_id, status: esito.data.status || "queued" });
+        seam.show(true, esito.message || t("serie.job.running"));
+        segui();
+      } else {
+        seam.show(false, (esito && esito.message) || t("serie.job.unreachable"));
+      }
+      disegna();
+    });
+    disegna();
+    const row = el("div", { class: "serie-row serie-room", "data-serie": r.id },
+      el("div", { class: "serie-main" },
+        el("b", { text: r.name || t("serie.unnamed") }),
+        el("span", { class: "serie-meta", text: rowMeta(r, t) }),
+        stato),
+      bottone);
+    row.disegna = disegna;
+    return row;
+  });
+  host.replaceChildren(el("h3", { class: "serie-title-room", text: t("serie.room") }),
+                       el("div", { class: "serie-rows" }, ...righe));
+
+  let timer = null;
+  function segui() {
+    if (timer) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      if (!host.isConnected) return;
+      let finito = false;
+      for (const [id, job] of lavori) {
+        if (!RUNNING.includes(job.status)) continue;
+        const ora = await jobOf(seam, job.job_id);
+        lavori.set(id, { ...job, ...ora, job_id: job.job_id });
+        if (ora.status === "done") finito = true;
+      }
+      for (const row of righe) row.disegna();
+      if (finito) { void reload(); return; }
+      if ([...lavori.values()].some((j) => RUNNING.includes(j.status))) segui();
+    }, pollMs());
+  }
+  if ([...lavori.values()].some((j) => RUNNING.includes(j.status))) segui();
+}
