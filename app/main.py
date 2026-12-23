@@ -2309,6 +2309,33 @@ def model_glb(request: Request, digest: str) -> Response:
                     headers=headers)
 
 
+class RetractModelIn(BaseModel):
+    """«Ritira» su un modello 3D (23 dicembre 2026): l'id della risorsa."""
+
+    node_id: str
+
+
+@v1.post("/model/retract", response_model=Answer, tags=["assistant"])
+def model_retract(request: Request, body: RetractModelIn = Body(...)) -> Answer:
+    """Un modello esce dalla stanza (`app/modello.py`): la risorsa e la sua
+    registrazione coi due atti, un D7 di ritiro che cita quello di
+    ricostruzione (che resta), e i byte — del glb e dei prodotti secondari —
+    li toglie il server. La serie resta. Firmata: chi ha chiesto la
+    ricostruzione, o chi ha il ruolo."""
+    from .foto import MAY_ANY
+    scope = _scope(request)
+    prima = (_refusals(scope), _queued(scope))
+    slots = {"node_id": body.node_id}
+    ruolo = MAY_ANY.set(_may_retract_any(scope))
+    try:
+        result: ToolResult = invoke(scope.registry.get("retract_model"), slots,
+                                    scope.who, registry=scope.registry)
+    finally:
+        MAY_ANY.reset(ruolo)
+    return Answer(ok=result.ok, tool="retract_model", slots=slots, data=result.data,
+                  **_told(result, scope, prima))
+
+
 def retract_for(scope: "Scope", body: RetractIn) -> Tuple[ToolResult, Dict[str, Any]]:
     """Il ritiro per questa persona in questo posto: chi può per ruolo, lo
     strumento, e la copia locale della stessa foto. Dove altro stanno i byte lo
@@ -3036,9 +3063,29 @@ def room_choices(request: Request) -> Dict[str, Any]:
     # porta REST per una scritta. Decide comunque `POST /v1/photo/retract`.
     tutti = (not isinstance(scope.writer, RoomWriter)
              or scope.writer.role in RETRACT_ROLES)
+    return {**mark_retractable(scelte, who=scope.who, anyone=tutti), "room": scope.room}
+
+
+def mark_retractable(scelte: Dict[str, Any], *, who: Optional[str],
+                     anyone: bool) -> Dict[str, Any]:
+    """`can_retract` su ogni foto e ogni modello delle scelte, e sul modello
+    della riga di una serie: chi l'ha mandata (la foto) o chi ha chiesto la
+    ricostruzione (il modello, `by`), o chi ha il ruolo (`anyone`). Decidono
+    comunque `POST /v1/photo/retract` e `POST /v1/model/retract`."""
+    def mine(by: Any) -> bool:
+        return bool(anyone or (by and who and by == who))
     for foto in scelte.get("photos") or []:
-        foto["can_retract"] = bool(tutti or (foto.get("by") and foto["by"] == scope.who))
-    return {**scelte, "room": scope.room}
+        foto["can_retract"] = mine(foto.get("by"))
+    modelli = {}
+    for modello in scelte.get("models") or []:
+        modello["can_retract"] = mine(modello.get("by"))
+        modelli[modello.get("id")] = modello
+    for riga in scelte.get("series") or []:
+        m = riga.get("model")
+        if isinstance(m, dict):
+            m["can_retract"] = bool((modelli.get(m.get("id")) or {}).get("can_retract")
+                                    or anyone)
+    return scelte
 
 
 @v1.get("/room/map", tags=["room"])

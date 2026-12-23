@@ -149,3 +149,53 @@ export async function mountModel(box, actions, seam, model, t) {
     actions.replaceChildren(grande, downloadLink(url, model, t));
   }
 }
+
+/* ── RITIRARE UN MODELLO (MICRO 23 dicembre 2026, proposta approvata da E.D.) ──
+ *
+ * Escono dalla stanza il modello e la sua registrazione; il D7 di
+ * ricostruzione resta, la serie e i suoi scatti restano, e dalla serie si
+ * ricostruisce. Il nodo decide chi può (`POST /v1/model/retract`): chi ha
+ * chiesto la ricostruzione, o chi ha il ruolo. La pagina offre «ritira» a
+ * chi il nodo dice (`can_retract`), nella scheda del modello e nella riga
+ * della serie. */
+
+/** Chiedi al nodo di ritirare un modello: `{id}`. */
+export function retractModel(seam, model) {
+  return seam.post("/v1/model/retract", { node_id: model.id });
+}
+
+/** Il pannello di «ritira» dentro `pannello`: «Ritira il modello? La serie
+ *  resta, e puoi ricostruirlo», «Ritira il modello», «Annulla». Un sì chiede
+ *  al nodo; `fatto(esito)` dopo un ritiro riuscito. */
+export function askRetractModel(pannello, seam, model, { chiudi, fatto = () => {} } = {}) {
+  const t = seam.t;
+  const no = make("button", { type: "button", className: "shot-cancel", textContent: t("photos.cancel") });
+  no.addEventListener("click", () => chiudi && chiudi());
+  const si = make("button", { type: "button", className: "shot-retract-yes model-retract-yes",
+                              textContent: t("models.retract.yes") });
+  si.addEventListener("click", async () => {
+    si.disabled = true;
+    let esito;
+    try { esito = await retractModel(seam, model); }
+    catch (err) {
+      const detto = (err && err.kind === "unsigned") ? t("photos.sent.unsigned")
+        : (err && err.detail) || t("photos.sent.silent");
+      pannello.replaceChildren(make("p", { className: "hint", textContent: detto }),
+                               make("div", { className: "row" }, no));
+      return;
+    }
+    if (esito && esito.ok) {
+      if (chiudi) chiudi();
+      if (seam.show) seam.show(true, esito.message || "");
+      try { window.dispatchEvent(new CustomEvent("sg:model-retracted", { detail: model })); }
+      catch { /* fuori dalla pagina */ }
+      fatto(esito);
+      return;
+    }
+    pannello.replaceChildren(make("p", { className: "hint", textContent: (esito && esito.message) || "" }),
+                             make("div", { className: "row" }, no));
+  });
+  pannello.replaceChildren(make("p", { className: "hint", textContent: t("models.retract.ask") }),
+                           make("div", { className: "row" }, si, no));
+  pannello.hidden = false;
+}

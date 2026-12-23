@@ -1738,8 +1738,12 @@ def _bytes_by_the_node(graph_writer, withdraw, record_id: str,
                 "sentence": "Il file resta: il ritiro aspetta la rete, e i byte "
                             "si chiedono al nodo quando la stanza l'ha preso."}
     else:
+        from .foto import references, withdraw_settled
         try:
-            answer = withdraw(retracted["sha256"])
+            answer = withdraw_settled(
+                withdraw, retracted["sha256"], room=getattr(graph_writer, "room_id", None),
+                still_named=lambda: bool(references(graph_writer.section(),
+                                                    retracted["sha256"])))
         except Exception as exc:                                 # noqa: BLE001
             log.warning("ritiro: il nodo non ha risposto per %s: %s",
                         retracted["sha256"], exc)
@@ -2775,4 +2779,7 @@ def build_registry(graph_writer, asset_store, *, translator=None) -> ToolRegistr
     registry.register(make_series_shot(graph_writer, asset_store))
     registry.register(make_close_series(graph_writer, asset_store))
     registry.register(make_reconstruct_series(graph_writer, asset_store))
+    # RITIRARE UN MODELLO (23 dicembre 2026): `app/modello.py`
+    from .modello import make_retract_model
+    registry.register(make_retract_model(graph_writer, asset_store))
     return registry

@@ -123,6 +123,10 @@ def test_the_registry_now_holds_twelve_tools():
       node ONCE, with s3Dgraphy's `api.migrate_bags`, as the signed person's
       operations, and a D7 records it. Not `update_su`: no box is filled, a
       whole room changes model.
+    * 2026-12-23 — `retract_model` (MICRO ritirare un modello, proposta
+      approvata da E.D.): a 3D model leaves the room with its registration in
+      two acts; the reconstruction's D7 stays and a withdrawal D7 cites it;
+      the series stays. Not `retract_photo`: a model is a derived product.
     """
     registry = build_registry(FakeNode(), InMemoryAssetStore())
     assert {d.name for d in registry.list()} == {
@@ -130,7 +134,7 @@ def test_the_registry_now_holds_twelve_tools():
         "which_project", "attach_photo_to_su", "ingest_photos", "query_kg",
         "build_model", "open_in_emstudio", "translate_text", "verify_node",
         "number_unit", "retract_photo", "series_shot", "close_series",
-        "reconstruct_series", "migrate_bags"}
+        "reconstruct_series", "migrate_bags", "retract_model"}
 
 
 # ── 2 · what the node is asked ───────────────────────────────────────────────

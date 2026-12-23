@@ -581,9 +581,18 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                     serie = {"id": str(acq["id"]), "name": _named(acq)}
                     adata = acq.get("data") if isinstance(acq.get("data"), dict) else {}
                     units.extend(str(s) for s in adata.get(SUBJECTS_KEY) or [])
+        carriers = []
+        for e in edges:
+            if e.get("edge_type") != "has_linked_resource" or str(e.get("target")) != nid:
+                continue
+            src = str(e.get("source"))
+            if (nodes.get(src) or {}).get("node_type") == "document":
+                carriers.append(src)          # la forma «documento»: le US sono sue
+            else:
+                units.append(src)
         units.extend(str(e.get("source")) for e in edges
-                     if e.get("edge_type") == "has_linked_resource"
-                     and str(e.get("target")) == nid)
+                     if e.get("edge_type") in ("has_documentation", "has_linked_resource")
+                     and str(e.get("target")) in carriers)
         seen: set = set()
         unita = []
         for uid in units:
@@ -591,7 +600,11 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                 continue
             seen.add(uid)
             unita.append({"id": uid, "name": _named(nodes[uid]) if uid in nodes else uid})
+        #: COLLOCATO O DA COLLOCARE (23 dicembre 2026, `app/modello.py`)
+        from .modello import placement_of
+        dove = placement_of(nid, nodes, edges)
         out[nid] = {"id": nid, "name": _named(node),
+                    "placement": dove["placement"], "document": dove["document"],
                     "url": str(data.get("url") or ""),
                     "sha256": str(data.get("checksum") or ""),
                     "media_type": str(data.get("media_type") or ""),

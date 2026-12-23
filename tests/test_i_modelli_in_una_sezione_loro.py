@@ -5,8 +5,8 @@ La prova con l'iPad: il modello della serie stava fra le «Foto» (Foto · 2), u
 riquadro grigio col bottone «ritira». Un modello non è una foto: è un prodotto
 derivato della serie. Adesso la stanza lo dice a parte (`choices["models"]`),
 etichettato — motore, data, da quale serie, per quali US — e la pagina lo
-mostra nella sezione «Modelli 3D», senza «ritira» (il ritiro di un modello è
-un'altra decisione: la proposta è nel referto).
+mostra nella sezione «Modelli 3D». Il ritiro di un modello è venuto dopo, con
+la sua strada (`test_ritirare_un_modello.py`).
 """
 
 from __future__ import annotations
@@ -81,7 +81,9 @@ def test_LA_PAGINA_HA_LA_SEZIONE_MODELLI_3D_senza_ritira():
     body = src[src.index("function paintModels("):]
     body = body[:body.index("\n  }\n") + 4]
     assert 't("models.title")' in body
-    assert "shot-retract" not in body and "askRetract" not in body
+    # il ritiro di una FOTO non c'è: il modello ha il suo (MICRO «ritirare un
+    # modello», 23 dic 2026, `test_ritirare_un_modello.py`)
+    assert "askRetract(" not in body
     # i modelli vengono dalla loro lista, non dalle foto
     assert "known.choices.models" in src
 

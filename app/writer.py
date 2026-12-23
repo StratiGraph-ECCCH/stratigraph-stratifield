@@ -547,6 +547,9 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
         #: I MODELLI 3D (23 dicembre 2026): non fra le foto, in una lista loro,
         #: con motore, data, serie e US (`app/serie.py::models_of`)
         modelli = models_of(section)
+        #: il documento che porta un modello da collocare non è una foto
+        from .modello import carriers
+        scatti = scatti | carriers(section)
         #: A CHE COSA SI LEGA UNA FOTO in questa stanza (23 dicembre 2026):
         #: unità, reperti, documenti, luoghi — quello che il datamodel ammette
         out["targets"].extend(photo_targets(section))

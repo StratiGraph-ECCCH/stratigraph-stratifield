@@ -247,6 +247,33 @@ def bytes_from_node(answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {"bytes": "kept", "kept_because": [detail or f"HTTP {status}"],
             "sentence": f"Il file resta: il nodo ha detto «{detail or f'HTTP {status}'}»."}
 
+#: QUANTO SI ASPETTA IL SALVATAGGIO DELLA STANZA (banco del 23 dic 2026, MICRO
+#: ritirare un modello). Il server conta chi nomina un digest sullo snapshot
+#: SALVATO (`_who_mentions` legge `snapshot_store()`), e la stanza si salva
+#: dopo due secondi di quiete (`keeping.SAVE_AFTER_QUIET`): chiesto subito dopo
+#: i due atti, risponde 409 nominando QUESTA stanza, che ha già staccato. Misurato:
+#: lo stesso DELETE pochi secondi dopo passa. Le attese, in secondi.
+SETTLE_WAITS = (1.0, 1.5, 2.5)
+_sleep = __import__("time").sleep
+
+
+def withdraw_settled(withdraw, ref: str, *, room: Optional[str],
+                     still_named) -> Optional[Dict[str, Any]]:
+    """`withdraw(ref)`, ripetuto finché il 409 nomina soltanto `room` e la
+    sezione viva non nomina più i byte (`still_named()` falso): è lo snapshot
+    del server che non si è ancora salvato, non un altro che li usa."""
+    answer = withdraw(ref)
+    for wait in SETTLE_WAITS:
+        if not answer or int(answer.get("status") or 0) != 409 or not room:
+            return answer
+        said = bytes_from_node(answer)
+        if said.get("rooms") != [room] or said.get("corpus") or still_named():
+            return answer
+        _sleep(wait)
+        answer = withdraw(ref)
+    return answer
+
+
 #: I campi che una risorsa fotografica porta, e che il primo atto svuota.
 _RESOURCE_FIELDS = ("name", "description", "data.url", "data.checksum",
                     "data.media_type", "data.source_fields", "data.residency")

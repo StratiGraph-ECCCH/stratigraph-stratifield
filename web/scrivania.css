@@ -272,6 +272,18 @@
 }
 .model-full-bar b { margin-inline-end: auto; font-family: var(--sg-font-mono); font-size: var(--sg-text-sm); }
 .model-viewer-full { height: 100%; }
+/* COLLOCATO O DA COLLOCARE, «Apri in EMStudio», «ritira» (23 dicembre 2026) */
+.model-place { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-top: 4px; }
+.model-place-tag {
+  font: 600 var(--sg-text-xs) var(--sg-font-mono); text-transform: uppercase; letter-spacing: .04em;
+  padding: 1px 8px; border-radius: var(--sg-radius-pill); border: 1px solid var(--sg-line);
+}
+.model-place[data-placement="to_place"] .model-place-tag { border-color: var(--sg-terracotta); color: var(--sg-terracotta); }
+.model-place .hint { margin: 0; font-size: var(--sg-text-xs); }
+.model-open { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.model-open .dk-open { width: auto; margin: 0; padding: 4px 10px; font-size: var(--sg-text-xs); }
+.mcap .model-retract, .serie-room .model-retract { align-self: start; justify-self: start; }
+.mcap .model-panel, .serie-room .model-panel { margin-top: 6px; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree ul { padding-inline-start: var(--sg-space-4); border-inline-start: 1px solid var(--sg-line); margin-inline-start: var(--sg-space-2); }
 .tree .node {

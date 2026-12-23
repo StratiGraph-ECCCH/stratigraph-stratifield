@@ -21,6 +21,7 @@
  * dove era.
  */
 
+import { askRetractModel } from "./modelli.js";
 import { base64, blobOf, forget, keepShot, listSeries, markShot,
          onChange as onPhotos } from "./photos.js";
 
@@ -595,12 +596,24 @@ export function paintRoomSeries(host, seam, rows, { reload = () => {}, readOnly 
       disegna();
     });
     disegna();
+    // «RITIRA» IL MODELLO DALLA RIGA (MICRO 23 dicembre 2026): accanto a
+    // «Modello nella stanza», a chi il nodo dice; dopo, la riga rilegge la
+    // stanza e torna a offrire «Ricostruisci». La serie resta.
+    const pannello = el("div", { class: "shot-panel model-panel" });
+    pannello.hidden = true;
+    const ritira = (!readOnly && r.model && r.model.can_retract)
+      ? el("button", { type: "button", class: "shot-retract model-retract", "data-model": r.model.id,
+                       text: t("models.retract"), title: t("models.retract.title"),
+                       onclick: () => askRetractModel(pannello, seam, r.model, {
+                         chiudi: () => { pannello.hidden = true; pannello.replaceChildren(); },
+                         fatto: () => { void reload(); } }) })
+      : null;
     const row = el("div", { class: "serie-row serie-room", "data-serie": r.id },
       el("div", { class: "serie-main" },
         el("b", { text: r.name || t("serie.unnamed") }),
         el("span", { class: "serie-meta", text: rowMeta(r, t) }),
-        stato),
-      bottone);
+        stato, pannello),
+      ritira, bottone);
     row.disegna = disegna;
     return row;
   });

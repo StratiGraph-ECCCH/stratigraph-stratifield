@@ -27,7 +27,7 @@ import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./wid
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
 import { emStudioWays, openIn } from "./mappa.js";
-import { mountModel } from "./modelli.js";
+import { askRetractModel, mountModel } from "./modelli.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
@@ -525,8 +525,13 @@ export function mount(shell) {
    * Il modello stava fra le «Foto» (Foto · 2), un riquadro grigio col bottone
    * «ritira». È un prodotto DERIVATO della serie: qui ha la sua sezione e la
    * sua etichetta — motore, data, da quale serie e per quali US (il nodo la
-   * legge dal grafo, `app/serie.py::models_of`). Niente «ritira»: ritirare un
-   * modello è un'altra decisione, ancora da prendere. */
+   * legge dal grafo, `app/serie.py::models_of`).
+   *
+   * RITIRA (MICRO 23 dicembre 2026, proposta approvata da E.D.) a chi il nodo
+   * dice (`can_retract`): escono il modello e la sua registrazione, la serie
+   * resta. COLLOCATO O DA COLLOCARE (decisione di E.D., 23 dic): un modello
+   * senza scala misurata è un documento da trascinare nello spazio 3D in
+   * EMStudio; la scheda lo dice, con «Apri in EMStudio» (`app/modello.py`). */
   function paintModels(models) {
     const sec = el("section", { class: "models-sec", "data-models": String(models.length) },
       el("h3", { class: "serie-title-room models-title", text: `${t("models.title")} · ${models.length}` }));
@@ -549,13 +554,32 @@ export function mount(shell) {
       // «Guarda a tutto schermo» e «Scarica il glb» (`modelli.js`)
       const actions = el("div", { class: "model-actions" });
       void mountModel(box, actions, SG(), m, t);
+      const daCollocare = m.placement === "to_place";
+      const dove = el("div", { class: "model-place", "data-placement": m.placement || "" },
+        el("span", { class: "model-place-tag", text: t(daCollocare ? "models.to_place" : "models.placed") }),
+        daCollocare ? el("span", { class: "hint", text: t("models.to_place.how") }) : null);
+      // «APRI IN EMSTUDIO», app e web, quella in evidenza prima: lì si colloca
+      const nodo = { id: m.document || m.id, name: m.name };
+      const studio = el("div", { class: "model-open" }, ...emStudioWays().map((w) => el("button", {
+        type: "button", class: "dk-open model-em" + (w.preferred ? " em-preferred" : ""),
+        "data-way": w.way, text: t(w.key),
+        onclick: () => openIn("emstudio", nodo, null, w.way) })));
+      const pannello = el("div", { class: "shot-panel model-panel" });
+      pannello.hidden = true;
+      const chiudi = () => { pannello.hidden = true; pannello.replaceChildren(); };
+      const ritira = m.can_retract
+        ? el("button", { type: "button", class: "shot-retract model-retract", "data-model": m.id,
+                         text: t("models.retract"), title: t("models.retract.title"),
+                         onclick: () => askRetractModel(pannello, SG(), m,
+                           { chiudi, fatto: () => { void paintPhotoSection(); } }) })
+        : null;
       return el("div", { class: "ph model", "data-model": m.id, title: m.name },
         box,
         el("div", { class: "mcap" },
           el("b", { text: t("models.kind") }),
           ...lines.map(([k, v]) => el("span", { class: "mline" },
             el("i", { text: `${k} ` }), el("span", { text: v }))),
-          actions));
+          dove, actions, studio, ritira, pannello));
     })));
     return sec;
   }
