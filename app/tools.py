@@ -605,12 +605,27 @@ def _through_the_recipe(graph_writer, scheda, values: Dict[str, Any], *,
     from s3dgraphy import api
 
     from .operazioni import plan as make_plan
+    from .sacchetti import migrate_room, touches_bags
+
+    # LA STANZA VECCHIA SI MIGRA PRIMA (E.D., 23 dicembre 2026): una scheda che
+    # scrive sacchetti su una stanza che li ha ancora come colonna di conteggi
+    # la porta prima al sacchetto nodo — con s3Dgraphy, con le operazioni di
+    # chi firma, e il suo D7 — e poi scrive: così trova il sacchetto che c'era
+    # invece di farne un secondo accanto
+    migrated = None
+    if touches_bags(scheda):
+        migrated = migrate_room(graph_writer, author, ts=_op_now(), now=_now())
 
     stamp = _op_now()
     made = make_plan(scheda, values, number=number,
                      section=graph_writer.section(), ts=stamp, create=create,
                      authored_by=authored_by, model=model, additive=additive,
                      relations=relations, lang=lang, node_id=node_id)
+    if migrated and migrated["migrated"]:
+        made.notes.append(
+            f"la stanza aveva il sacchetto del modello vecchio: migrata prima di "
+            f"scrivere ({len(migrated['report']['bags_created'])} sacchetti, "
+            f"{migrated['report']['counts_moved']} conteggi; atto {migrated['record']})")
     process = _process_node(kind, author, made.unit_id, detail)
     ops = list(made.ops) + list(extra_ops or [])
     fields_of = list(made.op_fields) + [""] * len(extra_ops or [])
@@ -1819,6 +1834,57 @@ def make_retract_photo(graph_writer, asset_store) -> ToolDescriptor:
         service="s3dgraphy", handler=handler)
 
 
+# ── 3ter · migrate_bags — il sacchetto del modello vecchio (23 dicembre 2026) ─
+
+def make_migrate_bags(graph_writer) -> ToolDescriptor:
+    """Una stanza col sacchetto del modello vecchio si porta al sacchetto nodo.
+
+    La regola è di s3Dgraphy (`api.migrate_bags`); il piano e il D7 sono di
+    `app/sacchetti.py`. Qui si dice chi può (una persona firmata: l'atto porta
+    il suo nome) e che cosa è successo. Una stanza già migrata non manda niente.
+    """
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        from .sacchetti import migrate_room
+
+        if not author:
+            return ToolResult(ok=False, data={"reason": "unsigned"},
+                              message="Migra la stanza una persona firmata: "
+                                      "l'atto porta il suo nome.")
+        try:
+            done = migrate_room(graph_writer, author, ts=_op_now(), now=_now())
+            _note_write()
+        except Exception as exc:                                 # noqa: BLE001
+            return ToolResult(ok=False, message=str(exc), data={"reason": "room"})
+        if not done["migrated"]:
+            return ToolResult(ok=True, data={"migrated": False},
+                              message="La stanza ha già il sacchetto come nodo: "
+                                      "niente da migrare.")
+        refused = [o for o in done["outcomes"] if not o.get("applied")
+                   and o.get("reason") not in ("queued", "idempotent", "stale")]
+        said = done["report"]
+        data = {"migrated": True, "record": done["record"], **said}
+        if refused:
+            return ToolResult(ok=False, data={**data, "refused": refused, "reason": "room"},
+                              message=f"La stanza non ha preso la migrazione: "
+                                      f"{refused[0].get('reason')}.")
+        message = (f"Sacchetti migrati: {len(said['bags_created'])} sacchetti nati, "
+                   f"{said['counts_moved']} conteggi spostati, {said['finds_linked']} "
+                   f"reperti legati al loro sacchetto.")
+        if said["left"]:
+            message += f" Restano come erano: {len(said['left'])} (il perché è nell'atto)."
+        return ToolResult(ok=True, data=data, message=message)
+
+    return ToolDescriptor(
+        name="migrate_bags",
+        intents=["migra i sacchetti"],
+        input_schema=[],
+        description="Una stanza col sacchetto del modello vecchio passa al "
+                    "sacchetto nodo (s3Dgraphy migrate_bags), una volta sola, "
+                    "e la DTC lo registra.",
+        service="s3dgraphy", handler=handler)
+
+
 # ── 4 · ingest_photos ────────────────────────────────────────────────────────
 
 def make_ingest_photos(graph_writer, asset_store) -> ToolDescriptor:
@@ -2634,6 +2700,7 @@ def build_registry(graph_writer, asset_store, *, translator=None) -> ToolRegistr
     registry.register(make_attach_photo(graph_writer, asset_store))
     registry.register(make_ingest_photos(graph_writer, asset_store))
     registry.register(make_retract_photo(graph_writer, asset_store))
+    registry.register(make_migrate_bags(graph_writer))
     registry.register(make_query_kg(graph_writer))
     registry.register(make_build_model(graph_writer, asset_store))
     registry.register(make_open_in_emstudio(graph_writer, asset_store))

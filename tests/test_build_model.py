@@ -117,6 +117,12 @@ def test_the_registry_now_holds_twelve_tools():
       written only when every byte has arrived; `series_shot` deposits bytes
       and writes nothing, `close_series` writes the acquisition at once;
       `reconstruct_series` asks the node's engine for the series' model.
+    * 2026-12-23 — `migrate_bags` (MICRO il sacchetto nodo in StratiField): a
+      room still holding the OLD model of the bag (counts on the unit with
+      `data.container`, `from_container` on the find) is brought to the bag
+      node ONCE, with s3Dgraphy's `api.migrate_bags`, as the signed person's
+      operations, and a D7 records it. Not `update_su`: no box is filled, a
+      whole room changes model.
     """
     registry = build_registry(FakeNode(), InMemoryAssetStore())
     assert {d.name for d in registry.list()} == {
@@ -124,7 +130,7 @@ def test_the_registry_now_holds_twelve_tools():
         "which_project", "attach_photo_to_su", "ingest_photos", "query_kg",
         "build_model", "open_in_emstudio", "translate_text", "verify_node",
         "number_unit", "retract_photo", "series_shot", "close_series",
-        "reconstruct_series"}
+        "reconstruct_series", "migrate_bags"}
 
 
 # ── 2 · what the node is asked ───────────────────────────────────────────────
