@@ -2151,6 +2151,60 @@ def photo_retract(request: Request, body: RetractIn = Body(...)) -> Answer:
                   **_told(result, scope, prima))
 
 
+# ── la serie per la fotogrammetria (23 dicembre 2026, `app/serie.py`) ─────────
+
+class SeriesShotIn(BaseModel):
+    """Uno scatto di una serie: i byte, il digest atteso, l'id della serie."""
+
+    serie: str
+    photo_base64: str = ""
+    sha256: str = ""
+    media_type: str = "image/jpeg"
+    filename: Optional[str] = None
+
+
+class SeriesIn(BaseModel):
+    """Una serie chiusa: gli scatti per digest, le US, il nome."""
+
+    serie: str
+    name: str = ""
+    subjects: List[str] = []
+    shots: List[Dict[str, Any]] = []
+    markers: List[Dict[str, Any]] = []
+    crs: Optional[str] = None
+
+
+def _series_act(request: Request, tool: str, slots: Dict[str, Any]) -> Answer:
+    scope = _scope(request)
+    prima = (_refusals(scope), _queued(scope))
+    result: ToolResult = invoke(scope.registry.get(tool), slots, scope.who,
+                                registry=scope.registry)
+    public = {k: v for k, v in slots.items() if k != "photo"}
+    return Answer(ok=result.ok, tool=tool, slots=public, data=result.data,
+                  **_told(result, scope, prima))
+
+
+@v1.post("/serie/scatto", response_model=Answer, tags=["serie"])
+def series_shot(request: Request, body: SeriesShotIn = Body(...)) -> Answer:
+    """Uno scatto della serie arriva al nodo: nello store (la dispensa, se il
+    nodo ne ha una), niente nella stanza finché la serie non si chiude."""
+    try:
+        raw = base64.b64decode(body.photo_base64 or "", validate=True)
+    except Exception:                              # noqa: BLE001
+        raise HTTPException(status_code=400,
+                            detail="photo_base64 is not base64") from None
+    return _series_act(request, "series_shot", {
+        "serie": body.serie, "photo": raw, "sha256": body.sha256,
+        "media_type": body.media_type})
+
+
+@v1.post("/serie", response_model=Answer, tags=["serie"])
+def series_close(request: Request, body: SeriesIn = Body(...)) -> Answer:
+    """La serie chiusa diventa UNA acquisizione nella stanza — solo se tutti i
+    suoi byte sono arrivati; altrimenti dice quali mancano."""
+    return _series_act(request, "close_series", body.model_dump())
+
+
 @v1.get("/photo/{digest}/thumb", tags=["assistant"])
 def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
     """LA MINIATURA DI UNA FOTO GIÀ CONSEGNATA, per digest (MICRO i residui
