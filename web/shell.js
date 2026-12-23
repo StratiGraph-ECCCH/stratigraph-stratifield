@@ -1515,7 +1515,7 @@ async function showMap(push = true) {
       indexFilters.place = { id: place.id, name: place.name };
       void showIndex();
     },
-    onOpen: (tool, node, m) => openIn(tool, node, m),
+    onOpen: (tool, node, m, way) => openIn(tool, node, m, way),
   });
 }
 

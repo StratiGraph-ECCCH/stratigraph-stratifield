@@ -560,6 +560,11 @@
   border-color: var(--sg-accent); background: var(--sg-surface-sunk);
   font-weight: var(--sg-weight-subtitle);
 }
+/* LA STRADA IN EVIDENZA per EMStudio (23 dicembre 2026): la web sul telefono
+   e sul tablet, l'app alla scrivania (`mappa.js::emStudioWays`) */
+.indice-chip.em-preferred, .dk-open.em-preferred {
+  border-color: var(--sg-accent); font-weight: var(--sg-weight-subtitle);
+}
 .indice-conta {
   margin-inline-start: auto; font-family: var(--sg-font-mono);
   font-size: var(--sg-text-xs); color: var(--sg-muted);

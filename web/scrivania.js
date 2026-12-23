@@ -26,7 +26,7 @@
 import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
-import { openIn } from "./mappa.js";
+import { emStudioWays, openIn } from "./mappa.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
@@ -353,27 +353,34 @@ export function mount(shell) {
     const sec = el("section", { class: "fo-apri dk-elsewhere" },
       el("p", { class: "fo-eyebrow", text: t("insp.elsewhere") }));
     const roomName = where && where.room;
+    // EMSTUDIO IN DUE STRADE (23 dicembre 2026): «(app)» e «(web)», quella in
+    // evidenza prima — sul telefono e sul tablet la web (`mappa.js::emStudioWays`)
     const rows = [
-      ["emstudio", "act.open_room_em", "em"],
-      ["heriverse", "act.open_hv", "hv"],
-      ["pyarchinit", "act.open_pyarchinit", "pin"],
+      ...emStudioWays().map((w) => ["emstudio", w.key, "em", w.way, w.preferred]),
+      ["heriverse", "act.open_hv", "hv", ""],
+      ["pyarchinit", "act.open_pyarchinit", "pin", ""],
     ];
-    for (const [tool, key, ic] of rows) {
-      const b = el("button", { type: "button", class: "dk-open", "data-open": tool },
+    let said = "";
+    for (const [tool, key, ic, way, preferred] of rows) {
+      const b = el("button", { type: "button", class: "dk-open" + (preferred ? " em-preferred" : ""),
+                               "data-open": tool },
         glyph(ic, 16), el("span", { text: t(key) }));
+      if (way) b.dataset.way = way;
       // GLI STESSI DELLA MAPPA, STESSA LOGICA (`mappa.js::openIn`): EMStudio
       // vuole una stanza; Heriverse non ha ancora un indirizzo misurato;
       // PyArchInit apre un LUOGO o un'unità, quindi dalla Scheda o dalla mappa.
       if (tool === "emstudio" && roomName) {
-        b.addEventListener("click", () => openIn("emstudio", null, null));
+        b.addEventListener("click", () => openIn("emstudio", null, null, way));
       } else {
         b.disabled = true;
         b.title = t(tool === "emstudio" ? "map.open_noroom"
                     : tool === "heriverse" ? "map.heriverse_none" : "insp.open_pick");
       }
       sec.append(b);
-      // IL PERCHÉ SI LEGGE SENZA PASSARCI SOPRA (revisione C.4)
-      if (b.disabled) sec.append(whyLine(b.title));
+      // IL PERCHÉ SI LEGGE SENZA PASSARCI SOPRA (revisione C.4), una volta
+      // sola per le due strade di EMStudio
+      if (b.disabled && b.title !== said) sec.append(whyLine(b.title));
+      if (b.disabled) said = b.title;
     }
     return sec;
   }

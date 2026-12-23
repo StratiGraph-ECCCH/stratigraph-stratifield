@@ -289,14 +289,20 @@ function draw(host, m, { onPlace, onOpen }) {
   // ── «Apri in…» ──
   const open = el("div", { class: "mappa-apri" }, where);
   const target = (m.places || []).find((p) => p.level === "sito") || (m.places || [])[0];
-  for (const [tool, label] of [["pyarchinit", "act.open_pyarchinit"], ["emstudio", "act.open_room_em"],
-                               ["heriverse", "act.open_hv"]]) {
-    const b = el("button", { type: "button", class: "indice-chip", "data-open": tool, text: t(label) });
+  // EMSTUDIO IN DUE STRADE (23 dicembre 2026): «(app)» e «(web)», quella in
+  // evidenza prima (`emStudioWays`)
+  const rows = [["pyarchinit", "act.open_pyarchinit", ""],
+                ...emStudioWays().map((w) => ["emstudio", w.key, w.way, w.preferred]),
+                ["heriverse", "act.open_hv", ""]];
+  for (const [tool, label, way, preferred] of rows) {
+    const b = el("button", { type: "button", class: "indice-chip" + (preferred ? " em-preferred" : ""),
+                             "data-open": tool, text: t(label) });
+    if (way) b.dataset.way = way;
     if (tool === "heriverse") {
       b.disabled = true;
       b.title = t("map.heriverse_none");
     } else {
-      b.addEventListener("click", () => onOpen && onOpen(tool, target, m));
+      b.addEventListener("click", () => onOpen && onOpen(tool, target, m, way));
     }
     open.append(b);
     if (b.disabled) open.append(el("span", { class: "why", text: b.title }));
@@ -306,18 +312,56 @@ function draw(host, m, { onPlace, onOpen }) {
   host.append(el("p", { class: "hint", text: t("map.pick_place") }));
 }
 
-/** I comandi «Apri in…», uguali dalla mappa e dall'ispettore. */
-export async function openIn(tool, node, m) {
+/* ── EMSTUDIO, APP O WEB (MICRO la serie vista dall'iPad, 23 dicembre 2026) ──
+ *
+ * `stratigraph://open?…` esiste solo dove è installato EMStudio desktop: dall'iPad
+ * Safari rispondeva «l'indirizzo non è valido». Il nodo serve EMStudio web su
+ * `/em/studio/` (il Caddyfile dell'immagine di EMStudio), e la sua pagina legge
+ * `?server=&room=&node=` (`EMStudio/frontend/src/handoff.ts::handoffFromLocation`).
+ * Le strade sono due, sempre offerte tutte e due; sul telefono e sul tablet
+ * quella in evidenza è la web. Un posto, mai un permesso: nessuna firma nel link. */
+
+/** I due indirizzi della stessa stanza, o `null` senza server o stanza. Pura.
+ *  `origin` è il nodo che serve questa pagina: lì c'è anche EMStudio web. */
+export function emStudioLinks(server, room, node = "", origin = "") {
+  if (!server || !room) return null;
+  const q = new URLSearchParams({ server, room });
+  // `node` (EMStudio handoff.ts E4): il luogo selezionato all'arrivo
+  if (node) q.set("node", node);
+  const base = String(origin || "").replace(/\/+$/, "");
+  return { app: `stratigraph://open?${q.toString()}`,
+           web: `${base}/em/studio/?${q.toString()}` };
+}
+
+/** Se su questo dispositivo la strada in evidenza è la web: iPhone, iPad,
+ *  Android. iPadOS si presenta come un Mac: lo tradisce il tocco. Pura. */
+export function prefersWeb(nav) {
+  const n = nav || {};
+  const ua = String(n.userAgent || "");
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+  return /^Mac/.test(String(n.platform || "")) && Number(n.maxTouchPoints || 0) > 1;
+}
+
+/** Le due strade nell'ordine in cui si mostrano: quella in evidenza prima. */
+export function emStudioWays(nav = (typeof navigator !== "undefined" ? navigator : {})) {
+  const web = prefersWeb(nav);
+  const ways = [{ way: "app", key: "act.open_em_app", preferred: !web },
+                { way: "web", key: "act.open_em_web", preferred: web }];
+  return web ? ways.reverse() : ways;
+}
+
+/** I comandi «Apri in…», uguali dalla mappa e dall'ispettore. Per EMStudio
+ *  `way` è "app" o "web"; senza, quella in evidenza su questo dispositivo. */
+export async function openIn(tool, node, m, way = "") {
   const seam = SG();
   const server = (m && m.server) || (seam.where && seam.where() && seam.where().server) || "";
   const room = (m && m.room) || (seam.where && seam.where() && seam.where().room) || "";
   if (tool === "emstudio") {
-    // il contratto del server (`stratigraph://open`), con `node` (EMStudio
-    // handoff.ts E4): il luogo selezionato all'arrivo. Un posto, mai un permesso.
-    if (!server || !room) { seam.show && seam.show(false, t("map.open_noroom")); return; }
-    const q = new URLSearchParams({ server, room });
-    if (node && node.id) q.set("node", node.id);
-    window.location.href = `stratigraph://open?${q.toString()}`;
+    const links = emStudioLinks(server, room, (node && node.id) || "", window.location.origin);
+    if (!links) { seam.show && seam.show(false, t("map.open_noroom")); return; }
+    const chosen = way || emStudioWays()[0].way;
+    if (chosen === "web") window.open(links.web, "_blank", "noopener");
+    else window.location.href = links.app;
     return;
   }
   if (tool === "pyarchinit") {
@@ -357,20 +401,27 @@ export function openSection(state, mk, tr) {
   // nell'ordine del mockup e con la logica di sempre
   const sec = mk("section", { class: "fo-apri" },
     mk("p", { class: "fo-eyebrow", text: tr("insp.elsewhere") }));
-  for (const [tool, key] of [["emstudio", "act.open_em_unit"],
-                             ["heriverse", "act.open_hv"],
-                             ["pyarchinit", "act.open_pyarchinit"]]) {
-    const b = mk("button", { type: "button", class: "indice-chip", "data-open": tool,
-                             text: tr(key) });
+  // EMSTUDIO IN DUE STRADE (23 dicembre 2026), centrate su questa unità
+  let said = "";
+  for (const [tool, key, way, preferred] of [
+    ...emStudioWays().map((w) => ["emstudio", w.key, w.way, w.preferred]),
+    ["heriverse", "act.open_hv", ""],
+    ["pyarchinit", "act.open_pyarchinit", ""]]) {
+    const b = mk("button", { type: "button", class: "indice-chip" + (preferred ? " em-preferred" : ""),
+                             "data-open": tool, text: tr(key) });
+    if (way) b.dataset.way = way;
+    if (tool === "emstudio") b.title = tr("act.open_em_unit");
     if (tool === "heriverse" || !unit) {
       b.disabled = true;
       b.title = tr(tool === "heriverse" ? "map.heriverse_none" : "insp.open_unsaved");
     } else {
-      b.addEventListener("click", () => openIn(tool, { id: unit.id, name: unit.name }, last));
+      b.addEventListener("click", () => openIn(tool, { id: unit.id, name: unit.name }, last, way));
     }
     sec.append(b);
-    // IL PERCHÉ DI UN BOTTONE SPENTO SI LEGGE, in grigio sotto (15 novembre)
-    if (b.disabled) sec.append(mk("p", { class: "why", text: b.title }));
+    // IL PERCHÉ DI UN BOTTONE SPENTO SI LEGGE, in grigio sotto (15 novembre);
+    // una volta sola per le due strade di EMStudio
+    if (b.disabled && b.title !== said) sec.append(mk("p", { class: "why", text: b.title }));
+    if (b.disabled) said = b.title;
   }
   return sec;
 }
