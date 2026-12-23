@@ -27,6 +27,7 @@ import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./wid
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
 import { emStudioWays, openIn } from "./mappa.js";
+import { mountModel } from "./modelli.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
@@ -528,7 +529,7 @@ export function mount(shell) {
    * modello è un'altra decisione, ancora da prendere. */
   function paintModels(models) {
     const sec = el("section", { class: "models-sec", "data-models": String(models.length) },
-      el("h3", { class: "models-title", text: `${t("models.title")} · ${models.length}` }));
+      el("h3", { class: "serie-title-room models-title", text: `${t("models.title")} · ${models.length}` }));
     const lang = document.documentElement.lang || undefined;
     const when = (at) => {
       const d = at ? new Date(at) : null;
@@ -544,12 +545,17 @@ export function mount(shell) {
         [t("models.series"), m.series ? m.series.name : ""],
         [t("models.units"), units],
       ].filter(([, v]) => v);
+      // IL MODELLO SI GUARDA (punto 2): l'anteprima nella casella, e sotto
+      // «Guarda a tutto schermo» e «Scarica il glb» (`modelli.js`)
+      const actions = el("div", { class: "model-actions" });
+      void mountModel(box, actions, SG(), m, t);
       return el("div", { class: "ph model", "data-model": m.id, title: m.name },
         box,
         el("div", { class: "mcap" },
           el("b", { text: t("models.kind") }),
           ...lines.map(([k, v]) => el("span", { class: "mline" },
-            el("i", { text: `${k} ` }), el("span", { text: v })))));
+            el("i", { text: `${k} ` }), el("span", { text: v }))),
+          actions));
     })));
     return sec;
   }

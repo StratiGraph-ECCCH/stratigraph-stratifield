@@ -2261,6 +2261,54 @@ def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
                     headers={"ETag": etag, "Cache-Control": CACHE_CONTROL})
 
 
+@v1.get("/model/{digest}", tags=["assistant"])
+def model_glb(request: Request, digest: str) -> Response:
+    """IL GLB DI UN MODELLO 3D DELLA STANZA, per digest (MICRO la serie vista
+    dall'iPad, 23 dic 2026, punto 2): il visore della sezione «Modelli 3D» lo
+    legge qui, come le miniature (`photo_thumb`), con `seam.request`.
+
+    Firmata, e solo per un digest che la stanza di chi chiede nomina come
+    MODELLO 3D in un nodo vivo (`serie.models_of`): l'originale di una foto da
+    qui non esce. I byte dalla dispensa del nodo o, se non li ha (il glb lo
+    scrive il server nel suo store), dalla stanza con la stessa firma
+    (`RoomWriter.asset_bytes`). Immutabile per il browser: il digest è il
+    contenuto."""
+    from .miniature import CACHE_CONTROL, hex_of
+    from .serie import models_of
+    hexd = hex_of(digest)
+    if not hexd:
+        raise HTTPException(status_code=400, detail="Questo non è il digest di un modello.")
+    scope = _scope(request)
+    try:
+        sezione = scope.writer.section()
+    except RoomRefused as chiusa:
+        raise _refused(chiusa) from None
+    except Exception as chiusa:        # noqa: BLE001 — rete o porta chiusa
+        raise HTTPException(status_code=502,
+                            detail=f"Non riesco a leggere la stanza: {chiusa}") from None
+    modello = next((m for m in models_of(sezione).values()
+                    if hex_of(m.get("sha256") or m.get("url") or "") == hexd), None)
+    if modello is None:
+        raise HTTPException(status_code=404, detail="Questo modello non è nella stanza.")
+    etag = f'"{hexd[:32]}-glb"'
+    headers = {"ETag": etag, "Cache-Control": CACHE_CONTROL}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    ref = f"sha256:{hexd}"
+    try:
+        corpo = STORE.get(ref)
+    except Exception:                  # noqa: BLE001
+        corpo = None
+    if not corpo:
+        leggi = getattr(scope.writer, "asset_bytes", None)
+        corpo = leggi(ref) if leggi else None
+    if not corpo:
+        raise HTTPException(status_code=404,
+                            detail="Di questo modello il nodo non ha i byte, e la stanza non li dà.")
+    return Response(content=corpo, media_type=modello.get("media_type") or "model/gltf-binary",
+                    headers=headers)
+
+
 def retract_for(scope: "Scope", body: RetractIn) -> Tuple[ToolResult, Dict[str, Any]]:
     """Il ritiro per questa persona in questo posto: chi può per ruolo, lo
     strumento, e la copia locale della stessa foto. Dove altro stanno i byte lo

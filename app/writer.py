@@ -1003,6 +1003,26 @@ class RoomWriter:
         except (urllib.error.URLError, OSError):
             return None
 
+    def asset_bytes(self, ref: str) -> Optional[bytes]:
+        """I BYTE DI UNA RISORSA DELLA STANZA, con la firma di chi guarda
+        (`GET /v1/rooms/{id}/asset/{ref}`; MICRO la serie vista dall'iPad, 23
+        dicembre 2026). Serve al glb di un modello, che il server scrive nel
+        suo store e che il nodo da campo può non avere. `None` per un rifiuto
+        o una rete che non risponde: chi chiede dice «non ho i byte»."""
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+
+        request = urllib.request.Request(
+            f"{self.base_url}/v1/rooms/{urllib.parse.quote(self.room_id, safe='')}"
+            f"/asset/{urllib.parse.quote(ref, safe=':')}", method="GET",
+            headers={"Authorization": f"Bearer {self._token}"})
+        try:
+            with urllib.request.urlopen(request, timeout=max(self.timeout, 60)) as answer:
+                return answer.read()
+        except (urllib.error.URLError, OSError):
+            return None
+
     def withdraw_asset(self, ref: str) -> Optional[Dict[str, Any]]:
         """I BYTE DI UNA FOTO RITIRATA li toglie il server (23 dicembre 2026).
 
