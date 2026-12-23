@@ -161,12 +161,16 @@ def _natural(text: str) -> Tuple[Any, ...]:
 #
 # (a) **i nodi e gli archi che la foto ha creato escono dalla stanza** con lo
 #     schema in due atti del server (`stratigraph-server/app/conversation.py`,
-#     `retract_ops`): prima si svuotano i campi, poi `remove_node`. Il solo
+#     `retract_ops`), preceduto dai `remove_edge`: prima gli archi della risorsa
+#     (in entrata e in uscita), poi i campi vuoti, poi `remove_node`. Il solo
 #     `remove_node` mette il tombstone e lascia il contenuto nello snapshot.
 #     Escono: la risorsa, i suoi archi (`has_linked_resource` dal nodo che
 #     documentava, `had_output` dallo scatto) e lo scatto (`dtc_acquisition`,
 #     con l'istante e lo strumento) se nessun'altra risorsa della stanza ha
-#     gli stessi byte. Restano l'apparecchio (`dtc_device`: è un fatto della
+#     gli stessi byte. Un arco tolto resta nella sezione col suo tombstone
+#     (`attributes.removed`): è la forma CRDT della rimozione, e chi legge il
+#     grafo legge `live_edges` (la prova in Chrome del 23 dicembre l'ha visto
+#     in una vista che non filtra). Restano l'apparecchio (`dtc_device`: è un fatto della
 #     fotocamera, non di questa foto) e il D7 del collegamento, che è la
 #     traccia che la foto è stata caricata;
 # (b) **la DTC registra il ritiro**: un D7 nuovo, `retract_photo`, con chi,

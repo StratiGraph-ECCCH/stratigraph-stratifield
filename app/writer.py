@@ -528,6 +528,8 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
 
     Una lettura e nient'altro: non c'è una gemella che scrive.
     """
+    from s3dgraphy.crdt import live_edges
+
     from .conversazione import is_message
     from .foto import photo_targets
 
@@ -541,7 +543,9 @@ def choices_of(document: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
         nomi = {str(n.get("id")): str(n.get("name") or "").split(" — ")[0].strip()
                 for n in section.get("nodes") or []}
         dove: Dict[str, str] = {}
-        for edge in section.get("edges") or []:
+        #: solo gli archi VIVI: un arco tolto resta col suo tombstone
+        #: (`attributes.removed`) e non dice più dove sta una foto
+        for edge in live_edges(section):
             if edge.get("edge_type") in ("has_linked_resource", "has_documentation"):
                 dove.setdefault(str(edge.get("target")), str(edge.get("source")))
         for node in section.get("nodes") or []:

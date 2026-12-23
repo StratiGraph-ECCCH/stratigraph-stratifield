@@ -239,3 +239,70 @@ def test_UN_ALTRO_RIFERIMENTO_NEL_CONTENITORE_LOCALE_TIENE_I_BYTE(tmp_path, monk
     assert esito.ok and esito.data["bytes"] == "kept"
     assert "contenitore locale" in esito.message
     assert store.get(mandata.data["sha256"]) is not None
+
+
+# ── MICRO i residui della prova in Chrome (23 dic 2026), punto 1 ────────────
+#
+# La prova in Chrome ha visto `US1 —has_linked_resource→ US1.photo.3e…` ancora
+# nel grafo dopo il ritiro. Il registro di Podere Sette (dev-stack, seq 8)
+# dice che il `remove_edge` è partito per PRIMO ed è stato applicato: l'arco
+# porta il suo tombstone (`attributes.removed`), come ogni rimozione CRDT. Qui
+# si fissa l'ordine, e che dopo il ritiro nessun arco VIVO nomina la risorsa,
+# nella stanza e nel contenitore locale; e che le letture di questo nodo non
+# prendono un arco tolto per un collegamento.
+
+def test_IL_RITIRO_TOGLIE_PRIMA_GLI_ARCHI_poi_i_campi_poi_il_nodo(node):
+    from app.foto import plan_retract
+    writer, store, registry = node
+    mandata = _manda(registry)
+    rid = mandata.data["resource_id"]
+    piano = plan_retract(writer.section(), node_id=rid)
+    verbi = [op["op"] for op in piano["ops"]]
+    archi = [i for i, v in enumerate(verbi) if v == "remove_edge"]
+    campi = [i for i, v in enumerate(verbi) if v == "update_field"]
+    nodi = [i for i, v in enumerate(verbi) if v == "remove_node"]
+    assert archi and campi and nodi
+    assert max(archi) < min(campi) and max(campi) < min(nodi)
+    tolti = {(op["source"], op["target"]) for op in piano["ops"] if op["op"] == "remove_edge"}
+    assert ("US10", rid) in tolti
+
+
+def test_DOPO_IL_RITIRO_NESSUN_ARCO_VIVO_NOMINA_LA_RISORSA(tmp_path, monkeypatch):
+    from s3dgraphy.crdt import live_edges
+
+    from app import main
+    locale = LocalWriter(str(tmp_path / "locale.em.json"), study="Nodo")
+    monkeypatch.setattr(main, "LOCAL", locale)
+    stanza = LocalWriter(str(tmp_path / "stanza.em.json"), study="Stanza")
+    store = InMemoryAssetStore()
+    reg_stanza, reg_locale = build_registry(stanza, store), build_registry(locale, store)
+    for w in (stanza, locale):
+        w.apply(GraphDelta(nodes=[{"id": "US1", "node_type": "US", "name": "US1",
+                                   "data": {}}], author=ORCID))
+    mandata = _manda(reg_stanza, dove="US1")
+    _manda(reg_locale, dove="US1")
+    rid = mandata.data["resource_id"]
+    scope = main.Scope(who=ORCID, writer=stanza, registry=reg_stanza)
+    esito, _ = main.retract_for(scope, main.RetractIn(sha256=mandata.data["sha256"]))
+    assert esito.ok, esito.message
+    for w in (stanza, locale):
+        vivi = live_edges(w.section())
+        assert not [e for e in vivi if rid in (e.get("source"), e.get("target"))], w.path
+        #: l'arco tolto c'è ancora, col suo tombstone: è la forma della rimozione
+        tolto = [e for e in w.section()["edges"] if e.get("target") == rid]
+        assert tolto and all((e.get("attributes") or {}).get("removed") for e in tolto)
+
+
+def test_UN_ARCO_TOLTO_NON_DICE_DOVE_STA_LA_FOTO(node):
+    """Una foto spostata da US10 al documento: l'arco vecchio resta col suo
+    tombstone e la sezione Foto non deve leggerlo per «dove sta»."""
+    from app.writer import _op_now
+    writer, store, registry = node
+    mandata = _manda(registry, dove="US10")
+    rid = mandata.data["resource_id"]
+    writer.send([{"op": "remove_edge", "source": "US10", "edge_type": "has_linked_resource",
+                  "target": rid, "ts": _op_now()},
+                 {"op": "add_edge", "source": "doc-1", "edge_type": "has_linked_resource",
+                  "target": rid, "ts": _op_now()}], author=ORCID)
+    foto = choices_of(writer._read())["photos"]
+    assert [(f["id"], f["unit"], f["unit_name"]) for f in foto] == [(rid, "doc-1", "Pianta 3")]
