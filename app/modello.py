@@ -70,27 +70,70 @@ def _live(section: Dict[str, Any]) -> Tuple[Dict[str, Dict[str, Any]], List[Dict
     return nodes, list(live_edges(section))
 
 
+#: le quattro componenti di una collocazione (s3Dgraphy 1.6.0.dev235)
+COMPONENTS = ("scale", "levelling", "orientation", "position")
+
+
 def placement_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
                  edges: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """`{placement, document, transforms}` di un modello: «placed» se una sua
-    registrazione ha una scala misurata, altrimenti «to_place»; `document`
-    è il documento che lo porta (la forma nuova), o ""."""
+    """`{placement, document, transforms, components}` di un modello.
+
+    LE QUATTRO COMPONENTI (MICRO GCP sul campo e scansioni LiDAR, 26 dic
+    2026): la regola è quella di s3Dgraphy dev235 — «collocato» quando UNA
+    collocazione ha scala, orizzontamento, orientamento e posizione misurati
+    (`control` o `prior`, `api.is_placed`); le origini, dichiarate o dedotte
+    dalla forma, le dice `api.placement_origins_of`. Una scala nota da sola
+    non colloca più (una scansione LiDAR è in scala, e da collocare).
+
+    `components` è la collocazione che ne misura di più, `{c: {origin,
+    sensor}}`; senza collocazione tutte `None`. `document` è il documento che
+    porta il modello (la forma nuova), o ""."""
     transforms = [str(e.get("target")) for e in edges
                   if e.get("edge_type") == "has_registration_transform"
                   and str(e.get("source")) == model_id and str(e.get("target")) in nodes]
-    metric = False
-    for tid in transforms:
-        origin = _data(nodes[tid]).get("scale_origin")
-        if origin in METRIC or any(e.get("edge_type") == "has_gcp_set"
-                                   and str(e.get("source")) == tid for e in edges):
-            metric = True
+    components: Dict[str, Dict[str, Any]] = {c: {"origin": None, "sensor": ""}
+                                             for c in COMPONENTS}
+    placed = False
+    if transforms:
+        placed, components = _read_placements(model_id, transforms, nodes, edges)
     documents = [str(e.get("source")) for e in edges
                  if e.get("edge_type") == "has_linked_resource"
                  and str(e.get("target")) == model_id
                  and (nodes.get(str(e.get("source"))) or {}).get("node_type") == "document"]
-    return {"placement": PLACED if metric else TO_PLACE,
+    return {"placement": PLACED if placed else TO_PLACE,
             "document": documents[0] if documents else "",
-            "transforms": transforms}
+            "transforms": transforms, "components": components}
+
+
+def _read_placements(model_id: str, transforms: List[str],
+                     nodes: Dict[str, Dict[str, Any]], edges: List[Dict[str, Any]]
+                     ) -> Tuple[bool, Dict[str, Dict[str, Any]]]:
+    """La lettura di s3Dgraphy su un grafo di lavoro col modello, le sue
+    collocazioni e ciò a cui puntano (la stessa scelta di `serie.py`)."""
+    from s3dgraphy import api
+
+    keep = {model_id, *transforms}
+    mine = [e for e in edges if str(e.get("source")) in keep
+            and e.get("edge_type") in ("has_registration_transform", "has_gcp_set")]
+    keep |= {str(e.get("target")) for e in mine}
+    graph, _ = api.load_emjson({
+        "header": {"format": "em.json", "version": "1.0"},
+        "graph": {"graph_id": "stratifield-scratch",
+                  "nodes": [dict(nodes[n]) for n in keep if n in nodes],
+                  "edges": [dict(e) for e in mine]}})
+    best: Dict[str, Dict[str, Any]] = {}
+    best_n = -1
+    for tid in transforms:
+        origins = api.placement_origins_of(graph, tid)
+        data = _data(nodes.get(tid))
+        reading = {c: {"origin": origins.get(c),
+                       "sensor": str(data.get(f"{c}_sensor") or "")
+                       if origins.get(c) == "prior" else ""}
+                   for c in COMPONENTS}
+        n = sum(1 for v in reading.values() if v["origin"] in METRIC)
+        if n > best_n:
+            best, best_n = reading, n
+    return bool(api.is_placed(graph, model_id)), best
 
 
 def carriers(section: Dict[str, Any]) -> set:
@@ -105,10 +148,13 @@ def carriers(section: Dict[str, Any]) -> set:
 
 def genesis_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
                edges: List[Dict[str, Any]]) -> List[str]:
-    """I D7 che hanno prodotto il modello (`dtc_had_output` → modello)."""
+    """Gli eventi che hanno prodotto il modello (`dtc_had_output` → modello):
+    il D7 della ricostruzione o, per una scansione LiDAR (26 dic 2026), la
+    cattura (D12). Restano, e il D7 di ritiro li cita."""
     return [str(e.get("source")) for e in edges
             if e.get("edge_type") == "dtc_had_output" and str(e.get("target")) == model_id
-            and (nodes.get(str(e.get("source"))) or {}).get("node_type") == "dtc_process"]
+            and (nodes.get(str(e.get("source"))) or {}).get("node_type")
+            in ("dtc_process", "dtc_acquisition")]
 
 
 def _fields(node: Dict[str, Any]) -> Tuple[str, ...]:
@@ -329,8 +375,10 @@ def make_retract_model(graph_writer, asset_store) -> Any:
             pass
         data.update(bytes=fatto["bytes"], bytes_of=fatto["bytes_of"])
         return ToolResult(ok=True, data=data, message=(
-            "Modello ritirato: è uscito da questa stanza, la serie resta e si può "
-            "ricostruire. " + _sentence(bytes_of, plan["sha256"])).strip())
+            ("Modello ritirato: è uscito da questa stanza, la serie resta e si può "
+             "ricostruire. " if plan["series"] else
+             "Modello ritirato: è uscito da questa stanza. ")
+            + _sentence(bytes_of, plan["sha256"])).strip())
 
     return ToolDescriptor(
         name="retract_model", intents=[],

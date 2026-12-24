@@ -25,6 +25,7 @@ import { askRetractModel } from "./modelli.js";
 import { base64, blobOf, forget, keepShot, listSeries, markShot,
          onChange as onPhotos } from "./photos.js";
 
+
 const KEY = "stratifield:serie.v1";
 
 /* ── lo stato, sul dispositivo ─────────────────────────────────────────── */
@@ -77,7 +78,7 @@ export function open({ name = "", subjects = [] } = {}) {
     : String(Date.now()) + Math.random().toString(16).slice(2));
   return save({ id, name: String(name || "").trim(),
                 subjects: subjects.map((s) => ({ id: String(s.id), name: String(s.name || s.id) })),
-                markers: [], crs: "", at: Date.now(), closed: false,
+                markers: [], crs: "", survey: null, at: Date.now(), closed: false,
                 arrived: [], acquisition: "", said: "" });
 }
 
@@ -94,14 +95,119 @@ export function proposedName(subjects, t) {
  * segnano alla scrivania. Il nodo li salva nell'acquisizione nella forma che
  * `GCPSetIn` del server legge (`app/serie.py`, `gcps_of`). */
 
-export function addMarker(id, { name = "", x = "", y = "", z = "" } = {}) {
+export function addMarker(id, { name = "", x = "", y = "", z = "", from = "", photo = "" } = {}) {
   const serie = get(id);
   const nome = String(name || "").trim();
   if (!serie || !nome) return serie;
   const altri = serie.markers.filter((m) => m.name !== nome);
-  return save({ ...serie, markers: [...altri, { name: nome, x: String(x || "").trim(),
-                                                 y: String(y || "").trim(),
-                                                 z: String(z || "").trim() }] });
+  const marker = { name: nome, x: String(x ?? "").trim(), y: String(y ?? "").trim(),
+                   z: String(z ?? "").trim() };
+  // UN CAPOSALDO DEL RILIEVO (26 dicembre 2026): da dove viene, e la foto
+  if (from) marker.from = String(from);
+  if (photo) marker.photo = String(photo);
+  return save({ ...serie, markers: [...altri, marker] });
+}
+
+/* ── I CAPISALDI DA UN RILIEVO (MICRO GCP sul campo, 26 dicembre 2026) ─────
+ *
+ * Il file lo legge il nodo con la regola di s3Dgraphy (`POST
+ * /v1/serie/rilievo`, `api.gcp_set_from_survey`); qui restano il testo e i
+ * punti, nella serie, così si cerca anche senza rete. Alla chiusura il testo
+ * parte con la serie e il nodo lo mette nella stanza. */
+
+/** I punti il cui nome contiene `q`, senza badare a maiuscole e spazi. Pura. */
+export function searchSurvey(points, q) {
+  const cerca = String(q || "").trim().toLowerCase();
+  const tutti = points || [];
+  return cerca ? tutti.filter((p) => String(p.id || "").toLowerCase().includes(cerca)) : tutti.slice();
+}
+
+/** Leggi un file di rilievo col nodo: `{ok, survey}` o `{ok: false, message}`. */
+export async function readSurvey(seam, file) {
+  let text = "";
+  try { text = await file.text(); } catch { return { ok: false, message: "" }; }
+  let esito;
+  try {
+    esito = await seam.post("/v1/serie/rilievo", { text, filename: file.name || "rilievo.csv" });
+  } catch (err) {
+    return { ok: false, message: perche(err, (k, v) => seam.t(k, v)) };
+  }
+  if (!esito || !esito.ok) return { ok: false, message: (esito && esito.message) || "" };
+  return { ok: true, survey: { filename: esito.data.filename || file.name, text,
+                               points: esito.data.points || [] } };
+}
+
+/** Il rilievo caricato nella serie: `{filename, text, points}`. */
+export function setSurvey(id, survey) {
+  const serie = get(id);
+  return serie ? save({ ...serie, survey: survey || null }) : serie;
+}
+
+/* ── IL BOZZETTO DEI MARKER (MICRO GCP sul campo, 26 dicembre 2026) ────────
+ *
+ * Dove mettere i marker, detto in prosa (`serie.sketch.prose`) e in uno
+ * schema: le US al centro, i marker tutto attorno a formare un triangolo
+ * largo (mai in fila: tre punti allineati non fissano una rotazione), la
+ * fotocamera che gira intorno. E un consiglio che guarda i marker che ci sono:
+ * quanti, e — quando hanno coordinate — se sono quasi in fila. */
+
+/** `{level, n}`: `few` sotto tre, `aligned` se tre con coordinate sono quasi
+ *  su una linea, `unmeasured` se senza coordinate non si può dire, `good`. Pura. */
+export function markerAdvice(markers) {
+  const tutti = (markers || []).filter((m) => m && String(m.name || "").trim());
+  const n = tutti.length;
+  if (n < 3) return { level: "few", n, key: "serie.advice.few" };
+  const num = (v) => Number(String(v).replace(",", "."));
+  const pts = tutti.filter(hasCoords).map((m) => [num(m.x), num(m.y)]);
+  if (pts.length < 3) return { level: "unmeasured", n, key: "serie.advice.unmeasured" };
+  // LA FORMA: l'area del triangolo più largo, rispetto al quadrato della
+  // distanza più lunga. Sotto il 5% i punti sono una striscia, non un piano
+  let lungo = 0;
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const dx = pts[j][0] - pts[i][0];
+      const dy = pts[j][1] - pts[i][1];
+      lungo = Math.max(lungo, dx * dx + dy * dy);
+      for (let k = j + 1; k < pts.length; k++) {
+        const ex = pts[k][0] - pts[i][0];
+        const ey = pts[k][1] - pts[i][1];
+        area = Math.max(area, Math.abs(dx * ey - dy * ex) / 2);
+      }
+    }
+  }
+  if (!lungo || area / lungo < 0.05) return { level: "aligned", n, key: "serie.advice.aligned" };
+  return { level: "good", n, key: "serie.advice.good" };
+}
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/** Lo schema, come testo SVG: le US al centro, quattro marker attorno (tre
+ *  pieni, il quarto facoltativo), le posizioni della fotocamera in cerchio. Pura. */
+export function markerSketch(t) {
+  const cam = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * 2 * Math.PI;
+    const x = (120 + 98 * Math.cos(a)).toFixed(1);
+    const y = (90 + 74 * Math.sin(a)).toFixed(1);
+    const r = ((a * 180) / Math.PI + 90).toFixed(0);
+    cam.push(`<g class="sk-cam" transform="translate(${x} ${y}) rotate(${r})">`
+      + `<rect x="-6" y="-4" width="12" height="8" rx="1.5"/><path d="M-2 -4 L0 -7 L2 -4"/></g>`);
+  }
+  const marker = (x, y, label, extra = "") => `<g class="sk-marker${extra}" transform="translate(${x} ${y})">`
+    + `<path d="M-6 -6 H6 V6 H-6 Z M-6 -6 L6 6 M6 -6 L-6 6"/>`
+    + `<text x="9" y="4">${esc(label)}</text></g>`;
+  return `<svg class="serie-sketch-svg" viewBox="0 0 240 180" role="img" aria-label="${esc(t("serie.sketch.alt"))}" xmlns="http://www.w3.org/2000/svg">`
+    + `<title>${esc(t("serie.sketch.alt"))}</title>`
+    + `<ellipse class="sk-orbit" cx="120" cy="90" rx="98" ry="74"/>`
+    + `<path class="sk-us" d="M92 70 Q104 56 126 62 Q150 66 148 88 Q146 112 120 114 Q96 116 90 96 Z"/>`
+    + `<text class="sk-us-label" x="119" y="92" text-anchor="middle">${esc(t("serie.sketch.us"))}</text>`
+    + `<path class="sk-triangle" d="M66 52 L178 64 L112 140 Z"/>`
+    + marker(66, 52, "A") + marker(178, 64, "B") + marker(112, 140, "C")
+    + marker(170, 128, "D", " sk-optional")
+    + cam.join("")
+    + `</svg>`;
 }
 
 export function removeMarker(id, name) {
@@ -147,7 +253,9 @@ export function markersPanel(host, seam, id, { done = () => {} } = {}) {
   const elenco = el("ul", { class: "serie-markers" }, ...serie.markers.map((m) =>
     el("li", {},
       el("b", { text: m.name }),
-      el("span", { text: hasCoords(m) ? `${m.x}, ${m.y}, ${m.z}` : t("serie.marker.tomeasure") }),
+      el("span", { text: (hasCoords(m) ? `${m.x}, ${m.y}, ${m.z}` : t("serie.marker.tomeasure"))
+        + (m.from === "survey" && serie.survey
+          ? ` · ${t("serie.survey.from", { file: serie.survey.filename })}` : "") }),
       el("button", { type: "button", class: "serie-m-remove", text: t("serie.marker.remove"),
                      onclick: () => { removeMarker(id, m.name); ridisegna(); } }))));
   const aggiungi = el("button", { type: "button", class: "serie-m-add", text: t("serie.marker.add"),
@@ -157,9 +265,83 @@ export function markersPanel(host, seam, id, { done = () => {} } = {}) {
       addMarker(id, { name: nome.value, x: x.value, y: y.value, z: z.value });
       ridisegna();
     } });
+  // IL BOZZETTO (26 dicembre 2026): aperto finché la serie non ha marker
+  const schema = el("div", { class: "serie-sketch-art" });
+  schema.innerHTML = markerSketch(t);
+  const bozzetto = el("details", { class: "serie-sketch", open: !serie.markers.length },
+    el("summary", { text: t("serie.sketch.title") }),
+    schema,
+    el("p", { class: "hint serie-sketch-prose", text: t("serie.sketch.prose") }));
+  const consiglio = markerAdvice(serie.markers);
+  const avviso = el("p", { class: "serie-advice", "data-level": consiglio.level, role: "status",
+                           text: t(consiglio.key, { n: consiglio.n }) });
+  // I CAPISALDI DA UN RILIEVO: il file, la ricerca per nome, la foto del marker
+  const rilievo = el("div", { class: "serie-survey" },
+    el("b", { text: t("serie.survey") }),
+    el("p", { class: "hint", text: t("serie.survey.note") }));
+  const csv = el("input", { type: "file", accept: ".csv,.txt,text/csv,text/plain", hidden: true });
+  const carica = el("button", { type: "button", class: "serie-survey-load",
+                                text: t("serie.survey.load"), onclick: () => csv.click() });
+  const detto = el("p", { class: "hint serie-survey-said", role: "status" });
+  csv.addEventListener("change", async () => {
+    const file = (csv.files || [])[0];
+    csv.value = "";
+    if (!file) return;
+    carica.disabled = true;
+    const esito = await readSurvey(seam, file);
+    carica.disabled = false;
+    if (esito.ok) { setSurvey(id, esito.survey); ridisegna(); return; }
+    detto.textContent = esito.message || "";
+  });
+  rilievo.append(el("div", { class: "row" }, carica, csv), detto);
+  if (serie.survey) {
+    const presi = new Set(serie.markers.filter((m) => m.from === "survey").map((m) => m.name));
+    const cerca = el("input", { type: "search", class: "serie-survey-q",
+                                "aria-label": t("serie.survey.search"),
+                                placeholder: t("serie.survey.search") });
+    const foto = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+    let scelto = null;
+    foto.addEventListener("change", async () => {
+      const file = (foto.files || [])[0];
+      foto.value = "";
+      if (!file || !scelto) return;
+      let voce;
+      try { voce = await keepShot(file, id); }
+      catch (err) { seam.show(false, t("photos.nokeep"), String(err && err.name || "")); return; }
+      const [x, y, z] = scelto.world;
+      addMarker(id, { name: scelto.id, x, y, z, from: "survey", photo: voce.sha256 });
+      ridisegna();
+      void deliverShots(seam, id);
+    });
+    const righe = el("ul", { class: "serie-survey-list" });
+    const MOSTRA = 12;
+    const elenca = () => {
+      const trovati = searchSurvey(serie.survey.points, cerca.value);
+      righe.replaceChildren(...trovati.slice(0, MOSTRA).map((p) => el("li", {},
+        el("div", { class: "serie-survey-pt" },
+          el("b", { text: p.id }),
+          el("span", { text: p.world.join(" · ") })),
+        presi.has(p.id)
+          ? el("span", { class: "serie-survey-found", text: `✓ ${t("serie.survey.found")}` })
+          : el("button", { type: "button", class: "serie-survey-photo", "data-point": p.id,
+                           text: t("serie.survey.photo"),
+                           onclick: () => { scelto = p; foto.click(); } }))));
+      if (!trovati.length) righe.append(el("li", { class: "hint", text: t("serie.survey.none") }));
+      else if (trovati.length > MOSTRA) {
+        righe.append(el("li", { class: "hint", text: t("serie.survey.more", { n: trovati.length - MOSTRA }) }));
+      }
+    };
+    cerca.addEventListener("input", elenca);
+    elenca();
+    detto.textContent = t("serie.survey.loaded", { file: serie.survey.filename,
+                                                   n: serie.survey.points.length });
+    rilievo.append(cerca, righe, foto);
+  }
   host.replaceChildren(el("div", { class: "serie-mpanel" },
     el("b", { text: t("serie.markers") }),
+    bozzetto, avviso,
     el("p", { class: "hint", text: t("serie.marker.note") }),
+    rilievo,
     elenco,
     el("label", { class: "serie-m-row" }, el("span", { text: t("serie.marker.crs") }), crs),
     el("div", { class: "serie-m-row serie-m-new" }, nome, x, y, z),
@@ -260,7 +442,10 @@ export async function close(seam, id) {
       serie: id, name: serie.name,
       subjects: serie.subjects.map((s) => s.id),
       shots: shots.map((v) => ({ sha256: v.sha256, filename: v.name, media_type: v.type })),
-      markers: serie.markers, crs: serie.crs || null });
+      markers: serie.markers, crs: serie.crs || null,
+      // IL RILIEVO parte con la serie: il nodo lo mette nella stanza, e i
+      // capisaldi trovati diventano un set legato a lui (26 dicembre 2026)
+      survey: serie.survey ? { filename: serie.survey.filename, text: serie.survey.text } : null });
   } catch (err) {
     save({ ...get(id), said: perche(err, t) });
     return { ok: false, said: perche(err, t) };
@@ -556,6 +741,7 @@ export function rowMeta(r, t) {
     parts.push(t("serie.markers.count", { n: r.markers, coords: r.coords || 0 }) + " · "
                + (r.crs || t("serie.markers.local")));
   }
+  if (r.survey) parts.push(t("serie.survey.from", { file: r.survey }));
   return parts.join(" · ");
 }
 

@@ -127,6 +127,14 @@ def test_the_registry_now_holds_twelve_tools():
       approvata da E.D.): a 3D model leaves the room with its registration in
       two acts; the reconstruction's D7 stays and a withdrawal D7 cites it;
       the series stays. Not `retract_photo`: a model is a derived product.
+    * 2026-12-26 — `read_survey` and `import_scan` (MICRO i GCP sul campo e
+      le scansioni LiDAR): `read_survey` reads the points of a survey file
+      with s3Dgraphy's rule so they can be looked up by name on the
+      excavation, and writes nothing (the file enters the room with the
+      series); `import_scan` brings a LiDAR scan exported by a native app
+      (glb, usdz, ply) into the room as a model, to scale and level (prior),
+      north and position arbitrary unless the file says better. Not
+      `close_series`: a scan is not a series of photographs.
     """
     registry = build_registry(FakeNode(), InMemoryAssetStore())
     assert {d.name for d in registry.list()} == {
@@ -134,7 +142,8 @@ def test_the_registry_now_holds_twelve_tools():
         "which_project", "attach_photo_to_su", "ingest_photos", "query_kg",
         "build_model", "open_in_emstudio", "translate_text", "verify_node",
         "number_unit", "retract_photo", "series_shot", "close_series",
-        "reconstruct_series", "migrate_bags", "retract_model"}
+        "reconstruct_series", "migrate_bags", "retract_model",
+        "read_survey", "import_scan"}
 
 
 # ── 2 · what the node is asked ───────────────────────────────────────────────

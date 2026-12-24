@@ -298,7 +298,10 @@ def test_COLLOCATO_O_DA_COLLOCARE_nelle_due_forme(node):
     modelli = {m["sha256"][7:9]: m for m in choices_of(writer._read())["models"]}
     assert modelli["a1"]["placement"] == "to_place"     # RM senza scala (vecchia)
     assert modelli["a2"]["placement"] == "to_place"     # scala non dichiarata
-    assert modelli["a3"]["placement"] == "placed"       # scala nota (prior)
+    #: scala nota (prior) ma nient'altro: da collocare. Dal 26 dicembre 2026
+    #: «collocato» vuol dire quattro componenti misurate (s3Dgraphy dev235,
+    #: `api.is_placed`; `test_gcp_sul_campo_e_scansioni_lidar.py`)
+    assert modelli["a3"]["placement"] == "to_place"
     assert modelli["a4"]["placement"] == "placed"       # GCP (control)
     doc = modelli["cd"]
     assert doc["placement"] == "to_place" and doc["document"] == "doc.model"

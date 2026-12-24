@@ -436,3 +436,12 @@ blockquote.stamp-said {
 }
 .stamp-said, .stamp-diff li, .stamp-rid { overflow-wrap: anywhere; }
 .stamp-diff mark, .stamp-diff code { word-break: break-all; }
+/* LE QUATTRO COMPONENTI (26 dicembre 2026) */
+.model-comps { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 1px; flex-basis: 100%; }
+.model-comp { display: grid; grid-template-columns: 9em 1fr; gap: 6px; font-size: var(--sg-text-xs); }
+.model-comp i { font-style: normal; color: var(--sg-muted); }
+.model-comp span::before { content: "○ "; }
+.model-comp[data-state="measured"] span::before { content: "● "; color: var(--sg-ok); }
+.model-comp[data-state="arbitrary"] span { color: var(--sg-terracotta); }
+.model-box[data-state="noview"] { display: grid; place-content: center; gap: 4px; text-align: center; padding: 8px; }
+.model-box[data-state="noview"] small { font-size: var(--sg-text-xs); color: var(--sg-muted); }

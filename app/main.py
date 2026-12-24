@@ -2161,6 +2161,15 @@ class SeriesIn(BaseModel):
     shots: List[Dict[str, Any]] = []
     markers: List[Dict[str, Any]] = []
     crs: Optional[str] = None
+    #: il rilievo dei capisaldi (MICRO GCP sul campo, 26 dic): {filename, text}
+    survey: Optional[Dict[str, Any]] = None
+
+
+class SurveyIn(BaseModel):
+    """Un rilievo da leggere: il testo del CSV e il nome del file."""
+
+    text: str
+    filename: str = ""
 
 
 def _series_act(request: Request, tool: str, slots: Dict[str, Any]) -> Answer:
@@ -2192,6 +2201,14 @@ def series_close(request: Request, body: SeriesIn = Body(...)) -> Answer:
     """La serie chiusa diventa UNA acquisizione nella stanza — solo se tutti i
     suoi byte sono arrivati; altrimenti dice quali mancano."""
     return _series_act(request, "close_series", body.model_dump())
+
+
+@v1.post("/serie/rilievo", response_model=Answer, tags=["serie"])
+def series_survey(request: Request, body: SurveyIn = Body(...)) -> Answer:
+    """I CAPISALDI DI UN RILIEVO (MICRO GCP sul campo, 26 dic 2026): i punti
+    del CSV letti con la regola di s3Dgraphy, per cercarli per nome sullo
+    scavo. Non scrive: il file entra nella stanza con la serie."""
+    return _series_act(request, "read_survey", body.model_dump())
 
 
 class SeriesBuildIn(BaseModel):
@@ -2307,6 +2324,31 @@ def model_glb(request: Request, digest: str) -> Response:
                             detail="Di questo modello il nodo non ha i byte, e la stanza non li dà.")
     return Response(content=corpo, media_type=modello.get("media_type") or "model/gltf-binary",
                     headers=headers)
+
+
+@v1.post("/model/scansione", response_model=Answer, tags=["assistant"])
+async def model_scan(request: Request) -> Answer:
+    """UNA SCANSIONE LIDAR NELLA STANZA (MICRO GCP sul campo e scansioni
+    LiDAR, 26 dic 2026): il file che un'app nativa ha esportato (glb, usdz,
+    ply) diventa un modello della stanza, in scala ma da collocare
+    (`app/scansione.py`). Multipart: `scan` il file, `subjects` le US separate
+    da virgole, `name` facoltativo. Firmata."""
+    form = await request.form()
+    upload = form.get("scan")
+    if upload is None or not hasattr(upload, "read"):
+        raise HTTPException(status_code=400, detail="Manca il file della scansione.")
+    raw = await upload.read()
+    subjects = [s.strip() for s in str(form.get("subjects") or "").split(",") if s.strip()]
+    slots = {"scan": raw, "filename": getattr(upload, "filename", "") or "",
+             "media_type": getattr(upload, "content_type", "") or "",
+             "subjects": subjects, "name": str(form.get("name") or "")}
+    scope = _scope(request)
+    prima = (_refusals(scope), _queued(scope))
+    result: ToolResult = invoke(scope.registry.get("import_scan"), slots, scope.who,
+                                registry=scope.registry)
+    public = {k: v for k, v in slots.items() if k != "scan"}
+    return Answer(ok=result.ok, tool="import_scan", slots=public, data=result.data,
+                  **_told(result, scope, prima))
 
 
 class RetractModelIn(BaseModel):

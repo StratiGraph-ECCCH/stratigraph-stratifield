@@ -221,10 +221,27 @@ def make_close_series(graph_writer, asset_store) -> ToolDescriptor:
             "serie": serie, "source": SOURCE, "lang": "it",
             "created_by": author}
         metadata.update(_extra_metadata(slots))
+        # LA FOTO DEL MARKER (MICRO GCP sul campo, 26 dic): è uno scatto della
+        # serie, e il punto nomina la sua risorsa invece del digest
+        for point in (metadata.get(GCPS_KEY) or {}).get("points") or []:
+            if point.get("photo"):
+                ref = _ref(point["photo"])
+                point["photo"] = resource_id(serie, ref) if ref in by_ref else ""
+                if not point["photo"]:
+                    point.pop("photo")
+        # IL RILIEVO: il file è una risorsa della stanza, e i punti con
+        # coordinate un GCPSet legato a lui (`api.gcp_set_from_survey`)
+        survey_nodes, survey_edges, why_not = _survey_delta(
+            slots.get("survey"), metadata.get(GCPS_KEY), serie=serie,
+            asset_store=asset_store, author=author, at=at)
+        if why_not:
+            return ToolResult(ok=False, message=why_not,
+                              data={"serie": serie, "reason": "survey"})
         acquisition, edges = _acquisition_delta(
             resources, acq_id=acq_id, name=label, metadata=metadata,
             author=author, at=at)
-        nodes = [*resources, acquisition]
+        nodes = [*resources, acquisition, *survey_nodes]
+        edges.extend(survey_edges)
 
         # LA FOTOCAMERA, dal primo scatto che la dice (uno dalla vista dal vivo
         # del browser non ha EXIF): un fatto della serie, non di ogni foto
@@ -258,7 +275,9 @@ def make_close_series(graph_writer, asset_store) -> ToolDescriptor:
         input_schema=[Slot("serie", "string", True, "l'id della serie"),
                       Slot("shots", "object", True, "gli scatti, per digest"),
                       Slot("subjects", "object", False, "le US della serie"),
-                      Slot("name", "string", False, "il nome della serie")],
+                      Slot("name", "string", False, "il nome della serie"),
+                      Slot("survey", "object", False,
+                           "il rilievo dei capisaldi: {filename, text}")],
         description="Una serie di scatti per la fotogrammetria diventa una "
                     "sola acquisizione (D12) nella stanza, con le sue US.",
         service="s3dgraphy", handler=handler)
@@ -311,13 +330,127 @@ def gcps_of(markers: Any, crs: Any) -> Optional[Dict[str, Any]]:
             continue
         seen.add(name)
         world = [_number(marker.get(k)) for k in ("x", "y", "z")]
-        points.append({"id": name,
-                       "world": world if all(v is not None for v in world) else [],
-                       "observations": []})
+        point: Dict[str, Any] = {"id": name,
+                                 "world": world if all(v is not None for v in world) else [],
+                                 "observations": []}
+        # DA DOVE VIENE (MICRO GCP sul campo): `survey`, un caposaldo del
+        # rilievo trovato sullo scavo; e la foto del marker, se c'è
+        if str(marker.get("from") or "") == "survey":
+            point["from"] = "survey"
+        if str(marker.get("photo") or "").strip():
+            point["photo"] = str(marker["photo"]).strip()
+        points.append(point)
     if not points:
         return None
     return {"name": GCPS_NAME, "crs": str(crs).strip() if str(crs or "").strip() else None,
             "points": points}
+
+
+# ── I CAPISALDI DA UN RILIEVO (MICRO GCP sul campo, 26 dic 2026) ────────────
+#
+# Sullo scavo ci sono già dei punti misurati: i capisaldi della stazione
+# totale, in un CSV. Il telefono carica il file, il nodo lo legge con la
+# regola di s3Dgraphy (`api.gcp_set_from_survey`: intestazione seguita, `;`
+# con la virgola decimale, nomi doppi detti), chi scava cerca i punti per nome
+# e segna quelli che trova, con la foto del marker. Alla chiusura il file
+# diventa una risorsa della stanza e i punti con coordinate un `GCPSetNode`
+# legato a lui (`has_linked_resource`, set → file): così la stanza sa da dove
+# vengono le coordinate. Il set della serie che il server legge resta in
+# `data.gcps` dell'acquisizione, con `survey` e `gcp_set` che li nominano:
+# nel datamodel un arco dall'acquisizione al set non c'è.
+
+#: Il nome del set nato da un rilievo.
+SURVEY_SET_NAME = "Capisaldi della serie"
+
+
+def read_survey(text: str) -> Dict[str, Any]:
+    """I punti di un rilievo, letti da s3Dgraphy: `{points, skipped,
+    delimiter, columns}`. Solleva `ValueError` se non ce n'è nessuno."""
+    from s3dgraphy import api
+    try:
+        out = api.gcp_set_from_survey(str(text or ""), "gcp.survey.preview")
+    except Exception as exc:                       # noqa: BLE001 — GeoreferencingError
+        raise ValueError(str(exc)) from None
+    return {"points": [{"id": p["id"], "world": p["world"]}
+                       for p in out["gcp_set"].points],
+            "skipped": out.get("skipped") or [], "delimiter": out.get("delimiter"),
+            "columns": out.get("columns")}
+
+
+def survey_resource_id(serie: str, ref: str) -> str:
+    return f"serie.{stable_id('serie', serie)[:8]}.survey.{_hex(ref)[:12]}"
+
+
+def _survey_delta(survey: Any, gcps: Optional[Dict[str, Any]], *, serie: str,
+                  asset_store, author: Optional[str], at: str
+                  ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], str]:
+    """Il file del rilievo e il set dei punti trovati: `(nodi, archi, "")`, o
+    `([], [], perché no)`. Niente rilievo, niente da fare."""
+    if not isinstance(survey, dict) or not str(survey.get("text") or "").strip():
+        return [], [], ""
+    from s3dgraphy import api
+    text = str(survey["text"])
+    raw = text.encode("utf-8")
+    stored = asset_store.put(raw, "text/csv")
+    ref = stored["ref"]
+    filename = str(survey.get("filename") or "rilievo.csv").strip() or "rilievo.csv"
+    res_id = survey_resource_id(serie, ref)
+    resource = {"id": res_id, "node_type": "resource", "name": filename,
+                "description": "rilievo dei capisaldi",
+                "data": {"url": stored.get("url") or ref, "checksum": ref,
+                         "residency": "reference", "media_type": "text/csv",
+                         "created_by": author, "created_at": at}}
+    nodes: List[Dict[str, Any]] = [resource]
+    edges: List[Dict[str, Any]] = []
+    gcps = gcps if isinstance(gcps, dict) else None
+    measured = [{"id": p["id"], "world": p["world"]}
+                for p in (gcps or {}).get("points") or [] if len(p.get("world") or []) == 3]
+    if gcps is not None:
+        gcps["survey"] = res_id
+    if not measured:
+        return nodes, edges, ""
+    set_id = stable_id("gcpset", f"serie:{serie}")
+    try:
+        born = api.gcp_set_from_survey(text, set_id, crs=(gcps or {}).get("crs"),
+                                       survey=res_id, name=SURVEY_SET_NAME)
+        found = api.gcp_set(set_id, measured, crs=(gcps or {}).get("crs"),
+                            name=SURVEY_SET_NAME)
+    except Exception as exc:                       # noqa: BLE001
+        return [], [], f"Il rilievo non si legge: {exc}"
+    payload = found.to_dict()
+    payload["node_type"] = payload.pop("type")
+    payload["data"] = {**payload.get("data", {}), "created_by": author, "created_at": at}
+    nodes.append(payload)
+    for e in born["edges"]:
+        edges.append({"id": f"{e['source']}__{e['edge_type']}__{e['target']}", **e})
+    gcps["gcp_set"] = set_id
+    return nodes, edges, ""
+
+
+def make_read_survey(graph_writer, asset_store) -> ToolDescriptor:
+    """Leggere un rilievo: i punti, per cercarli sullo scavo. Non scrive."""
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        name = str(slots.get("filename") or "rilievo").strip()
+        try:
+            out = read_survey(str(slots.get("text") or ""))
+        except ValueError as exc:
+            return ToolResult(ok=False,
+                              message=f"In «{name}» non trovo punti con nome e tre "
+                                      f"coordinate: {exc}",
+                              data={"reason": "no-points", "filename": name})
+        n = len(out["points"])
+        return ToolResult(ok=True,
+                          message=f"Rilievo «{name}»: {n} punt{'i' if n != 1 else 'o'}.",
+                          data={"filename": name, **out})
+
+    return ToolDescriptor(
+        name="read_survey", intents=[],
+        input_schema=[Slot("text", "string", True, "il testo del file del rilievo"),
+                      Slot("filename", "string", False, "il nome del file")],
+        description="Legge i punti di un rilievo (CSV, stazione totale) con la "
+                    "regola di s3Dgraphy, per cercarli sullo scavo. Non scrive.",
+        service="s3dgraphy", writes=False, handler=handler)
 
 
 # ── «RICOSTRUISCI» (punto 5) ────────────────────────────────────────────────
@@ -369,7 +502,15 @@ def engine_gcps(gcps: Optional[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]
         return None, "not-solvable"
     if not solved:
         return None, "not-solvable"
-    return {**gcps, "points": observed}, ""
+    # AL SERVER LA FORMA CHE LEGGE (`GCPSetIn`, `GCPPoint`): quello che la
+    # serie sa in più (il rilievo, la foto del marker) resta nella stanza
+    head = {k: gcps[k] for k in ("id", "name", "crs") if gcps.get(k) is not None}
+    return {**head, "points": [{k: p[k] for k in ENGINE_POINT if k in p}
+                               for p in observed]}, ""
+
+
+#: i campi di un punto che il server legge (`stratigraph-server` `GCPPoint`)
+ENGINE_POINT = ("id", "world", "observations", "uncertainty")
 
 
 _WHY_LOCAL = {
@@ -514,6 +655,8 @@ def series_of(section: Dict[str, Any],
             "markers": len(points),
             "coords": len([p for p in points if len(p.get("world") or []) == 3]),
             "crs": (data.get(GCPS_KEY) or {}).get("crs") or "",
+            "survey": _named(nodes[str((data.get(GCPS_KEY) or {}).get("survey"))])
+            if str((data.get(GCPS_KEY) or {}).get("survey") or "") in nodes else "",
             "by": str(data.get("created_by") or ""),
             "at": str(data.get("created_at") or ""),
             "model": model,
@@ -564,7 +707,7 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         data = node.get("data") if isinstance(node.get("data"), dict) else {}
         if data.get("removed"):
             continue
-        engine, serie, units = "", None, []
+        engine, serie, units, source = "", None, [], "photogrammetry"
         for e in edges:
             if e.get("edge_type") != "dtc_had_output" or str(e.get("target")) != nid:
                 continue
@@ -572,6 +715,13 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
             if proc is None:
                 continue
             pdata = proc.get("data") if isinstance(proc.get("data"), dict) else {}
+            # UNA SCANSIONE LIDAR (26 dic 2026, `app/scansione.py`): l'ha
+            # prodotta una cattura, e il «motore» è l'app che l'ha esportata
+            if proc.get("node_type") == "dtc_acquisition" and pdata.get("technique") == "lidar":
+                source = "lidar"
+                engine = engine or str(pdata.get("app") or "")
+                units.extend(str(s) for s in pdata.get(SUBJECTS_KEY) or [])
+                continue
             engine = engine or _engine(pdata.get("tool"))
             for f in edges:
                 acq = nodes.get(str(f.get("target")))
@@ -605,6 +755,7 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         dove = placement_of(nid, nodes, edges)
         out[nid] = {"id": nid, "name": _named(node),
                     "placement": dove["placement"], "document": dove["document"],
+                    "components": dove["components"], "source": source,
                     "url": str(data.get("url") or ""),
                     "sha256": str(data.get("checksum") or ""),
                     "media_type": str(data.get("media_type") or ""),

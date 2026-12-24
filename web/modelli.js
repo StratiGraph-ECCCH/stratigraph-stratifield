@@ -22,12 +22,110 @@ export function modelPath(sha256) {
   return hex ? `/v1/model/${hex}` : "";
 }
 
+//: l'estensione per tipo: una scansione LiDAR può essere usdz o ply (26 dic)
+const EXT = { "model/gltf-binary": "glb", "model/vnd.usdz+zip": "usdz", "application/ply": "ply" };
+
+/** Il modello si guarda qui solo se è un glb. Pura. */
+export function viewable(model) {
+  const mt = String((model && model.media_type) || "model/gltf-binary");
+  return mt === "model/gltf-binary";
+}
+
 /** Il nome del file da scaricare: la serie, o il nome del modello. Pura. */
 export function glbName(model) {
   const m = model || {};
   const base = String((m.series && m.series.name) || m.name || "modello")
     .replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^_+|_+$/g, "") || "modello";
-  return `${base}.glb`;
+  return `${base}.${EXT[m.media_type] || "glb"}`;
+}
+
+/* ── LE QUATTRO COMPONENTI (MICRO GCP sul campo e scansioni LiDAR, 26 dic) ──
+ *
+ * Collocato o da collocare non basta più: una scansione LiDAR è in scala e in
+ * bolla ma non sa dov'è il nord. La sezione dice, per scala, orizzontamento,
+ * orientamento e posizione, da dove viene ciascuna (il nodo la legge con
+ * s3Dgraphy, `api.placement_origins_of`): dai punti di controllo, da un
+ * sensore (quale), da fissare, o non detta. */
+
+export const COMPONENTS = ["scale", "levelling", "orientation", "position"];
+
+/** Le quattro righe: `{key, label, state, text}`, `state` measured · arbitrary
+ *  · none. Pura. */
+export function componentRows(components, t) {
+  const c = components || {};
+  return COMPONENTS.map((key) => {
+    const { origin = null, sensor = "" } = c[key] || {};
+    const state = origin === "control" || origin === "prior" ? "measured"
+      : origin === "arbitrary" ? "arbitrary" : "none";
+    const text = origin ? [t(`models.origin.${origin}`), sensor ? t(`models.sensor.${sensor}`) : ""]
+      .filter(Boolean).join(" · ") : t("models.origin.none");
+    return { key, label: t(`models.comp.${key}`), state, text };
+  });
+}
+
+/* ── UNA SCANSIONE LIDAR NELLA STANZA (26 dic) ──────────────────────────────
+ *
+ * Il file che l'app di scansione esporta (glb, usdz, ply) va al nodo così com'è
+ * (`POST /v1/model/scansione`, multipart, firmato), con le US. Il nodo lo
+ * mette nella stanza in scala e in bolla, nord e posizione da fissare salvo
+ * che il file li dica (`app/scansione.py`). */
+
+export const SCAN_ACCEPT = ".glb,.usdz,.ply,model/gltf-binary,model/vnd.usdz+zip,application/ply";
+
+/** Manda la scansione al nodo: la risposta del nodo, o `{ok: false, message}`. */
+export async function importScan(seam, file, subjects = [], name = "") {
+  const form = new FormData();
+  form.append("scan", file, file.name || "scansione");
+  form.append("subjects", (subjects || []).join(","));
+  if (name) form.append("name", name);
+  let r;
+  try { r = await seam.request("/v1/model/scansione", { method: "POST", body: form }); }
+  catch { return { ok: false, message: seam.t("photos.sent.silent") }; }
+  if (r.status === 401) return { ok: false, message: seam.t("photos.sent.unsigned") };
+  const said = await r.json().catch(() => ({}));
+  if (!r.ok) return { ok: false, message: said.detail || `HTTP ${r.status}` };
+  return said;
+}
+
+/** Il pannello «Importa una scansione LiDAR»: le US da spuntare, il file. */
+export function scanPanel(host, seam, { units = [], label = (u) => u.name || u.id,
+                                        done = () => {}, cancel = () => {} } = {}) {
+  const t = seam.t;
+  const scelte = new Set();
+  const file = make("input", { type: "file", accept: SCAN_ACCEPT, hidden: "" });
+  const detto = make("p", { className: "hint scan-said", role: "status" });
+  const scegli = make("button", { type: "button", className: "primary scan-pick",
+                                  textContent: t("models.scan.file") });
+  scegli.addEventListener("click", () => file.click());
+  const annulla = make("button", { type: "button", className: "scan-cancel", textContent: t("photos.cancel") });
+  annulla.addEventListener("click", () => { host.replaceChildren(); cancel(); });
+  file.addEventListener("change", async () => {
+    const f = (file.files || [])[0];
+    file.value = "";
+    if (!f) return;
+    scegli.disabled = true;
+    detto.textContent = t("models.scan.sending");
+    const esito = await importScan(seam, f, [...scelte]);
+    scegli.disabled = false;
+    if (esito && esito.ok) {
+      host.replaceChildren();
+      if (seam.show) seam.show(true, esito.message || "");
+      done(esito);
+      return;
+    }
+    detto.textContent = (esito && esito.message) || "";
+  });
+  const lista = make("div", { className: "serie-units scan-units" }, ...units.map((u) => {
+    const box = make("input", { type: "checkbox", value: u.id });
+    box.addEventListener("change", () => { if (box.checked) scelte.add(u.id); else scelte.delete(u.id); });
+    return make("label", { className: "serie-unit" }, box, make("span", { textContent: label(u) }));
+  }));
+  host.replaceChildren(make("div", { className: "scan-panel" },
+    make("h3", { textContent: t("models.scan.import") }),
+    make("p", { className: "hint", textContent: t("models.scan.note") }),
+    units.length ? make("p", { className: "serie-h", textContent: t("models.scan.units") }) : null,
+    units.length ? lista : null,
+    make("div", { className: "row" }, scegli, annulla), file, detto));
 }
 
 let visore = null;
@@ -92,7 +190,8 @@ function viewer(url, model, { full = false } = {}) {
 }
 
 function downloadLink(url, model, t) {
-  const a = make("a", { className: "model-download", href: url, textContent: t("models.download") });
+  const a = make("a", { className: "model-download", href: url,
+                        textContent: t(viewable(model) ? "models.download" : "models.download.file") });
   a.download = glbName(model);
   return a;
 }
@@ -132,6 +231,14 @@ export async function mountModel(box, actions, seam, model, t) {
   if (!url) {
     box.dataset.state = "none";
     box.replaceChildren(make("span", { textContent: t("models.none") }));
+    return;
+  }
+  // UN USDZ O UN PLY (una scansione LiDAR, 26 dic): qui non si guarda, si scarica
+  if (!viewable(model)) {
+    box.dataset.state = "noview";
+    box.replaceChildren(make("span", { textContent: (EXT[model.media_type] || "").toUpperCase() }),
+                        make("small", { textContent: t("models.noview") }));
+    if (actions) actions.replaceChildren(downloadLink(url, model, t));
     return;
   }
   try { await loadViewer(); }

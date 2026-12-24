@@ -27,7 +27,7 @@ import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./wid
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
 import { emStudioWays, openIn } from "./mappa.js";
-import { askRetractModel, mountModel } from "./modelli.js";
+import { askRetractModel, componentRows, mountModel, scanPanel } from "./modelli.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
@@ -544,9 +544,10 @@ export function mount(shell) {
     sec.append(el("div", { class: "pgrid mgrid" }, ...models.map((m) => {
       const box = el("div", { class: "img model-box", "data-model": m.id },
         el("span", { text: "GLB" }));
+      const kind = m.source === "lidar" ? t("models.scan.lidar") : t("models.kind");
       const units = (m.units || []).map((u) => u.name).filter(Boolean).join(", ");
       const lines = [
-        [t("models.engine"), [m.engine, when(m.at)].filter(Boolean).join(" · ")],
+        [t(m.source === "lidar" ? "models.app" : "models.engine"), [m.engine, when(m.at)].filter(Boolean).join(" · ")],
         [t("models.series"), m.series ? m.series.name : ""],
         [t("models.units"), units],
       ].filter(([, v]) => v);
@@ -555,8 +556,14 @@ export function mount(shell) {
       const actions = el("div", { class: "model-actions" });
       void mountModel(box, actions, SG(), m, t);
       const daCollocare = m.placement === "to_place";
+      // LE QUATTRO COMPONENTI (26 dicembre 2026): da dove vengono scala,
+      // orizzontamento, orientamento e posizione (`modelli.js::componentRows`)
+      const componenti = el("ul", { class: "model-comps" }, ...componentRows(m.components, t).map((r) =>
+        el("li", { class: "model-comp", "data-comp": r.key, "data-state": r.state },
+          el("i", { text: r.label }), el("span", { text: r.text }))));
       const dove = el("div", { class: "model-place", "data-placement": m.placement || "" },
         el("span", { class: "model-place-tag", text: t(daCollocare ? "models.to_place" : "models.placed") }),
+        componenti,
         daCollocare ? el("span", { class: "hint", text: t("models.to_place.how") }) : null);
       // «APRI IN EMSTUDIO», app e web, quella in evidenza prima: lì si colloca
       const nodo = { id: m.document || m.id, name: m.name };
@@ -576,7 +583,7 @@ export function mount(shell) {
       return el("div", { class: "ph model", "data-model": m.id, title: m.name },
         box,
         el("div", { class: "mcap" },
-          el("b", { text: t("models.kind") }),
+          el("b", { text: kind }),
           ...lines.map(([k, v]) => el("span", { class: "mline" },
             el("i", { text: `${k} ` }), el("span", { text: v }))),
           dove, actions, studio, ritira, pannello));
@@ -613,6 +620,18 @@ export function mount(shell) {
             label: (u) => unitLabel(u, shell.prefix(u)),
             onOpen: (s) => { panel.replaceChildren(); openCamera(s.id); },
             onCancel: () => panel.replaceChildren() });
+        } }));
+    }
+    // UNA SCANSIONE LIDAR (26 dicembre 2026): il file che l'app esporta entra
+    // come modello della stanza, dal telefono e dalla scrivania
+    if (!SG().readOnly) {
+      block.append(el("button", { type: "button", class: "fld-scan", text: t("models.scan.import"),
+        onclick: async () => {
+          if (!room.read) await loadRoom();
+          scanPanel(panel, SG(), {
+            units: byNumber((room.units || []).filter((u) => !isFind(u))),
+            label: (u) => unitLabel(u, shell.prefix(u)),
+            done: () => { void paintPhotoSection(); } });
         } }));
     }
     block.append(panel);
