@@ -653,12 +653,26 @@ def _through_the_recipe(graph_writer, scheda, values: Dict[str, Any], *,
     return made, process, outcomes, landed, already, held
 
 
+def _is_find_type(node_type: str) -> bool:
+    """Un `node_type` che il datamodel dice reperto (`…SpecialFind…`), come
+    `foto.group_of` lo mette nel gruppo «find»."""
+    from .foto import classes_of
+    return any("SpecialFind" in c for c in classes_of(str(node_type or ""))[:1])
+
+
 def _what_happened(made, landed, already, held, number: str) -> str:
-    """La frase, per chi ha salvato: che cosa è entrato, che cosa no, e perché."""
-    said = (f"US {number}: " if number else f"«{made.name or made.unit_id}»: ") \
+    """La frase, per chi ha salvato: che cosa è entrato, che cosa no, e perché.
+
+    IL REPERTO SI DICE COL SUO TIPO (MICRO «dopo le porte», 25 dic 2026): la
+    scheda reperti n. 1 diceva «US 1: … Creata come SF.». Un reperto si chiama
+    con la sigla della sua classe e il numero («SF 1», «RSF 2»), come la
+    pagina lo mette fra i reperti; un'unità resta «US n»."""
+    find = _is_find_type(made.node_type)
+    head = f"{made.node_type} {number}" if find else f"US {number}"
+    said = (f"{head}: " if number else f"«{made.name or made.unit_id}»: ") \
         + f"{len(landed)} campi aggiornati."
     if made.created:
-        said += f" Creata come {made.node_type}."
+        said += " Reperto nuovo." if find else f" Creata come {made.node_type}."
     if already:
         said += f" {len(already)} erano già così."
     if held:

@@ -205,7 +205,9 @@ The find is a node of its own, of the type the sheet decides (SF for a movable
 find). The {guilabel}`Unit` box links it to its unit, and the bag box to the bag,
 which is the bag of that unit: the same bag the bag sheet writes. Find 1 and US 1
 are two nodes: a finds sheet looks for its number among the finds, and a unit
-sheet among the units.
+sheet among the units. Saving says so: the node answers for the find with its
+type and number (*SF 1: 3 campi aggiornati. Reperto nuovo.*), for a unit with
+*US* and its number.
 
 :::{figure} img/desk-finds-one.png
 :alt: Finds: one row, find 1, SF, orlo di anfora

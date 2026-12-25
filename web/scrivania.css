@@ -459,6 +459,23 @@ blockquote.stamp-said {
 .place-form h3 { font-family: var(--sg-font-display); font-size: var(--sg-text-lg); }
 .place-form label { font-size: var(--sg-text-sm); color: var(--sg-muted); }
 .place-form input, .place-form select { margin: 0; }
+/* I DUE MENU COME LA CASELLA DEL NOME (MICRO «dopo le porte», 25 dic 2026):
+   erano i menu nativi, più bassi e senza bordo del tema. Stessa scatola di
+   `input[type=text]` (shell.css): carattere, spaziatura, bordo, raggio,
+   fondo; la freccia disegnata, perché `appearance: none` toglie la nativa. */
+.place-form select {
+  -webkit-appearance: none; appearance: none;
+  font: inherit; width: 100%; padding: 16px 44px 16px 16px; line-height: normal;
+  background-color: var(--sg-surface); color: var(--sg-text);
+  border: 1px solid var(--sg-line); border-radius: var(--sg-radius);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 22px center, right 16px center;
+  background-size: 6px 6px; background-repeat: no-repeat;
+  cursor: pointer;
+}
+.place-form select:disabled { color: var(--sg-muted); cursor: default; }
+.place-form input[type=text] { line-height: normal; }
 .place-actions { display: flex; gap: var(--sg-space-2); }
 .place-actions button {
   width: auto; margin: 0; padding: 8px 16px; min-height: 0;

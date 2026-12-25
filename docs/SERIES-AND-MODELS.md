@@ -113,27 +113,33 @@ The row then follows the job:
 | *The node has restarted since: the model, once made, appears in the room.* | the node lost track of the job, not of the model |
 
 A real run, on a development node with its photogrammetry engine (NodeODM 3.6.2):
-twenty photographs of one unit, taken around it, closed as a series and
-reconstructed from the desk. The row follows the engine's percentage; nine
-minutes later the model is in the room, under {guilabel}`3D models`, *to be
-placed* — a reconstruction without markers is in local coordinates, with scale,
-levelling, orientation and position still to be set in EMStudio.
+twenty consecutive photographs of one stretch of the foundation of the Great
+Temple (Templum Mare) of Ulpia Traiana Sarmizegetusa, SU001, from the raw 2015
+campaign of the CNR (Emanuel Demetrescu, Zenodo
+[10.5281/zenodo.23912392](https://doi.org/10.5281/zenodo.23912392), CC BY 4.0),
+closed as a series and reconstructed from the desk. The row follows the engine's
+percentage; eleven minutes later the model is in the room, under
+{guilabel}`3D models`, *to be placed* — a reconstruction without markers is in
+local coordinates, with scale, levelling, orientation and position still to be
+set in EMStudio.
 
 :::{figure} img/desk-series-reconstructing.png
-:alt: The series UE 1337 da sud, 20 shots, US 1337: Reconstruction under way
+:alt: The series SU001, the temple foundation, 20 shots, SU001: Reconstruction under way
 
 Just after {guilabel}`Reconstruct`.
 :::
 
 :::{figure} img/desk-series-reconstructed.png
-:alt: The same series: Model in the room, with withdraw; below, 3D models · 1, the textured mesh of the unit, engine NodeODM 3.6.2, from the series UE 1337 da sud, for US 1337, to be placed
+:alt: The same series: Model in the room, with withdraw; below, 3D models · 1, the textured mesh of the foundation, engine NodeODM 3.6.2, from the series SU001, the temple foundation, for SU001, to be placed
 
-The same series nine minutes later, and its model.
+The same series eleven minutes later, and its model.
 :::
 
 The engine's record of the reconstruction (who asked, which engine and version,
 its options, how many images it used) is in the room beside the model. The
-engine may use fewer images than the series has: on this run it used 18 of the 20.
+engine may use fewer images than the series has, when it cannot place some of
+them: then the row says so after the model, *the engine used 18 of the 20
+shots*. On this run it used all twenty, and the row says nothing more.
 
 ## A LiDAR scan from a phone
 

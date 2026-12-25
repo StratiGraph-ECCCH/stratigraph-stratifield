@@ -745,9 +745,18 @@ export function rowMeta(r, t) {
   return parts.join(" · ");
 }
 
-/** Lo stato di una serie della stanza. Pura. */
+/** Lo stato di una serie della stanza. Pura.
+ *
+ * QUANTE FOTO HA USATO IL MOTORE (MICRO «dopo le porte», 25 dic 2026): la riga
+ * dice «20 scatti», l'atto del motore `image_count: 18`. Quando il modello c'è
+ * e il motore ne ha usate meno di quelle consegnate, lo si dice accanto. */
 export function rowState(r, job, t) {
-  if (r.model) return t("serie.model", { name: r.model.name || r.model.id });
+  if (r.model) {
+    const base = t("serie.model", { name: r.model.name || r.model.id });
+    const used = Number(r.model.used || 0);
+    return (used > 0 && used < Number(r.count || 0))
+      ? `${base} · ${t("serie.model.used", { used, n: r.count })}` : base;
+  }
   if (job) return jobLine(job, t);
   return t("serie.tobuild");
 }

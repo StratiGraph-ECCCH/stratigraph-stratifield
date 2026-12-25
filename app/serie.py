@@ -649,6 +649,13 @@ def series_of(section: Dict[str, Any],
                 if (str(e.get("source")) == proc and e.get("edge_type") == "dtc_had_output"
                         and target is not None and target.get("node_type") == "resource"):
                     model = {"id": str(target["id"]), "name": _named(target)}
+                    # quante foto il motore ha usato DAVVERO: l'atto le conta
+                    # (`image_count` di `build_photogrammetry_delta`, che il
+                    # server riempie con le immagini usate, non le consegnate)
+                    pdata = (nodes.get(proc) or {}).get("data")
+                    used = pdata.get("image_count") if isinstance(pdata, dict) else None
+                    if isinstance(used, int) and not isinstance(used, bool) and used > 0:
+                        model["used"] = used
         out.append({
             "id": nid, "name": _named(node), "count": len(members),
             "subjects": subjects,
