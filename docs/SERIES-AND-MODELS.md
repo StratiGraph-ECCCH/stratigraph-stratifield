@@ -112,6 +112,29 @@ The row then follows the job:
 | *The job's state arrives when the node answers.* | the node cannot be reached now |
 | *The node has restarted since: the model, once made, appears in the room.* | the node lost track of the job, not of the model |
 
+A real run, on a development node with its photogrammetry engine (NodeODM 3.6.2):
+twenty photographs of one unit, taken around it, closed as a series and
+reconstructed from the desk. The row follows the engine's percentage; nine
+minutes later the model is in the room, under {guilabel}`3D models`, *to be
+placed* — a reconstruction without markers is in local coordinates, with scale,
+levelling, orientation and position still to be set in EMStudio.
+
+:::{figure} img/desk-series-reconstructing.png
+:alt: The series UE 1337 da sud, 20 shots, US 1337: Reconstruction under way
+
+Just after {guilabel}`Reconstruct`.
+:::
+
+:::{figure} img/desk-series-reconstructed.png
+:alt: The same series: Model in the room, with withdraw; below, 3D models · 1, the textured mesh of the unit, engine NodeODM 3.6.2, from the series UE 1337 da sud, for US 1337, to be placed
+
+The same series nine minutes later, and its model.
+:::
+
+The engine's record of the reconstruction (who asked, which engine and version,
+its options, how many images it used) is in the room beside the model. The
+engine may use fewer images than the series has: on this run it used 18 of the 20.
+
 ## A LiDAR scan from a phone
 
 {guilabel}`Import a LiDAR scan`: *The file the scanning app exports (glb, usdz or

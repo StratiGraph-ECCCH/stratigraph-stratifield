@@ -445,3 +445,22 @@ blockquote.stamp-said {
 .model-comp[data-state="arbitrary"] span { color: var(--sg-terracotta); }
 .model-box[data-state="noview"] { display: grid; place-content: center; gap: 4px; text-align: center; padding: 8px; }
 .model-box[data-state="noview"] small { font-size: var(--sg-text-xs); color: var(--sg-muted); }
+
+/* «NUOVA AREA» (25 dicembre 2026): il modulo in cima alla sezione Scavo */
+.place-form {
+  display: grid; grid-template-columns: max-content minmax(0, 28rem); justify-content: start;
+  gap: var(--sg-space-2) var(--sg-space-3); align-items: center;
+  padding: var(--sg-space-4, 16px); margin: 0 0 var(--sg-space-4, 16px);
+  border: 1px solid var(--sg-line); border-radius: var(--sg-radius); background: var(--sg-surface);
+}
+.place-form h3, .place-form .hint, .place-form .place-actions, .place-form #place-said {
+  grid-column: 1 / -1; margin: 0;
+}
+.place-form h3 { font-family: var(--sg-font-display); font-size: var(--sg-text-lg); }
+.place-form label { font-size: var(--sg-text-sm); color: var(--sg-muted); }
+.place-form input, .place-form select { margin: 0; }
+.place-actions { display: flex; gap: var(--sg-space-2); }
+.place-actions button {
+  width: auto; margin: 0; padding: 8px 16px; min-height: 0;
+  font-size: var(--sg-text-sm); border-radius: var(--sg-radius-sm);
+}

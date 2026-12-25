@@ -177,16 +177,44 @@ in the graph.
 
 **Samples** and bags also appear wherever a photo asks *What is this photo of?*.
 
-**Finds.** {guilabel}`Finds` lists the room's finds when the node serves a finds
-sheet. On the node of these pictures it says so instead of inventing one: *No
-finds in this room yet*, and {guilabel}`New finds sheet` is off, with *This node
-cannot record a finds sheet yet: it serves no definition for one.*
+**Finds.** {guilabel}`Finds` lists the room's finds. {guilabel}`New finds sheet`
+is on when the node serves a definition whose unit is a find — here *Extended
+Matrix · RA-CAMPO 2026*. The node says so in its list of sheets (what each
+definition creates, read from the definition and the datamodel), so a finds sheet
+of another standard switches the command on in the same way. While the room has
+no finds the section says which sheet the command opens.
 
 :::{figure} img/desk-finds.png
-:alt: Finds: no finds in this room yet, and New finds sheet switched off
+:alt: Finds: no finds in this room yet, New finds sheet on, and the sheet it opens named
 
-{guilabel}`Finds` on a node without a finds sheet.
+{guilabel}`Finds` on a node that serves a finds sheet.
 :::
+
+{guilabel}`New finds sheet` opens a new sheet of that definition, filled like any
+other: the find's number, {guilabel}`Find` (movable or reused), the
+{guilabel}`Unit` it comes from, the bag it was taken out of, the object, the
+material from the ICCD vocabulary, measurements, photographs.
+
+:::{figure} img/desk-find-sheet.png
+:alt: The finds sheet in the Fields view: find number, find, unit with the room's units to pick, from bag, class or object, material
+
+A new finds sheet.
+:::
+
+The find is a node of its own, of the type the sheet decides (SF for a movable
+find). The {guilabel}`Unit` box links it to its unit, and the bag box to the bag,
+which is the bag of that unit: the same bag the bag sheet writes. Find 1 and US 1
+are two nodes: a finds sheet looks for its number among the finds, and a unit
+sheet among the units.
+
+:::{figure} img/desk-finds-one.png
+:alt: Finds: one row, find 1, SF, orlo di anfora
+
+The room's finds, one row each; a click opens the find with the finds sheet.
+:::
+
+If the node serves no finds sheet, {guilabel}`New finds sheet` stays off, with
+*This node cannot record a finds sheet yet: it serves no definition for one.*
 
 ## Photos
 
@@ -205,14 +233,38 @@ Series and models have their own page:
 
 {guilabel}`Excavation` is the tree of the places — site, areas, trenches,
 sectors — read from the graph, each with how many units it holds. A click opens
-its units. Places are not created here (*This node cannot create a place yet*):
-{guilabel}`New area` is off.
+its units.
+
+{guilabel}`New area` creates a place. Give it a {guilabel}`Name` as it is written
+(spaces are kept), a {guilabel}`Level` and the place it is {guilabel}`Inside`.
+The levels are those of the datamodel (site, area, sector, trench, square, room),
+with their labels in the interface's language.
+
+:::{figure} img/desk-new-area.png
+:alt: New area: name Saggio II, level trench, inside B (Area), Create the place and Cancel
+
+A trench inside area B.
+:::
+
+**One graph per site.** The site is the root of the excavation: a room has one,
+with no place above it, and areas, trenches and sectors are places inside it,
+never separate graphs. In a room with no places yet the form starts from the site;
+a second site, or a place that is not the site and is inside nothing, is refused
+with the reason. {guilabel}`Create the place` writes it into the room in your
+name, and the tree shows it at once.
 
 :::{figure} img/desk-excavation.png
-:alt: Excavation: area B with 6 units, area C with 2, site Scavo with 7
+:alt: Excavation: area B with the new trench Saggio II inside it, area C, site Scavo, and the message that Saggio II is in the excavation in B
 
-{guilabel}`Excavation`: the places of the room.
+{guilabel}`Excavation` after {guilabel}`Create the place`.
 :::
+
+A new place has no footprint: {guilabel}`Map` lists it among the places without
+one until a footprint is drawn. It is offered at once among the places a photo can
+be linked to, and a unit sheet that names it in its place box links to it instead
+of making another. {guilabel}`New area` is off for a person whose role in the
+room does not write: *Your role in this room does not write: you cannot create a
+place.*
 
 {guilabel}`Map` draws the places and the cuts that have a footprint in the graph,
 over a base map. {guilabel}`Layers`: {guilabel}`Site, areas, trenches`,

@@ -238,6 +238,22 @@ class Scheda:
             tally[self.recorded_in(str(f.get("id")))] += 1
         return tally
 
+    def records(self) -> Dict[str, Any]:
+        """CHE COSA CREA questa definizione (MICRO «le tre porte spente», 25
+        dicembre 2026): le classi e i tipi della sua unità, letti dalla
+        ricetta (`recipe.unit.node_type.table`), e la FAMIGLIA che il
+        datamodel di s3Dgraphy dà a quelle classi (`family_of_classes`).
+
+        È così che la scrivania trova «la scheda dei reperti» senza conoscerne
+        il nome: una definizione la cui unità è un reperto (SF, RSF…) è una
+        scheda reperti, qualunque sia il suo id. Una definizione senza ricetta
+        o che non decide il tipo: nessuna famiglia (la persona sceglie)."""
+        table = (((self.recipe or {}).get("unit") or {}).get("node_type") or {}).get("table") or {}
+        rows = [r for r in table.values() if isinstance(r, dict) and r.get("node_type")]
+        classes = sorted({str(r.get("class") or "") for r in rows if r.get("class")})
+        return {"node_types": sorted({str(r["node_type"]) for r in rows}),
+                "family": family_of_classes(classes)}
+
     # ── what the browser gets ───────────────────────────────────────────────
 
     def for_browser(self, lang: str) -> Dict[str, Any]:
@@ -802,6 +818,38 @@ def _all(environ: Optional[Dict[str, str]] = None) -> List[Scheda]:
                                   or override.resolve() != VENDORED_DIR.resolve()):
         found.extend(_read_dir(VENDORED_DIR))
     return found
+
+
+def family_of_classes(classes: List[str]) -> str:
+    """LA FAMIGLIA di un gruppo di classi del datamodel, una parola:
+
+    * ``find`` — tutte reperti: classi `…SpecialFind…` del registro di
+      s3Dgraphy (SF, RSF, VSF), la stessa regola di `foto.group_of` e di
+      `FIND_TYPES` nella pagina;
+    * ``unit`` — tutte unità stratigrafiche (antenata `StratigraphicNode`) e
+      nessun reperto;
+    * ``""`` — altro, misto, o nessuna classe: la definizione non lo dice.
+    """
+    if not classes:
+        return ""
+    from .foto import _model
+    registry = _model()["registry"]
+
+    def chain(cls: str) -> List[str]:
+        out: List[str] = []
+        while cls and cls in registry and cls not in out:
+            out.append(cls)
+            cls = (registry[cls] or {}).get("parent")
+        return out
+
+    chains = [chain(c) for c in classes]
+    if any(not c for c in chains):
+        return ""
+    if all("SpecialFind" in c[0] for c in chains):
+        return "find"
+    if all("StratigraphicNode" in c and "SpecialFind" not in c[0] for c in chains):
+        return "unit"
+    return ""
 
 
 def available(environ: Optional[Dict[str, str]] = None) -> List[Scheda]:

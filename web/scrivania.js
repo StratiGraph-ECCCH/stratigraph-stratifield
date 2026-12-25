@@ -24,6 +24,7 @@
  * conchiglia (`shell`) per aprire una scheda o una sezione. */
 
 import { isFind, loadRoom, noNumberTag, opensById, room, unitLabel } from "./widgets.js";
+import { standardName } from "./indice.js";
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
 import { emStudioWays, openIn } from "./mappa.js";
@@ -120,7 +121,7 @@ export function sectionToKeep(panel) {
 
 /* Ciò che la stanza ha, letto una volta per giro e tenuto qui: i conteggi
  * delle sezioni lo leggono. */
-const known = { choices: null, places: null, stamps: null };
+const known = { choices: null, places: null, stamps: null, levels: null, canPlace: null };
 
 async function readJSON(path) {
   const seam = SG();
@@ -169,6 +170,53 @@ export function whyLine(text) {
  *  dice, e non se ne inventa una. */
 export function findsOf(units) {
   return (units || []).filter(isFind);
+}
+
+/** LA DEFINIZIONE DEI REPERTI che il nodo serve, o null (MICRO «le tre porte
+ *  spente», 25 dicembre 2026): la prima della lista la cui unità è un reperto
+ *  (`records.family === "find"`, che il nodo legge dalla ricetta e dal
+ *  datamodel). Nessun nome fisso: una scheda reperti nuova, o di un'altra
+ *  norma, accende «Nuova scheda reperti» perché il nodo la dichiara. Pura. */
+export function findDefinition(listing) {
+  return (listing || []).find((x) => x && x.records && x.records.family === "find"
+                                     && x.saveable !== false) || null;
+}
+
+/** IL LIVELLO PROPOSTO per un luogo nuovo: il sito se la stanza non ne ha
+ *  uno (un grafo per sito: si comincia da lì), altrimenti l'area, o il primo
+ *  livello dopo il sito. Pura. */
+export function defaultLevel(places, levels) {
+  const keys = (levels || []).map((x) => x.level);
+  const hasSite = (places || []).some((p) => p.level === "sito");
+  if (!hasSite && keys.includes("sito")) return "sito";
+  if (keys.includes("area")) return "area";
+  return keys.find((k) => k !== "sito") || keys[0] || "";
+}
+
+/** I LUOGHI CHE POSSONO FARE DA PADRE, in ordine d'albero (il padre prima dei
+ *  figli, fratelli per nome) e con la loro profondità. Pura. */
+export function placeParents(places) {
+  const all = places || [];
+  const ids = new Set(all.map((p) => p.id));
+  const kids = new Map();
+  for (const p of all) {
+    const key = p.parent && ids.has(p.parent) ? p.parent : "";
+    if (!kids.has(key)) kids.set(key, []);
+    kids.get(key).push(p);
+  }
+  const out = [];
+  const seen = new Set();
+  const walk = (key, depth) => {
+    for (const p of (kids.get(key) || []).slice()
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }))) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push({ id: p.id, name: p.name, level: p.level, depth });
+      walk(p.id, depth + 1);
+    }
+  };
+  walk("", 0);
+  return out;
 }
 
 /** Le foto della stanza (da `/v1/room/choices`), con l'unità a cui sono
@@ -253,25 +301,39 @@ export function mount(shell) {
     if (onSheet) return;
     const where = SG().where ? SG().where() : null;
     const ctx = (where && where.room) || t("room.local");
+    // «NUOVA SCHEDA REPERTI» (25 dicembre 2026, decisione di E.D.): accesa
+    // quando il nodo serve una definizione di reperto (`findDefinition`); apre
+    // una scheda nuova di quella definizione, come «Nuova US» la sua
+    const findDef = findDefinition(shell.listing());
     const action = {
       units: ["act.new_unit", () => shell.newUnit()],
       photos: ["act.add_photos", () => { const c = $("camera"); if (c) c.click(); }],
+      finds: findDef ? ["act.new_find", () => shell.newFind(findDef.id)] : null,
+      excavation: ["act.new_area", () => askPlace()],
     }[sec];
     box.replaceChildren(
       el("div", { class: "unitname" },
         el("h1", { text: t(SECTIONS.find(([k]) => k === sec)?.[1] || "") }),
         el("span", { class: "ctx", text: ctx })),
       el("span", { class: "grow" }));
-    if (action) {
+    // «Nuova area» spenta, con la frase, per chi nella stanza non scrive (o se
+    // il nodo non sa i livelli); il nodo lo dice in `GET /v1/room/places`
+    const placeWhy = sec !== "excavation" ? ""
+      : known.canPlace === false ? t("exc.cannot_write")
+      : (known.levels && !known.levels.length) ? t("exc.cannot") : "";
+    if (action && placeWhy) {
+      const b = el("button", { type: "button", class: "primary", "data-act": action[0],
+                               text: t(action[0]), disabled: true, title: placeWhy });
+      box.append(el("span", { class: "withwhy" }, b, whyLine(placeWhy)));
+    } else if (action) {
       box.append(el("button", { type: "button", class: "primary", "data-act": action[0],
                                 text: t(action[0]), onclick: action[1] }));
-    } else if (sec === "excavation" || sec === "finds") {
-      // L'AZIONE CHE NON C'È SI DICE, non si finge: «Nuova area» e «Nuova
-      // scheda materiali» questo nodo non le sa fare ancora.
-      const key = sec === "excavation" ? "act.new_area" : "act.new_find";
-      const why = t(sec === "excavation" ? "exc.cannot" : "finds.cannot");
-      const b = el("button", { type: "button", class: "primary", "data-act": key,
-                               text: t(key), disabled: true, title: why });
+    } else if (sec === "finds") {
+      // L'AZIONE CHE NON C'È SI DICE, non si finge: un nodo che non serve
+      // nessuna definizione di reperto non sa compilarne una.
+      const why = t("finds.cannot");
+      const b = el("button", { type: "button", class: "primary", "data-act": "act.new_find",
+                               text: t("act.new_find"), disabled: true, title: why });
       box.append(el("span", { class: "withwhy" }, b, whyLine(why)));
     }
   }
@@ -398,13 +460,20 @@ export function mount(shell) {
   /* ── i tre pannelli nuovi ──────────────────────────────────────────────── */
   async function paintFinds() {
     const host = $("finds");
+    const findDef = findDefinition(shell.listing());
+    // la stanza si legge se non è ancora stata letta: aperta per prima,
+    // Materiali diceva «nessun reperto» con i reperti nella stanza
+    if (!room.read) await loadRoom();
     const finds = byNumber(findsOf(room.units));
     const wrap = el("div", { class: "sheetwrap" });
     if (!finds.length) {
       wrap.append(el("div", { class: "dk-empty" },
         glyph("finds", 28),
         el("h2", { text: t("finds.none") }),
-        el("p", { text: t("finds.none_note") })));
+        // la frase dice il vero sul nodo: se serve una scheda dei reperti, quale
+        el("p", { text: findDef
+          ? t("finds.none_served", { std: standardName(findDef, SG().locale) })
+          : t("finds.none_note") })));
     } else {
       const rows = finds.map((u) => el("tr", { "data-unit": u.id, onclick: () => shell.openUnit(u) },
         el("td", { class: "id", text: unitLabel(u, shell.prefix(u)) },
@@ -419,6 +488,7 @@ export function mount(shell) {
         el("tbody", {}, ...rows))));
     }
     host.replaceChildren(wrap);
+    paintTabs();
   }
 
   //: il filtro delle foto (Tutte · US n · non legate), che resta fra un giro e l'altro
@@ -669,17 +739,102 @@ export function mount(shell) {
     return block;
   }
 
+  /* «NUOVA AREA» (25 dicembre 2026): il modulo sta in cima alla sezione Scavo
+   * finché si compila. I livelli e il loro piano li dice il nodo (dal datamodel
+   * di s3Dgraphy, `app/luoghi.py`); il padre si sceglie fra i luoghi della
+   * stanza. Un grafo per sito: il sito è la radice, ogni altro luogo sta dentro
+   * un luogo. */
+  let placeForm = false;
+  function askPlace() {
+    placeForm = true;
+    if (shell.state.panel !== "excavation") void shell.showSection("excavation");
+    else void paintExcavation();
+  }
+
+  function placeAsk(places, levels) {
+    const lang = SG().locale || "en";
+    const name = el("input", { id: "place-name", type: "text", autocomplete: "off",
+                               spellcheck: "false" });
+    const level = el("select", { id: "place-level" });
+    const parent = el("select", { id: "place-parent" });
+    const said = el("p", { class: "hint", id: "place-said", "aria-live": "polite" });
+    const hasSite = places.some((p) => p.level === "sito");
+    for (const lv of levels) {
+      const o = el("option", { value: lv.level,
+                               text: (lv.labels && (lv.labels[lang] || lv.labels.en)) || lv.level });
+      level.append(o);
+    }
+    level.value = defaultLevel(places, levels);
+    const LV = { sito: "lvl.site", area: "lvl.area", saggio: "lvl.trench",
+                 settore: "lvl.sector", quadrato: "lvl.square" };
+    const fillParents = () => {
+      const root = level.value === "sito";
+      parent.replaceChildren();
+      parent.disabled = root;
+      if (root) {
+        parent.append(el("option", { value: "", text: t("exc.parent_root") }));
+        return;
+      }
+      for (const p of placeParents(places)) {
+        parent.append(el("option", { value: p.id,
+                                     text: `${"· ".repeat(p.depth)}${p.name} (${t(LV[p.level] || "lvl.place")})` }));
+      }
+    };
+    fillParents();
+    level.addEventListener("change", fillParents);
+    const create = el("button", { type: "submit", class: "primary", id: "place-create",
+                                  text: t("exc.create") });
+    const cancel = el("button", { type: "button", class: "ghost", id: "place-cancel",
+                                  text: t("exc.cancel"),
+                                  onclick: () => { placeForm = false; void paintExcavation(); } });
+    const form = el("form", { class: "place-form", id: "place-form" },
+      el("h3", { text: t("act.new_area") }),
+      el("label", { for: "place-name", text: t("exc.name") }), name,
+      el("label", { for: "place-level", text: t("exc.level") }), level,
+      el("label", { for: "place-parent", text: t("exc.parent") }), parent,
+      el("p", { class: "hint", text: hasSite ? t("exc.one_site") : t("exc.site_first") }),
+      el("div", { class: "place-actions" }, create, cancel), said);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!name.value.trim()) { said.textContent = t("exc.name_needed"); name.focus(); return; }
+      create.disabled = true;
+      let answer;
+      try {
+        answer = await SG().post("/v1/room/places",
+                                 { name: name.value, level: level.value, parent: parent.value || "" });
+      } catch (err) {
+        answer = { ok: false, message: (err && err.message) || t("index.unreachable") };
+      }
+      create.disabled = false;
+      if (answer && answer.ok) {
+        placeForm = false;
+        SG().show(true, answer.message || "");
+        await paintExcavation();
+        paintStrip();
+      } else {
+        said.textContent = (answer && answer.message) || t("index.unreachable");
+      }
+    });
+    queueMicrotask(() => name.focus());
+    return form;
+  }
+
   async function paintExcavation() {
     const host = $("excavation");
     const read = await readJSON("/v1/room/places");
     known.places = read ? read.places || [] : known.places;
+    if (read) { known.levels = read.levels || []; known.canPlace = read.can_create !== false; }
     const places = known.places || [];
+    const levels = known.levels || [];
     const wrap = el("div", { class: "sheetwrap" });
+    if (placeForm && levels.length && known.canPlace !== false) wrap.append(placeAsk(places, levels));
     if (!places.length) {
       wrap.append(el("div", { class: "dk-empty" }, glyph("excavation", 28),
-        el("h2", { text: t("exc.none") }), el("p", { text: t("exc.cannot") })));
+        el("h2", { text: t("exc.none") }),
+        el("p", { text: t(levels.length ? "exc.none_note" : "exc.cannot") })));
       host.replaceChildren(wrap);
       paintTabs();
+      paintStrip();
       return;
     }
     const kids = new Map();
@@ -707,9 +862,11 @@ export function mount(shell) {
       return ul;
     };
     // i luoghi funzionali (ambienti) non hanno un genitore: in fondo, a parte
-    wrap.append(el("p", { class: "hint", text: t("exc.read_only") }), branch("", 0));
+    wrap.append(el("p", { class: "hint", text: t(levels.length ? "exc.tree_note" : "exc.read_only") }),
+                branch("", 0));
     host.replaceChildren(wrap);
     paintTabs();
+    paintStrip();
   }
 
   /* ── la mensola dei timbri ─────────────────────────────────────────────
@@ -777,7 +934,7 @@ export function mount(shell) {
                                          readJSON("/v1/room/places"),
                                          readJSON("/v1/stamps")]);
     if (c) known.choices = c;
-    if (p) known.places = p.places || [];
+    if (p) { known.places = p.places || []; known.levels = p.levels || []; known.canPlace = p.can_create !== false; }
     if (s) known.stamps = s;
     paintTabs();
   }

@@ -655,6 +655,12 @@ def list_schede() -> Dict[str, Any]:
                     # has not been decided yet instead of discovering it as an
                     # empty phone form.
                     "recorded_in": s.counts(),
+                    # CHE COSA CREA (25 dicembre 2026): i tipi della sua unità
+                    # e la loro famiglia (`find`, `unit`, o vuota), dalla
+                    # ricetta e dal datamodel. La scrivania accende «Nuova
+                    # scheda reperti» su una definizione di famiglia `find`,
+                    # senza conoscerne il nome.
+                    "records": s.records(),
                     # THE COMMUNITY PACKAGE it came with (MICRO-PL13), or
                     # absent for a scheda of the core: {name, iri, prefix,
                     # version}. Its vocabularies answer at
@@ -1224,7 +1230,6 @@ def read_scheda(scheda_id: str, request: Request, us: str = "",
     """
     from . import scheda as schede
     from .operazioni import MARK, OperazioniError, record_field, values_from_graph
-    from .tools import unit_id_for
 
     scope = _scope(request)            # firma valida, o 401 dall'autenticatore
     number = (us or "").strip()
@@ -1242,7 +1247,8 @@ def read_scheda(scheda_id: str, request: Request, us: str = "",
     except Exception as chiusa:        # noqa: BLE001 — rete o porta chiusa
         raise HTTPException(status_code=502,
                             detail=f"Non riesco a leggere il grafo: {chiusa}") from None
-    from .operazioni import UnitConflict, _Context, _find_unit, area_of, same_key
+    from .operazioni import (UnitConflict, _Context, _find_unit, area_of, mint_unit_id,
+                             same_key)
     from .tools import number_of_node, unit_label
     from .unita import is_unit
     ctx = _Context(section)
@@ -1258,10 +1264,11 @@ def read_scheda(scheda_id: str, request: Request, us: str = "",
                                 detail=f"nessuna unità «{by_id}» in questo grafo")
     else:
         try:
-            unit = _find_unit(ctx, number)
+            unit = _find_unit(ctx, number, asked.records()["family"])
         except UnitConflict as doppio:
             raise HTTPException(status_code=409, detail=str(doppio)) from None
-    unit_id = str(unit["id"]) if unit else unit_id_for(number)
+    unit_id = (str(unit["id"]) if unit
+               else mint_unit_id(number, asked.records()["family"]))
     declared = ((unit or {}).get("data") or {}).get(MARK) or {}
     read_with, note = asked, ""
     if lente or record_field(asked):
@@ -1330,13 +1337,17 @@ def scheda_allegati(scheda_id: str, request: Request, us: str = "",
     risolutore UNICO di s3Dgraphy con i segni dell'elenco comune."""
     from . import allegati
     from .assets import ASSET_STORE
-    from .operazioni import UnitConflict, _Context, _find_unit
-    from .tools import unit_id_for
+    from . import scheda as schede
+    from .operazioni import UnitConflict, _Context, _find_unit, mint_unit_id
 
     scope = _scope(request)
     number = (us or "").strip()
     if not number:
         raise HTTPException(status_code=400, detail="quale unità? manca `us`")
+    # la famiglia della definizione: gli allegati del reperto 1 non sono quelli
+    # della US 1 (25 dicembre 2026)
+    asked = schede.find(scheda_id)
+    family = asked.records()["family"] if asked is not None else ""
     try:
         section = scope.writer.section()
     except RoomRefused as chiusa:
@@ -1345,10 +1356,10 @@ def scheda_allegati(scheda_id: str, request: Request, us: str = "",
         raise HTTPException(status_code=502,
                             detail=f"Non riesco a leggere il grafo: {chiusa}") from None
     try:
-        unit = _find_unit(_Context(section), number)
+        unit = _find_unit(_Context(section), number, family)
     except UnitConflict as doppio:
         raise HTTPException(status_code=409, detail=str(doppio)) from None
-    unit_id = str(unit["id"]) if unit else unit_id_for(number)
+    unit_id = str(unit["id"]) if unit else mint_unit_id(number, family)
     rows = allegati.state_of(allegati.attachments_of(section, unit_id),
                              store_has=allegati.store_probe(ASSET_STORE), lang=lang)
     return {"us": number, "node_id": unit_id, "attachments": rows,
@@ -3077,9 +3088,36 @@ def room_places(request: Request) -> Dict[str, Any]:
         raise HTTPException(
             status_code=502,
             detail=f"Non riesco a leggere la stanza: {chiusa}") from None
+    from .luoghi import levels
+    # CREARE UN LUOGO (25 dicembre 2026, `create_place`): chi può scrivere
+    # nella stanza. Un ruolo che non scrive (`can_write` falso) lo sa prima di
+    # compilare; non saperlo (None) non chiude: decide la stanza alla scrittura.
+    can = getattr(scope.writer, "can_write", None) if isinstance(scope.writer, RoomWriter) else True
     return {"places": places_tree(section), "room": scope.room,
-            # creare un luogo da qui: non ancora (nessuno strumento lo fa)
-            "can_create": False}
+            "levels": levels(), "can_create": can is not False}
+
+
+class PlaceIn(BaseModel):
+    """«Nuova area» (25 dicembre 2026): il nome come è scritto, il livello
+    (`em-place-level`), il luogo padre (il suo id; vuoto solo per il sito)."""
+
+    name: str
+    level: str
+    parent: str = ""
+
+
+@v1.post("/room/places", response_model=Answer, tags=["room"])
+def room_places_create(request: Request, body: PlaceIn = Body(...)) -> Answer:
+    """Un luogo nuovo nello scavo: `tools.create_place`, operazioni firmate
+    della stanza (`app/luoghi.py`). Un grafo per sito: un secondo sito, o un
+    luogo senza padre che non sia il sito, si rifiutano con la frase."""
+    scope = _scope(request)
+    prima = (_refusals(scope), _queued(scope))
+    slots = {"name": body.name, "level": body.level, "parent": body.parent}
+    result: ToolResult = invoke(scope.registry.get("create_place"), slots,
+                                scope.who, registry=scope.registry)
+    return Answer(ok=result.ok, tool="create_place", slots=slots, data=result.data,
+                  **_told(result, scope, prima))
 
 
 @v1.get("/room/choices", tags=["room"])

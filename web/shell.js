@@ -21,9 +21,9 @@ import { mount as mountRoom, point as pointRoom, postureOf, roomOf } from "./roo
 import { filters as indexFilters, isAsking as indexAsking, mount as mountIndex, standardName } from "./indice.js";
 import { openIn, paintMap } from "./mappa.js";
 import { arrivalPlan, readArrival } from "./arrivo.js";
-import { ask, loadRoom, room, numberOf, opensById, orderedUnits, unitFor, unitPrefix } from "./widgets.js";
+import { ask, isFind, loadRoom, room, numberOf, opensById, orderedUnits, unitFor, unitPrefix } from "./widgets.js";
 import { mount as mountChat } from "./chat.js";
-import { mount as mountDesk, openingSection, SECTION_KEY, sectionOf, sectionToKeep } from "./scrivania.js";
+import { findDefinition, mount as mountDesk, openingSection, SECTION_KEY, sectionOf, sectionToKeep } from "./scrivania.js";
 import { valueView } from "./widgets.js";
 import { fieldStateLine, mount as mountField } from "./campo.js";
 import { mount as mountVoce } from "./voce.js";
@@ -1651,8 +1651,11 @@ async function openUnit(u) {
   if (!u) return;
   const declared = u.scheda && u.scheda.template;
   const items = listing();
+  // UN REPERTO SI APRE CON LA SCHEDA DEI REPERTI (25 dicembre 2026), se il
+  // nodo ne serve una: non con la scheda US aperta per ultima
+  const forFind = isFind(u) ? findDefinition(items) : null;
   const def = (declared && items.some((x) => x.id === declared) && declared)
-    || (state.def && state.def.id) || (items[0] && items[0].id);
+    || (forFind && forFind.id) || (state.def && state.def.id) || (items[0] && items[0].id);
   if (!def) { SG().show(false, tr("index.noSchede", "")); return; }
   if (!(await leaveUnit())) return;
   // un numero che è anche di un'altra unità (15 novembre) non apre per numero
@@ -1666,6 +1669,16 @@ function newUnit() {
   const go = () => { const b = $("index-new"); if (b) b.click(); };
   if (state.panel === "index") { go(); return; }
   void showIndex().then(go);
+}
+
+/** «NUOVA SCHEDA REPERTI» (25 dicembre 2026): una scheda nuova della
+ *  definizione dei reperti che il nodo serve (`scrivania.js::findDefinition`
+ *  la sceglie dalla lista, senza nome fisso). Il reperto si lega alla sua
+ *  unità e al suo sacchetto dalle caselle della scheda, come ogni scheda. */
+async function newFind(id) {
+  if (!id || !listing().some((x) => x.id === id)) return;
+  if (!(await leaveUnit())) return;
+  window.location.hash = hashFor(id, "");
 }
 
 /** Un luogo dello Scavo → l'elenco filtrato su di lui, come un saggio della
@@ -1933,7 +1946,7 @@ function wireShell() {
 
   // LA SCRIVANIA (14 novembre): la cornice delle sezioni, che chiama la
   // conchiglia per aprire e legge quello che la stanza ha già detto
-  deskUI = mountDesk({ state, choosePlace, showSection, newUnit, openUnit, unitsIn,
+  deskUI = mountDesk({ state, choosePlace, showSection, newUnit, newFind, openUnit, unitsIn,
                        listing, prefix: prefixOf });
   void deskUI.warm();
   // IN CAMPO (15 novembre): le quattro voci e la Consegna

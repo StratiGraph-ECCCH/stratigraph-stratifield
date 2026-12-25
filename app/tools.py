@@ -154,6 +154,10 @@ def number_from_unit_id(node_id: str, name: str = "") -> str:
     raw = str(node_id or "").strip()
     if raw.startswith("US") and raw[2:].strip():
         return raw[2:].strip()
+    # IL REPERTO coniato da una scheda dei reperti (`operazioni.mint_unit_id`,
+    # 25 dicembre 2026): `SF1` è il reperto 1. Solo se dopo c'è un numero.
+    if raw.startswith("SF") and _UNIT_NUMBER.fullmatch(raw[2:].strip() or "-"):
+        return raw[2:].strip()
     #: la forma che `create_su` dà al NOME, quando l'id viene da altrove
     label = str(name or "").strip()
     if label.upper().startswith("US ") and label[3:].strip():
@@ -2751,6 +2755,66 @@ def make_number_unit(graph_writer) -> ToolDescriptor:
         service="s3dgraphy", handler=handler)
 
 
+# ── 1octies · create_place — «Nuova area» (25 dicembre 2026) ─────────────────
+
+def make_create_place(graph_writer) -> ToolDescriptor:
+    """Un luogo nuovo nella stanza: un `LocationNodeGroup` col suo livello,
+    `is_in_location` il padre (`app/luoghi.py`). Operazioni firmate della
+    stanza, e il verbale D7 dice chi, quale luogo, dove."""
+
+    def handler(slots: Dict[str, Any], author: Optional[str]) -> ToolResult:
+        from s3dgraphy import api
+
+        from .luoghi import LuogoError, plan_place
+
+        stamp = _op_now()
+        try:
+            made = plan_place(graph_writer.section(), str(slots.get("name") or ""),
+                              str(slots.get("level") or ""), str(slots.get("parent") or ""),
+                              ts=stamp)
+        except LuogoError as wrong:
+            return ToolResult(ok=False, message=str(wrong),
+                              data={"level": slots.get("level"), "parent": slots.get("parent")})
+        node = made.node
+        where = f" in «{made.parent.get('name')}»" if made.parent else ""
+        detail = f"luogo creato: «{node['name']}» ({node['data']['level']}){where}"
+        process = _process_node("create_place", author,
+                                f"{node['id']}:{node['name']}", detail)
+        ops = list(made.ops) + [api.make_op("add_node", id=process["id"],
+                                            node=process, ts=stamp)]
+        try:
+            outcomes = graph_writer.send(ops, author=author)
+            _note_write()
+        except Exception as exc:                                 # noqa: BLE001
+            return ToolResult(ok=False, message=str(exc))
+        data = {"place": {"id": node["id"], "name": node["name"],
+                          "level": node["data"]["level"], "kind": node["data"]["kind"],
+                          "parent": made.parent.get("id") if made.parent else None},
+                "process": process["id"],
+                "queued": any(o.get("queued") for o in outcomes)}
+        refused = [o for o in outcomes if not o.get("applied")
+                   and o.get("reason") not in ("queued", "idempotent")]
+        if refused:
+            data["refused"] = refused
+            return ToolResult(ok=False, data=data, message=(
+                f"La stanza non ha preso il luogo: {refused[0].get('reason')}."))
+        return ToolResult(ok=True, data=data,
+                          message=f"«{node['name']}» è nello scavo{where}.")
+
+    return ToolDescriptor(
+        name="create_place",
+        # nessuna frase: si chiede dalla sezione «Scavo», che sa livelli e padri
+        intents=[],
+        input_schema=[Slot("name", "string", True, "il nome del luogo, come è scritto"),
+                      Slot("level", "string", True,
+                           "il livello (em-place-level: sito, area, saggio…)"),
+                      Slot("parent", "string", False,
+                           "il luogo in cui sta (il suo id); vuoto solo per il sito")],
+        description="Crea un luogo dello scavo (LocationNodeGroup col suo "
+                    "livello) dentro il suo luogo padre, is_in_location.",
+        service="s3dgraphy", handler=handler)
+
+
 # ── the five, registered ─────────────────────────────────────────────────────
 
 def build_registry(graph_writer, asset_store, *, translator=None) -> ToolRegistry:
@@ -2766,6 +2830,7 @@ def build_registry(graph_writer, asset_store, *, translator=None) -> ToolRegistr
     registry.register(make_translate_text(graph_writer, translator))
     registry.register(make_verify_node(graph_writer))
     registry.register(make_number_unit(graph_writer))
+    registry.register(make_create_place(graph_writer))
     registry.register(make_which_project(graph_writer))
     registry.register(make_attach_photo(graph_writer, asset_store))
     registry.register(make_ingest_photos(graph_writer, asset_store))

@@ -319,19 +319,50 @@ def same_key(ctx: _Context, unit: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def _find_unit(ctx: _Context, number: str) -> Optional[Dict[str, Any]]:
+def node_family(node: Optional[Dict[str, Any]]) -> str:
+    """`find` per un reperto (la sua classe è `…SpecialFind…` nel registro di
+    s3Dgraphy: SF, RSF, VSF), `unit` per ogni altra unità."""
+    from .foto import classes_of
+    chain = classes_of(str((node or {}).get("node_type") or ""))
+    return "find" if chain and "SpecialFind" in chain[0] else "unit"
+
+
+def mint_unit_id(number: str, family: str = "") -> str:
+    """L'id che questo servizio conia per un'unità nuova di una definizione:
+    `US<n>` (`tools.unit_id_for`, come da sempre) e, per una definizione di
+    reperti, `SF<n>` — il reperto 1 e la US 1 sono due nodi (MICRO «le tre
+    porte spente», 25 dicembre 2026: misurato che la scheda reperti numero 1
+    scriveva sulla US 1)."""
+    from .tools import unit_id_for
+    return f"SF{str(number).strip()}" if family == "find" else unit_id_for(number)
+
+
+def _find_unit(ctx: _Context, number: str, family: str = "",
+               exclude: str = "") -> Optional[Dict[str, Any]]:
     """Un'unità per NUMERO, nel contesto: l'id che questo servizio conia, e
     qualunque unità il cui numero si legga dall'id o dal NOME
     (`tools.number_of_node`; `data.us` no, E.D. 12 novembre). Due unità con la
     stessa chiave (tipo, numero, area) sono un conflitto (`UnitConflict`); con
     lo stesso numero in aree diverse il numero da solo non basta
-    (`NumberInManyAreas`). Mai la prima trovata."""
-    from .tools import number_key, number_of_node, unit_id_for, unit_key
+    (`NumberInManyAreas`). Mai la prima trovata.
 
-    minted = ctx.nodes.get(unit_id_for(number))
+    `family` (`find` · `unit`, dalla definizione: `Scheda.records`) cerca
+    solo fra le unità di quella famiglia: la scheda reperti col numero 1 non
+    trova la US 1, e la scheda US col numero 1 non trova il reperto 1. Vuota:
+    tutte, come prima. `exclude`: l'unità che si sta scrivendo, che non è
+    l'altra unità di un suo rapporto (il reperto 1 è parte della US 1)."""
+    from .tools import number_key, number_of_node, unit_key
+
+    def fits(node: Optional[Dict[str, Any]]) -> bool:
+        return (node is not None and (not exclude or str(node.get("id")) != exclude)
+                and (not family or node_family(node) == family))
+
+    minted = ctx.nodes.get(mint_unit_id(number, family))
+    if not fits(minted):
+        minted = None
     found: List[Dict[str, Any]] = [minted] if minted is not None else []
     for node in ctx.nodes.values():
-        if node is minted or not _is_unit(node):
+        if node is minted or not _is_unit(node) or not fits(node):
             continue
         data = node.get("data") if isinstance(node.get("data"), dict) else {}
         if data.get("removed"):
@@ -806,7 +837,6 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
     copre la 14») e non sta riscrivendo l'intera casella COPRE.
     """
     from . import authorship
-    from .tools import unit_id_for
 
     number = str(number or "").strip()
     node_id = str(node_id or "").strip()
@@ -831,11 +861,12 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
     template_id = scheda.id
 
     # ── 1 · l'unità ─────────────────────────────────────────────────────────
+    family = scheda.records()["family"]
     if node_id:
         existing, number = _unit_by_id(ctx, node_id, number)
     else:
-        existing = _find_unit(ctx, number)
-    unit_id = str(existing["id"]) if existing else unit_id_for(number)
+        existing = _find_unit(ctx, number, family)
+    unit_id = str(existing["id"]) if existing else mint_unit_id(number, family)
     out = Plan(unit_id=unit_id, number=number, lang=str(lang or "").strip(),
                name=str((existing or {}).get("name") or ""))
     current = {"field": ""}
@@ -1737,7 +1768,7 @@ def _resolve_item(out: Plan, ctx: _Context, op, scheda: Scheda, fid: str,
             item = unit_number(item, scheda)
         except NotAUnitNumber as wrong:
             raise OperazioniError(str(wrong)) from None
-        found = _find_unit(ctx, item)
+        found = _find_unit(ctx, item, exclude=out.unit_id)
         if found is not None:
             return str(found["id"])
         stub_id = unit_id_for(item)

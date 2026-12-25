@@ -135,6 +135,11 @@ def test_the_registry_now_holds_twelve_tools():
       (glb, usdz, ply) into the room as a model, to scale and level (prior),
       north and position arbitrary unless the file says better. Not
       `close_series`: a scan is not a series of photographs.
+    * 2026-12-25 — `create_place` («Nuova area», MICRO le tre porte spente,
+      decisione di E.D.): a place of the excavation (a LocationNodeGroup with
+      its level from em-place-level) is created inside its parent place,
+      `is_in_location`, as the signed person's operations, with a D7. Not
+      `update_su`: a place is not a unit, and nothing else writes one.
     """
     registry = build_registry(FakeNode(), InMemoryAssetStore())
     assert {d.name for d in registry.list()} == {
@@ -143,7 +148,7 @@ def test_the_registry_now_holds_twelve_tools():
         "build_model", "open_in_emstudio", "translate_text", "verify_node",
         "number_unit", "retract_photo", "series_shot", "close_series",
         "reconstruct_series", "migrate_bags", "retract_model",
-        "read_survey", "import_scan"}
+        "read_survey", "import_scan", "create_place"}
 
 
 # ── 2 · what the node is asked ───────────────────────────────────────────────
