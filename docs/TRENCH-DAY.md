@@ -290,7 +290,7 @@ them by what they are linked to ({guilabel}`All`, a unit, a sample,
 
 :::{figure} img/phone-photos-tab.png
 :width: 300px
-:alt: The Photos tab: Add photos, New series, Import a LiDAR scan, and the room's photos
+:alt: The Photos tab: Add photos, New series, Import a scan or a 3D model, and the room's photos
 
 {guilabel}`Photos`. The two tiles marked *comando* are the recordings of the
 voice commands, linked to the record like a photo.

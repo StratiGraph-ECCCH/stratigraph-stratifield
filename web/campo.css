@@ -481,3 +481,21 @@
 .fld-scan { margin: 0; min-height: 44px; }
 .scan-panel { display: grid; gap: 6px; }
 .scan-panel h3 { margin: 0; font-size: var(--sg-text-sm); }
+
+/* ── LA CARTA D'IDENTITÀ DI UN MODELLO (MICRO 27 dicembre 2026) ─────────────
+ * La scheda breve dell'import: un campo per riga, il segno «dal file» o
+ * «proposto» accanto all'etichetta, le quattro componenti in una griglia. */
+.card-panel { gap: 10px; }
+.card-panel .card-file { margin: -4px 0 0; font-family: var(--sg-font-mono); }
+.card-f { display: grid; gap: 4px; }
+.card-h { display: flex; align-items: baseline; gap: 8px; }
+.card-k { font-size: var(--sg-text-xs); font-weight: 600; color: var(--sg-muted); text-transform: uppercase; letter-spacing: .04em; }
+.card-src { font-size: var(--sg-text-xs); color: var(--sg-accent); }
+.card-src[data-src="proposed"] { color: var(--sg-muted); font-style: italic; }
+.card-src:empty { display: none; }
+.card-src::before { content: "· "; }
+.card-f input[type="text"], .card-f input[type="date"], .card-f select { width: 100%; min-height: 40px; box-sizing: border-box; font: inherit; }
+.card-f[data-field="made_by"] { grid-template-columns: 1fr; }
+.card-comp-row { display: grid; grid-template-columns: 8.5em 1fr; align-items: center; gap: 6px; }
+.card-comp-row .card-src { grid-column: 2; margin-top: -2px; }
+.card-comp-row i { font-style: normal; font-size: var(--sg-text-sm); }

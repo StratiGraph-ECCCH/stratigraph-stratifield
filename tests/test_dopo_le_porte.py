@@ -31,7 +31,10 @@ def _section(image_count):
     if image_count is not None:
         proc_data["image_count"] = image_count
     nodes = [{"id": "serie1", "node_type": "dtc_acquisition", "name": "SU001",
-              "data": {"technique": SERIES_TECHNIQUE, "created_at": "2026-12-25T10:00:00Z"}},
+              # una serie ha sempre le sue US (`subjects`): da questo la riconosce
+              # `is_series`, non la cattura di una carta d'identità (27 dic)
+              "data": {"technique": SERIES_TECHNIQUE, "subjects": [],
+                       "created_at": "2026-12-25T10:00:00Z"}},
              {"id": "proc1", "node_type": "dtc_process", "name": "NodeODM reconstruction",
               "data": proc_data},
              {"id": "model1", "node_type": "resource", "name": "NodeODM model",

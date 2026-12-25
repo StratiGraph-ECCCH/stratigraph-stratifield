@@ -1,7 +1,7 @@
 # Series, markers and 3D models
 
 StratiField · for whoever photographs units for photogrammetry, places markers
-and benchmarks around them, or brings in a LiDAR scan made with a phone. The
+and benchmarks around them, or brings in a scan or a model made elsewhere. The
 model is made by the node; StratiField takes the shots, says where they are, and
 shows what came back.
 
@@ -141,30 +141,72 @@ engine may use fewer images than the series has, when it cannot place some of
 them: then the row says so after the model, *the engine used 18 of the 20
 shots*. On this run it used all twenty, and the row says nothing more.
 
-## A LiDAR scan from a phone
+## A scan or a model made elsewhere, with its identity card
 
-{guilabel}`Import a LiDAR scan`: *The file the scanning app exports (glb, usdz or
-ply). It comes in to scale and level; north and position are set in EMStudio,
-unless the file states them.* Tick the units it is of
-({guilabel}`Which units is it of?`), then {guilabel}`Choose the file`.
+{guilabel}`Import a scan or a 3D model`: *The file the app exports (glb, usdz or
+ply). The node reads what the file says, then asks for the rest in its identity
+card.* {guilabel}`Choose the file`: the node reads it (*The node is reading the
+file…*) and opens {guilabel}`The model's identity card`, a short sheet:
 
-:::{figure} img/phone-lidar-import.png
+| | |
+|---|---|
+| {guilabel}`Who made it` | a name and an ORCID iD; if the file names nobody, who signs is proposed (*proposed: who signs*) |
+| {guilabel}`When` | the day, proposed from the file's metadata |
+| {guilabel}`With what` | {guilabel}`LiDAR of an iPhone or iPad`, {guilabel}`Laser scanner`, {guilabel}`Metashape`, {guilabel}`RealityScan`, {guilabel}`Other` (with the program's name); under it, what the file says of the app and the device |
+| {guilabel}`What it represents` | the units of the room |
+| {guilabel}`Placement` | for Scale, Levelling, Orientation and Position: *measured* (from which sensor), *arbitrary*, or *I don't know* |
+
+What the file says arrives filled in and marked *from the file*; touching a
+field removes the mark. Choosing the tool proposes the placement that tool
+gives (a phone's LiDAR: scale from the LiDAR, levelling from gravity,
+orientation and position arbitrary, unless the file has a compass heading or a
+GNSS position), on the components nobody has touched. *I don't know* leaves a
+component unsaid; if all four are unsaid, the model has no placement at all.
+
+:::{figure} img/phone-model-card-read.png
 :width: 300px
-:alt: Import a LiDAR scan: the note, the units, Choose the file and Cancel
+:alt: The model's identity card of a Metashape export: Who made it, When and With what from the file, the units, the four components
 
-Importing a scan of US 105.
+A model exported by Metashape: the author, the day and the program come from
+the file.
 :::
 
-StratiField tells the format from the file's bytes, not from its name. The scan
-arrives with the scale from the LiDAR sensor and the levelling from gravity; if
-the app wrote a compass heading or a latitude and longitude into the file, they
-are taken too.
+:::{figure} img/phone-model-card-said.png
+:width: 300px
+:alt: The same card with US 103 and US 104 ticked, scale measured from a measured distance, levelling and orientation arbitrary, position I don't know
+
+The same card, said: two units, a measured scale, the rest arbitrary or not
+known.
+:::
+
+{guilabel}`Import` writes it. StratiField tells the format from the file's
+bytes, not from its name; the file is sent once (the node keeps it from the
+reading). The reading and the writing are s3Dgraphy's
+(`read_model_card`, `build_model_card_delta`): the model, the capture, the
+program that processed it, the device, who made it, the placement and the
+units, as DTC nodes of the datamodel. The graph also keeps where each field
+came from (*from the file* or *said*), the raw values the file gave (the unit,
+the compass heading, the GNSS position) and the date on the capture. If every
+component said is *arbitrary*, nothing is measured and no placement is
+written: the model is to be placed, as if nothing had been said.
 
 ## 3D models: placed, or to be placed
 
 {guilabel}`3D models` shows every model of the room, from a series or from a
 scan, with the engine or the app that made it, when, the series it came from and
-the units it is for.
+the units it is for — and its {guilabel}`Identity card`: {guilabel}`Made by`,
+{guilabel}`When`, {guilabel}`How`, {guilabel}`Device`, {guilabel}`App`,
+{guilabel}`Program`, {guilabel}`Represents`, each line only when it is known,
+marked *from the file* or *said* as the graph kept it, and
+{guilabel}`The file said` with the unit, the north and the position the file
+carried. A model imported before these marks has its lines without them.
+
+:::{figure} img/desk-models-identity-cards.png
+:alt: Two imported models at the desk, each with its identity card (every line marked from the file or said, and what the file said: the unit, the north) and its four components
+
+Two imported models with their identity cards: a phone's LiDAR scan and a
+Metashape model.
+:::
 
 :::{figure} img/desk-3d-models.png
 :alt: Three models: one placed from control points, one to be placed with only the scale, a LiDAR scan to be placed

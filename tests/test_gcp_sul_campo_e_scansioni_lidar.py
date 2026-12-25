@@ -284,7 +284,8 @@ def test_UNA_SCANSIONE_LIDAR_E_UN_MODELLO_IN_SCALA_DA_COLLOCARE(node):
              and e["edge_type"] == "dtc_had_output"
              and nodi[e["source"]]["node_type"] == "dtc_acquisition"]
     assert acq["data"]["dtc_kind"] == "laserscanner"
-    assert acq["data"]["app"] == "Scaniverse 4.1.2"
+    #: l'app che l'ha esportata, come la scrive la carta d'identità (27 dic)
+    assert acq["data"]["software"] == [{"name": "Scaniverse", "version": "4.1.2"}]
     #: importare due volte è lo stesso atto
     assert _importa(registry, raw, "US10 scan.glb").ok
     assert len([n for n in _vivi(writer)[0].values() if n.get("data", {}).get("resource_type")
@@ -320,13 +321,15 @@ def test_SALVO_DATI_MIGLIORI_NEL_FILE(node):
                        "orientation": "prior", "position": "prior"}
     assert trasformazione["data"]["orientation_sensor"] == "compass"
     assert trasformazione["data"]["position_sensor"] == "gnss"
-    #: i valori letti restano sulla risorsa, a dire da dove viene la scelta
-    nodi, _ = _vivi(writer)
-    letti = nodi[esito.data["model_id"]]["data"]["file_hints"]
+    #: i valori letti stanno nella carta (27 dic: s3Dgraphy non li scrive nel
+    #: grafo, che tiene ciò che rendono vero — `docs/model-card.md`)
+    letti = esito.data["card"]["file_hints"]
     assert letti["heading"] == 182.5 and letti["latitude"] == 41.89
-    #: e un ply che lo dice nei commenti
-    ply = (b"ply\nformat ascii 1.0\ncomment heading 90.0\n"
-           b"element vertex 0\nproperty float x\nend_header\n")
+    nodi, _ = _vivi(writer)
+    assert "file_hints" not in nodi[esito.data["model_id"]]["data"]
+    #: e un ply di un'app LiDAR che lo dice nei commenti
+    ply = (b"ply\nformat ascii 1.0\ncomment Created by 3d Scanner App\n"
+           b"comment heading 90.0\nelement vertex 0\nproperty float x\nend_header\n")
     b = _importa(registry, ply, "nord.ply")
     _, origini, _ = _collocazione(writer, b.data["model_id"])
     assert origini["orientation"] == "prior" and origini["position"] == "arbitrary"
@@ -366,7 +369,7 @@ def test_IL_TELEFONO_E_LA_SCRIVANIA_IMPORTANO_UNA_SCANSIONE():
 def test_IL_RITIRO_DI_UNA_SCANSIONE_TOGLIE_MODELLO_E_COLLOCAZIONE(node):
     from app.foto import MAY_ANY
     writer, registry, _ = node
-    esito = _importa(registry, _glb_con(), "scan.glb")
+    esito = _importa(registry, _glb_con({"generator": "Scaniverse"}), "scan.glb")
     mid = esito.data["model_id"]
     _, _, trasformazione = _collocazione(writer, mid)
     via = invoke(registry.get("retract_model"), {"node_id": mid}, ORCID)

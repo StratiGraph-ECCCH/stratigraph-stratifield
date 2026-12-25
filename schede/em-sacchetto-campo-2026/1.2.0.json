@@ -54,35 +54,35 @@
     ],
     "digest": "sha256:7113b9c7057adf5b359f2ee0c5c232a6ad5fb18b6a310f73f4a2c516e4b8f6cd",
     "datamodel": {
-      "nodes": "1.6.86",
-      "node_registry": "1.6.86",
-      "connections": "1.6.82",
+      "nodes": "1.6.90",
+      "node_registry": "1.6.90",
+      "connections": "1.6.84",
       "visual_rules": "1.6.76",
       "qualia": "1.6.37",
-      "translations": "1.42",
-      "digest": "sha256:5b986fadb39f85820a2936d13b9586ee1b9055667a5cac048ecb690d6fce2805",
+      "translations": "1.44",
+      "digest": "sha256:e33abd95c9d00e1612e6df1f865ea5d6e50b62f586bf36921c981b461217e1d8",
       "files": {
         "nodes": {
-          "digest": "sha256:c90450e34a344b03b7e91c7305d369b2320676b661dbee880cdf4a1f60fb0db6",
-          "version": "1.6.86"
+          "digest": "sha256:9b49b13ccb7e52df023197819af4a345a675cd4832f66b3c383add7b237d5b91",
+          "version": "1.6.90"
         },
         "node_registry": {
-          "digest": "sha256:5960d5fed5c798ddac3529131a839f7b15b2a81e61ba87717f90f37197265e67",
-          "version": "1.6.86"
+          "digest": "sha256:3754785367b8abc7b0565f54f6c4a479ea9bd4f51a6867e53d3fc62eb15fb789",
+          "version": "1.6.90"
         },
         "connections": {
-          "digest": "sha256:9ebcda8392e4c0213575150dd864689e355e0a3821023a4ec955bc5b468349e0",
-          "version": "1.6.82"
+          "digest": "sha256:7394ceaf9716090d3e2a7af1628cfcddf444c976f73c262340f556c3ebba6ff6",
+          "version": "1.6.84"
         },
         "qualia": {
           "digest": "sha256:f009dd90bfc0a0e0b193985fd773dc6c8ad24610d0f548fd8632285534d967e0",
           "version": "1.6.37"
         }
       },
-      "em_ttl": "1.6.47",
-      "s3dgraphy": "1.6.0.dev235",
+      "em_ttl": "1.6.50",
+      "s3dgraphy": "1.6.0.dev242",
       "taken_from": {
-        "git_commit": "3267a3a48d1c56f352f2c722aa4fa6f1002735be",
+        "git_commit": "383964ed9db4133ecfa03318913c61da2c72a5a6",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"

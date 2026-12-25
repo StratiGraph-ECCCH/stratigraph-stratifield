@@ -2337,22 +2337,77 @@ def model_glb(request: Request, digest: str) -> Response:
                     headers=headers)
 
 
-@v1.post("/model/scansione", response_model=Answer, tags=["assistant"])
-async def model_scan(request: Request) -> Answer:
-    """UNA SCANSIONE LIDAR NELLA STANZA (MICRO GCP sul campo e scansioni
-    LiDAR, 26 dic 2026): il file che un'app nativa ha esportato (glb, usdz,
-    ply) diventa un modello della stanza, in scala ma da collocare
-    (`app/scansione.py`). Multipart: `scan` il file, `subjects` le US separate
-    da virgole, `name` facoltativo. Firmata."""
+@v1.post("/model/carta", tags=["assistant"])
+async def model_card_read(request: Request) -> Dict[str, Any]:
+    """LA CARTA D'IDENTITÀ DI UN MODELLO, LETTA DAL FILE (MICRO «l'import
+    chiede la carta d'identità», 27 dic 2026): il primo passo dell'import.
+    Multipart: `scan` il file (glb, usdz, ply). I byte vanno nello store del
+    nodo (per digest), e la risposta dice che cosa il file sa
+    (`s3dgraphy.api.read_model_card`) e che cosa resta da chiedere, con chi
+    firma proposto come autore (`app/scansione.py::read_card`). Nel grafo
+    non scrive niente. Firmata."""
+    from s3dgraphy.model_card import MEDIA_TYPES, kind_of
+
+    from .scansione import read_card
+
+    who = _scope(request).who
+    if not who:
+        raise HTTPException(status_code=401, detail="Per importare un modello serve la firma.")
     form = await request.form()
     upload = form.get("scan")
     if upload is None or not hasattr(upload, "read"):
-        raise HTTPException(status_code=400, detail="Manca il file della scansione.")
+        raise HTTPException(status_code=400, detail="Manca il file del modello.")
     raw = await upload.read()
+    filename = getattr(upload, "filename", "") or ""
+    media_type = getattr(upload, "content_type", "") or ""
+    kind = kind_of(raw, filename, media_type)
+    if not kind:
+        return {"ok": False, "reason": "not-a-scan", "filename": filename,
+                "message": (f"«{filename}» non è un modello che so leggere: "
+                            f"porta un glb, un usdz o un ply.")}
+    stored = STORE.put(raw, MEDIA_TYPES[kind])
+    out = read_card(raw, filename, media_type, signer={"name": _signer_name(request), "orcid": who})
+    return {"ok": True, "sha256": stored["ref"], "filename": filename,
+            "format": kind, "size": len(raw), **out}
+
+
+def _signer_name(request: Request) -> str:
+    """Il nome di chi firma, come lo dice il token (`name`, o nome e
+    cognome), o "": è una proposta per la carta d'identità, non un'identità."""
+    try:
+        principal = authenticator.require_token(request)
+    except Exception:                              # noqa: BLE001
+        return ""
+    return str(principal.get("name") or " ".join(
+        str(principal.get(k) or "") for k in ("given_name", "family_name")).strip())
+
+
+@v1.post("/model/scansione", response_model=Answer, tags=["assistant"])
+async def model_scan(request: Request) -> Answer:
+    """UN MODELLO NELLA STANZA CON LA SUA CARTA D'IDENTITÀ (MICRO GCP sul
+    campo e scansioni LiDAR, 26 dic 2026; la carta, 27 dic): il file che
+    un'app ha esportato (glb, usdz, ply) diventa un modello della stanza
+    (`app/scansione.py`, la scrittura è `s3dgraphy.api.build_model_card_delta`).
+    Multipart: `scan` il file, o `sha256` i byte che `POST /v1/model/carta` ha
+    già messo nello store; `subjects` le US separate da virgole; `card` la
+    carta detta (JSON: `made_by`, `date`, `tool`, `software_name`,
+    `placement`); `name` facoltativo. Firmata."""
+    form = await request.form()
+    upload = form.get("scan")
+    digest = str(form.get("sha256") or "").strip()
+    if (upload is None or not hasattr(upload, "read")) and not digest:
+        raise HTTPException(status_code=400, detail="Manca il file della scansione.")
+    raw = await upload.read() if upload is not None and hasattr(upload, "read") else b""
+    try:
+        card = json.loads(str(form.get("card") or "{}"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="La carta d'identità non si legge.")
     subjects = [s.strip() for s in str(form.get("subjects") or "").split(",") if s.strip()]
-    slots = {"scan": raw, "filename": getattr(upload, "filename", "") or "",
-             "media_type": getattr(upload, "content_type", "") or "",
-             "subjects": subjects, "name": str(form.get("name") or "")}
+    slots = {"scan": raw, "sha256": digest,
+             "filename": getattr(upload, "filename", "") or str(form.get("filename") or ""),
+             "media_type": getattr(upload, "content_type", "") or str(form.get("media_type") or ""),
+             "subjects": subjects, "name": str(form.get("name") or ""),
+             "card": card if isinstance(card, dict) else {}}
     scope = _scope(request)
     prima = (_refusals(scope), _queued(scope))
     result: ToolResult = invoke(scope.registry.get("import_scan"), slots, scope.who,

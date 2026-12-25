@@ -63,21 +63,162 @@ export function componentRows(components, t) {
   });
 }
 
-/* ── UNA SCANSIONE LIDAR NELLA STANZA (26 dic) ──────────────────────────────
+/* ── UN MODELLO NELLA STANZA, CON LA SUA CARTA D'IDENTITÀ ─────────────────
  *
- * Il file che l'app di scansione esporta (glb, usdz, ply) va al nodo così com'è
- * (`POST /v1/model/scansione`, multipart, firmato), con le US. Il nodo lo
- * mette nella stanza in scala e in bolla, nord e posizione da fissare salvo
- * che il file li dica (`app/scansione.py`). */
+ * (MICRO GCP sul campo e scansioni LiDAR, 26 dic; la carta d'identità, MICRO
+ * 27 dicembre 2026.) Due passi. Il file che l'app esporta (glb, usdz, ply) va
+ * al nodo (`POST /v1/model/carta`): il nodo tiene i byte e dice che cosa il
+ * file sa, con s3Dgraphy (`api.read_model_card`). La scheda breve chiede il
+ * resto — chi l'ha fatto (proposto chi firma), quando (proposto dai
+ * metadati), con che strumento, che cosa rappresenta, e per ognuna delle
+ * quattro componenti se è misurata (da che cosa), arbitraria o «non so» —
+ * e i campi letti dal file arrivano compilati e lo dicono. Poi «Importa»
+ * (`POST /v1/model/scansione`, coi byte già sul nodo): la scrittura è di
+ * s3Dgraphy (`api.build_model_card_delta`, `app/scansione.py`). */
 
 export const SCAN_ACCEPT = ".glb,.usdz,.ply,model/gltf-binary,model/vnd.usdz+zip,application/ply";
 
-/** Manda la scansione al nodo: la risposta del nodo, o `{ok: false, message}`. */
-export async function importScan(seam, file, subjects = [], name = "") {
+//: lo strumento, in cinque voci (`app/scansione.py::TOOLS`) e il metodo che dice
+export const TOOLS = ["phone_lidar", "laser_scanner", "metashape", "realityscan", "other"];
+export const TOOL_METHOD = { phone_lidar: "lidar", laser_scanner: "lidar", metashape: "photogrammetry",
+                             realityscan: "photogrammetry", other: "other" };
+//: i sensori che si offrono per componente, il più comune prima
+//: (`RegistrationTransformNode.PRIOR_SENSORS` di s3Dgraphy)
+export const SENSORS = { scale: ["lidar", "measured_distance", "gnss"], levelling: ["imu_gravity"],
+                         orientation: ["compass", "gnss"], position: ["gnss"] };
+
+/** Le voci di una componente: `{value, text}` — misurata da ogni sensore,
+ *  arbitraria, non so. Il sensore già detto, se fuori lista, c'è. Pura. */
+export function placementOptions(component, t, said = null) {
+  const sensors = [...(SENSORS[component] || [])];
+  if (said && said.origin === "prior" && said.sensor && !sensors.includes(said.sensor)) sensors.push(said.sensor);
+  return [
+    ...sensors.map((s) => ({ value: `prior:${s}`, text: t("models.card.measured", { sensor: t(`models.sensor.${s}`) }) })),
+    { value: "arbitrary", text: t("models.card.arbitrary") },
+    { value: "unknown", text: t("models.card.unknown") },
+  ];
+}
+
+/** `{origin, sensor}` → la voce della scelta. Pura. */
+export function placementValue(said) {
+  if (!said || !said.origin) return "unknown";
+  if (said.origin === "prior") return said.sensor ? `prior:${said.sensor}` : "unknown";
+  return said.origin === "arbitrary" ? "arbitrary" : "unknown";
+}
+
+/** I valori di partenza della scheda da ciò che il nodo ha letto: per ogni
+ *  campo il valore e da dove viene (`file` · `proposed` · ""). Pura. */
+export function cardStart(read) {
+  const r = read || {};
+  const card = r.card || {};
+  const src = card.sources || {};
+  const proposed = r.proposed || {};
+  const who = card.made_by || proposed.made_by || {};
+  const tool = proposed.tool || "";
+  const method = TOOL_METHOD[tool] || card.method || "";
+  const base = (card.placement && Object.keys(card.placement).length) ? card.placement
+    : ((r.placement_by_method || {})[method] || {});
+  const placement = {}, placementSrc = {};
+  for (const c of COMPONENTS) {
+    placement[c] = placementValue(base[c]);
+    placementSrc[c] = src[`placement.${c}`] === "file" ? "file" : "";
+  }
+  return {
+    name: who.name || "", orcid: who.orcid || "",
+    whoSrc: card.made_by ? "file" : (proposed.made_by ? "proposed" : ""),
+    date: String(card.date || "").slice(0, 10), dateSrc: card.date ? "file" : "",
+    tool, toolSrc: tool ? "file" : "", software: "",
+    placement, placementSrc,
+  };
+}
+
+/** La carta detta da mandare al nodo (`card` di `POST /v1/model/scansione`). Pura. */
+export function collectCard(state) {
+  const s = state || {};
+  const out = { placement: { ...(s.placement || {}) } };
+  out.made_by = { name: String(s.name || "").trim(), orcid: String(s.orcid || "").trim() };
+  out.date = String(s.date || "").trim();
+  if (s.tool) out.tool = s.tool;
+  if (s.tool === "other" && String(s.software || "").trim()) out.software_name = String(s.software).trim();
+  return out;
+}
+
+/** Che cosa il file dice di app e dispositivo, in una riga. Pura. */
+export function fileSaid(card) {
+  const c = card || {};
+  const rec = (r) => (r ? [r.name, r.version].filter(Boolean).join(" ") : "");
+  const dev = c.device ? [c.device.make, c.device.model].filter(Boolean).join(" ") : "";
+  return [rec(c.app), dev].filter(Boolean).join(" · ");
+}
+
+/** Che cosa il file diceva e il grafo ha tenuto (s3Dgraphy dev242:
+ *  `raw_values` sulla registrazione → `card.unit`, `card.file_hints`), in una
+ *  riga: l'unità, il nord, la posizione. Pura. */
+export function rawSaid(card, t) {
+  const c = card || {};
+  const h = c.file_hints || {};
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const out = [];
+  if (c.unit) out.push(t("models.card.raw.unit", { unit: c.unit }));
+  if (num(h.heading) !== null) out.push(t("models.card.raw.heading", { deg: Math.round(h.heading * 10) / 10 }));
+  if (num(h.latitude) !== null && num(h.longitude) !== null) {
+    out.push([h.latitude.toFixed(6), h.longitude.toFixed(6)].join(", ")
+             + (num(h.altitude) !== null ? ` · ${Math.round(h.altitude * 10) / 10} m` : ""));
+  }
+  return out.join(" · ");
+}
+
+/** Le righe della carta d'identità di un modello in «Modelli 3D»:
+ *  `{key, label, text, src}`, solo quelle dette. `src` è da dove viene il
+ *  campo, come il grafo l'ha tenuto (s3Dgraphy dev242, `field_sources`):
+ *  `file` · `declared`, o "" (un grafo di prima, che non lo dice).
+ *  `nameOf(id)` il nome di una US. Pura. */
+export function cardRows(card, t, nameOf = (id) => id) {
+  const c = card || {};
+  const sources = c.sources || {};
+  const srcOf = (key) => (["file", "declared"].includes(sources[key]) ? sources[key] : "");
+  const rec = (r) => (r ? [r.name, r.version].filter(Boolean).join(" ") : "");
+  const dev = c.device ? [c.device.make, c.device.model, c.device.serial].filter(Boolean).join(" ") : "";
+  const who = c.made_by ? [c.made_by.name, c.made_by.orcid ? `(${c.made_by.orcid})` : ""].filter(Boolean).join(" ") : "";
+  return [
+    ["made_by", who],
+    ["date", String(c.date || "").slice(0, 10)],
+    ["method", c.method ? t(`models.method.${c.method}`) : ""],
+    ["device", dev],
+    ["app", rec(c.app)],
+    ["software", rec(c.software)],
+    ["represents", (c.represents || []).map((id) => nameOf(id) || id).join(", ")],
+    ["raw", rawSaid(c, t)],
+  ].filter(([, v]) => v).map(([key, text]) => ({
+    key, label: t(`models.card.${key}`), text, src: key === "raw" ? "file" : srcOf(key) }));
+}
+
+/** Il primo passo: il file al nodo, che lo legge. `{ok, card, sha256, …}`. */
+export async function readCard(seam, file) {
   const form = new FormData();
-  form.append("scan", file, file.name || "scansione");
+  form.append("scan", file, file.name || "modello");
+  let r;
+  try { r = await seam.request("/v1/model/carta", { method: "POST", body: form }); }
+  catch { return { ok: false, message: seam.t("photos.sent.silent") }; }
+  if (r.status === 401) return { ok: false, message: seam.t("photos.sent.unsigned") };
+  const said = await r.json().catch(() => ({}));
+  if (!r.ok) return { ok: false, message: said.detail || `HTTP ${r.status}` };
+  return said;
+}
+
+/** Il secondo passo: la carta al nodo, coi byte che ha già (`sha256`) o col
+ *  file. La risposta del nodo, o `{ok: false, message}`. */
+export async function importScan(seam, file, subjects = [], name = "", card = null, sha256 = "") {
+  const form = new FormData();
+  if (sha256) {
+    form.append("sha256", sha256);
+    form.append("filename", (file && file.name) || "modello");
+  } else {
+    form.append("scan", file, file.name || "scansione");
+  }
   form.append("subjects", (subjects || []).join(","));
   if (name) form.append("name", name);
+  if (card) form.append("card", JSON.stringify(card));
   let r;
   try { r = await seam.request("/v1/model/scansione", { method: "POST", body: form }); }
   catch { return { ok: false, message: seam.t("photos.sent.silent") }; }
@@ -87,11 +228,10 @@ export async function importScan(seam, file, subjects = [], name = "") {
   return said;
 }
 
-/** Il pannello «Importa una scansione LiDAR»: le US da spuntare, il file. */
+/** Il pannello «Importa un modello 3D»: il file, poi la sua carta d'identità. */
 export function scanPanel(host, seam, { units = [], label = (u) => u.name || u.id,
                                         done = () => {}, cancel = () => {} } = {}) {
   const t = seam.t;
-  const scelte = new Set();
   const file = make("input", { type: "file", accept: SCAN_ACCEPT, hidden: "" });
   const detto = make("p", { className: "hint scan-said", role: "status" });
   const scegli = make("button", { type: "button", className: "primary scan-pick",
@@ -104,28 +244,139 @@ export function scanPanel(host, seam, { units = [], label = (u) => u.name || u.i
     file.value = "";
     if (!f) return;
     scegli.disabled = true;
-    detto.textContent = t("models.scan.sending");
-    const esito = await importScan(seam, f, [...scelte]);
+    detto.textContent = t("models.card.reading");
+    const letto = await readCard(seam, f);
     scegli.disabled = false;
-    if (esito && esito.ok) {
-      host.replaceChildren();
-      if (seam.show) seam.show(true, esito.message || "");
-      done(esito);
-      return;
-    }
-    detto.textContent = (esito && esito.message) || "";
+    if (!letto || !letto.ok) { detto.textContent = (letto && letto.message) || ""; return; }
+    cardForm(host, seam, f, letto, { units, label, done, cancel });
   });
+  host.replaceChildren(make("div", { className: "scan-panel" },
+    make("h3", { textContent: t("models.scan.import") }),
+    make("p", { className: "hint", textContent: t("models.scan.note") }),
+    make("div", { className: "row" }, scegli, annulla), file, detto));
+}
+
+function tag(src, t) {
+  return make("span", { className: "card-src", "data-src": src || "",
+                        textContent: src ? t(`models.card.src.${src}`) : "" });
+}
+
+function field(key, t, src, ...kids) {
+  const etichetta = make("span", { className: "card-k", textContent: t(`models.card.ask.${key}`) });
+  const segno = tag(src, t);
+  return { box: make("div", { className: "card-f", "data-field": key },
+                     make("div", { className: "card-h" }, etichetta, segno), ...kids),
+           segno };
+}
+
+/** LA SCHEDA: i campi del file compilati e segnati «dal file», chi firma
+ *  «proposto», il resto da dire. Toccare un campo toglie il segno. */
+export function cardForm(host, seam, file, read, { units = [], label = (u) => u.name || u.id,
+                                                   done = () => {}, cancel = () => {} } = {}) {
+  const t = seam.t;
+  const state = cardStart(read);
+  const scelte = new Set();
+  const cancella = (f) => { f.segno.textContent = ""; f.segno.dataset.src = ""; };
+
+  const nome = make("input", { type: "text", className: "card-name", autocomplete: "name",
+                               "aria-label": t("models.card.ask.made_by") });
+  nome.value = state.name;
+  const orcid = make("input", { type: "text", className: "card-orcid", inputmode: "numeric",
+                                placeholder: "0000-0000-0000-0000", "aria-label": "ORCID iD" });
+  orcid.value = state.orcid;
+  const chi = field("made_by", t, state.whoSrc, nome, orcid);
+  for (const i of [nome, orcid]) i.addEventListener("input", () => {
+    state.name = nome.value; state.orcid = orcid.value; cancella(chi);
+  });
+
+  const data = make("input", { type: "date", className: "card-date", "aria-label": t("models.card.ask.date") });
+  data.value = state.date;
+  const quando = field("date", t, state.dateSrc, data);
+  data.addEventListener("input", () => { state.date = data.value; cancella(quando); });
+
+  const strumento = make("select", { className: "card-tool", "aria-label": t("models.card.ask.tool") },
+    make("option", { value: "", textContent: t("models.card.choose") }),
+    ...TOOLS.map((k) => make("option", { value: k, textContent: t(`models.tool.${k}`) })));
+  strumento.value = state.tool;
+  const programma = make("input", { type: "text", className: "card-software",
+                                    placeholder: t("models.card.software.name") });
+  programma.hidden = state.tool !== "other";
+  const dalFile = fileSaid((read || {}).card);
+  const conCosa = field("tool", t, state.toolSrc, strumento, programma,
+    dalFile ? make("small", { className: "hint card-filesaid", textContent: t("models.card.filesaid", { what: dalFile }) }) : null);
+  programma.addEventListener("input", () => { state.software = programma.value; });
+
   const lista = make("div", { className: "serie-units scan-units" }, ...units.map((u) => {
     const box = make("input", { type: "checkbox", value: u.id });
     box.addEventListener("change", () => { if (box.checked) scelte.add(u.id); else scelte.delete(u.id); });
     return make("label", { className: "serie-unit" }, box, make("span", { textContent: label(u) }));
   }));
-  host.replaceChildren(make("div", { className: "scan-panel" },
-    make("h3", { textContent: t("models.scan.import") }),
-    make("p", { className: "hint", textContent: t("models.scan.note") }),
-    units.length ? make("p", { className: "serie-h", textContent: t("models.scan.units") }) : null,
-    units.length ? lista : null,
-    make("div", { className: "row" }, scegli, annulla), file, detto));
+  const cosa = field("represents", t, "", units.length ? lista
+    : make("small", { className: "hint", textContent: t("models.card.nounits") }));
+
+  const toccate = new Set();
+  const selects = {};
+  const righe = COMPONENTS.map((c) => {
+    const said = (((read || {}).card || {}).placement || {})[c] || null;
+    const sel = make("select", { className: "card-comp", "data-comp": c, "aria-label": t(`models.comp.${c}`) },
+      ...placementOptions(c, t, said).map((o) => make("option", { value: o.value, textContent: o.text })));
+    sel.value = state.placement[c];
+    selects[c] = sel;
+    const segno = tag(state.placementSrc[c], t);
+    sel.addEventListener("change", () => {
+      state.placement[c] = sel.value; toccate.add(c); segno.textContent = ""; segno.dataset.src = "";
+    });
+    return make("div", { className: "card-comp-row", "data-comp": c },
+      make("i", { textContent: t(`models.comp.${c}`) }), sel, segno);
+  });
+  const dove = field("placement", t, "", ...righe);
+
+  strumento.addEventListener("change", () => {
+    state.tool = strumento.value;
+    programma.hidden = state.tool !== "other";
+    cancella(conCosa);
+    // LO STRUMENTO PROPONE LA COLLOCAZIONE (s3Dgraphy `placement_from`, coi
+    // dati del file): solo sulle componenti che la persona non ha toccato
+    const proposta = ((read || {}).placement_by_method || {})[TOOL_METHOD[state.tool]] || {};
+    for (const c of COMPONENTS) {
+      if (toccate.has(c) || state.placementSrc[c] === "file") continue;
+      state.placement[c] = placementValue(proposta[c]);
+      const sel = selects[c];
+      if (![...sel.options].some((o) => o.value === state.placement[c])) {
+        for (const o of placementOptions(c, t, proposta[c])) {
+          if (![...sel.options].some((x) => x.value === o.value)) {
+            sel.insertBefore(make("option", { value: o.value, textContent: o.text }), sel.lastElementChild.previousElementSibling);
+          }
+        }
+      }
+      sel.value = state.placement[c];
+    }
+  });
+
+  const esito = make("p", { className: "hint scan-said", role: "status" });
+  const importa = make("button", { type: "button", className: "primary card-import",
+                                   textContent: t("models.card.import") });
+  const annulla = make("button", { type: "button", className: "scan-cancel", textContent: t("photos.cancel") });
+  annulla.addEventListener("click", () => { host.replaceChildren(); cancel(); });
+  importa.addEventListener("click", async () => {
+    importa.disabled = true;
+    esito.textContent = t("models.scan.sending");
+    const r = await importScan(seam, file, [...scelte], "", collectCard(state), (read || {}).sha256 || "");
+    importa.disabled = false;
+    if (r && r.ok) {
+      host.replaceChildren();
+      if (seam.show) seam.show(true, r.message || "");
+      done(r);
+      return;
+    }
+    esito.textContent = (r && r.message) || "";
+  });
+
+  host.replaceChildren(make("div", { className: "scan-panel card-panel" },
+    make("h3", { textContent: t("models.card.title") }),
+    make("p", { className: "hint card-file", textContent: [file.name, ((read || {}).format || "").toUpperCase()].filter(Boolean).join(" · ") }),
+    chi.box, quando.box, conCosa.box, cosa.box, dove.box,
+    make("div", { className: "row" }, importa, annulla), esito));
 }
 
 let visore = null;

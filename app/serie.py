@@ -84,10 +84,16 @@ def resource_id(serie: str, digest: str) -> str:
 
 
 def is_series(node: Dict[str, Any]) -> bool:
-    """Un'acquisizione che è una serie per la fotogrammetria."""
+    """Un'acquisizione che è una serie per la fotogrammetria.
+
+    Una serie ha le sue US (`subjects`, la serie non si apre senza): la cattura
+    che la carta d'identità di un modello importato scrive (27 dicembre 2026,
+    `s3dgraphy.model_card`) ha anch'essa `technique` `photogrammetry`, ma non
+    è una serie di questo nodo — le sue US sono archi, non `subjects`."""
     data = node.get("data") if isinstance(node.get("data"), dict) else {}
     return (node.get("node_type") == "dtc_acquisition"
-            and data.get("technique") == SERIES_TECHNIQUE)
+            and data.get("technique") == SERIES_TECHNIQUE
+            and SUBJECTS_KEY in data)
 
 
 def _named(node: Dict[str, Any]) -> str:
@@ -724,9 +730,14 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
             pdata = proc.get("data") if isinstance(proc.get("data"), dict) else {}
             # UNA SCANSIONE LIDAR (26 dic 2026, `app/scansione.py`): l'ha
             # prodotta una cattura, e il «motore» è l'app che l'ha esportata
-            if proc.get("node_type") == "dtc_acquisition" and pdata.get("technique") == "lidar":
-                source = "lidar"
-                engine = engine or str(pdata.get("app") or "")
+            # (la forma di prima, `scan.<hex>`, con `technique` e `app`), o una
+            # cattura scritta dalla carta d'identità (27 dic: `dtc_kind`
+            # `laserscanner`, l'app come `tool`)
+            if proc.get("node_type") == "dtc_acquisition":
+                if (pdata.get("technique") == "lidar"
+                        or pdata.get("dtc_kind") == "laserscanner"):
+                    source = "lidar"
+                engine = engine or str(pdata.get("app") or "") or _engine(pdata.get("tool"))
                 units.extend(str(s) for s in pdata.get(SUBJECTS_KEY) or [])
                 continue
             engine = engine or _engine(pdata.get("tool"))
@@ -758,8 +769,13 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
             seen.add(uid)
             unita.append({"id": uid, "name": _named(nodes[uid]) if uid in nodes else uid})
         #: COLLOCATO O DA COLLOCARE (23 dicembre 2026, `app/modello.py`)
-        from .modello import placement_of
+        from .modello import card_of, placement_of
         dove = placement_of(nid, nodes, edges)
+        #: LA CARTA D'IDENTITÀ (27 dicembre 2026): chi, quando, con che cosa,
+        #: per quali US — letta da s3Dgraphy (`api.model_card_of`)
+        carta = card_of(nid, nodes, edges)
+        if carta.get("method") == "lidar":
+            source = "lidar"
         out[nid] = {"id": nid, "name": _named(node),
                     "placement": dove["placement"], "document": dove["document"],
                     "components": dove["components"], "source": source,
@@ -768,5 +784,6 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                     "media_type": str(data.get("media_type") or ""),
                     "at": str(data.get("created_at") or ""),
                     "by": str(data.get("created_by") or ""),
-                    "engine": engine, "series": serie, "units": unita}
+                    "engine": engine, "series": serie, "units": unita,
+                    "card": carta}
     return out

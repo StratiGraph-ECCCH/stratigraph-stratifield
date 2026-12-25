@@ -28,7 +28,7 @@ import { standardName } from "./indice.js";
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
 import { emStudioWays, openIn } from "./mappa.js";
-import { askRetractModel, componentRows, mountModel, scanPanel } from "./modelli.js";
+import { askRetractModel, cardRows, componentRows, mountModel, scanPanel } from "./modelli.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
@@ -625,6 +625,24 @@ export function mount(shell) {
       // «Guarda a tutto schermo» e «Scarica il glb» (`modelli.js`)
       const actions = el("div", { class: "model-actions" });
       void mountModel(box, actions, SG(), m, t);
+      // LA CARTA D'IDENTITÀ (27 dicembre 2026): chi l'ha fatto, quando, come,
+      // con che cosa, che cosa rappresenta — letta da s3Dgraphy sul nodo
+      const nomiUS = Object.fromEntries((m.units || []).map((u) => [u.id, u.name]));
+      const voci = cardRows(m.card, t, (id) => {
+        if (nomiUS[id]) return nomiUS[id];
+        const u = (room.units || []).find((x) => x.id === id);
+        return u ? unitLabel(u, shell.prefix(u)) : id;
+      });
+      const carta = voci.length ? el("div", { class: "model-card-box" },
+        el("div", { class: "model-card-h", text: t("models.card.heading") }),
+        el("dl", { class: "model-card" }, ...voci.flatMap((r) => [
+          el("dt", { "data-card": r.key, text: r.label }),
+          // DA DOVE VIENE (s3Dgraphy dev242, `field_sources` nel grafo): «dal
+          // file» o «detto», accanto al valore; la riga «dal file» lo è già
+          el("dd", { "data-card": r.key, "data-src": r.src || "" }, r.text,
+             r.src && r.key !== "raw"
+               ? el("span", { class: "card-src", "data-src": r.src, text: t(`models.card.src.${r.src}`) })
+               : null)]))) : null;
       const daCollocare = m.placement === "to_place";
       // LE QUATTRO COMPONENTI (26 dicembre 2026): da dove vengono scala,
       // orizzontamento, orientamento e posizione (`modelli.js::componentRows`)
@@ -656,7 +674,7 @@ export function mount(shell) {
           el("b", { text: kind }),
           ...lines.map(([k, v]) => el("span", { class: "mline" },
             el("i", { text: `${k} ` }), el("span", { text: v }))),
-          dove, actions, studio, ritira, pannello));
+          carta, dove, actions, studio, ritira, pannello));
     })));
     return sec;
   }

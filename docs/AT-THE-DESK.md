@@ -226,7 +226,7 @@ Series and models have their own page:
 [Series, markers and 3D models](SERIES-AND-MODELS.md).
 
 :::{figure} img/desk-photos.png
-:alt: The Photos section at the desk: Import a LiDAR scan, the series, the 3D models
+:alt: The Photos section at the desk: Import a scan or a 3D model, the series, the 3D models
 
 {guilabel}`Photos` at the desk.
 :::

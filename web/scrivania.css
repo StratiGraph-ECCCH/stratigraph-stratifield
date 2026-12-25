@@ -481,3 +481,12 @@ blockquote.stamp-said {
   width: auto; margin: 0; padding: 8px 16px; min-height: 0;
   font-size: var(--sg-text-sm); border-radius: var(--sg-radius-sm);
 }
+
+/* LA CARTA D'IDENTITÀ in «Modelli 3D» (27 dicembre 2026): chi, quando, con che cosa */
+.model-card { display: grid; grid-template-columns: 9em 1fr; gap: 1px 6px; margin: 4px 0 2px; font-size: var(--sg-text-xs); }
+.model-card dt { color: var(--sg-muted); }
+.model-card dd { margin: 0; overflow-wrap: anywhere; }
+.model-card-h { font-size: var(--sg-text-xs); font-weight: 600; margin-top: 4px; }
+/* da dove viene un campo della carta (s3Dgraphy dev242): «dal file» · «detto» */
+.model-card dd .card-src { margin-left: 4px; }
+.model-card dd .card-src[data-src="declared"] { color: var(--sg-muted); }
