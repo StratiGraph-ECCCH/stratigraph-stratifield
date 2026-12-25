@@ -1,0 +1,123 @@
+# Running StratiField, and configuring it
+
+StratiField · for whoever runs StratiField on a laptop to work on it, or installs
+it on a node. On a node StratiField is one of the services the node switches on,
+and how a node is switched on is
+[Running a node](https://github.com/StratiGraph-ECCCH/stratigraph-server/blob/main/docs/DEPLOYMENT.md)
+in the server's manual. This page is the service on its own.
+
+## On a laptop
+
+With the s3Dgraphy checkout beside this one:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e . -e ../s3Dgraphy
+.venv/bin/python -m uvicorn app.main:app --reload --port 8020
+curl -s localhost:8020/health | python3 -m json.tool
+```
+
+Open <http://localhost:8020/> on a phone on the same network: that is the field
+client. It is a web page, not a native app: ARC's ATRIUM tools are web apps too,
+the ecosystem is web-first, and one codebase reaches both platforms with camera,
+microphone and GPS. The heavy AI stays on the node; the device stays thin.
+
+With nothing configured StratiField starts in **development mode**: no identity
+provider, every `/v1` route open, writes into `data/scavo.em.json`. `/health`
+says so (`"auth": "dev-no-auth"`), and the log says it in a WARNING line. A node
+reachable by anybody is never configured like that.
+
+The tests:
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+`./em.sh` gathers the commands of this repository (`./em.sh help`): `test`,
+`status`, `sync-schede`, `devrel`.
+
+`/health` is the first thing to read on a running StratiField: which version,
+which s3Dgraphy, whether tokens are enforced, where writes land (`writes_to`),
+which photo store, which speech engines and whether they are fake, which
+phrasebook, which intent model, and for each capability that is absent the
+variables that would configure it.
+
+## One name, and the old names
+
+Since 30 November 2026 the variables are `EM_STRATIFIELD_*`. Every
+`EM_STRATIFIELD_X` that existed before is also read under its old name,
+`EM_CHATBOT_X`, as an alias: the new name wins when both are set, and a process
+that finds only old names says so in one WARNING line at startup
+(`app/nomi.py`). Four names keep the old nickname on purpose, because they are
+other people's data or API: the id namespace
+`https://w3id.org/stratigraph/chatbot/tool`, the OIDC audience `em-chatbot`, the
+`chatbot` key of the server's `/v1/handoff`, and the `chatbot_data` volume.
+
+## Configuration
+
+Every variable below is read in `app/`, at the file named; measured on
+StratiField 1.6.0.dev11. A half-configured group **refuses to start** with a
+sentence naming what is missing: it never falls back to something less safe.
+
+### Identity
+
+| variable | what it does | read in |
+|---|---|---|
+| `OIDC_ISSUER` (or `TOKEN_ENDPOINT`), `OIDC_AUDIENCE` (or `CLIENT_ID_em`) | the Keycloak realm and the audience tokens must carry. Both set: tokens are enforced. Neither: development mode. One without the other: refusal | `auth.py` |
+| `OIDC_JWKS_URI` | where the realm's keys are; default `<issuer>/protocol/openid-connect/certs` | `auth.py` |
+| `OIDC_REQUIRED_SCOPE` | a scope every token must carry | `auth.py` |
+| `EM_STRATIFIELD_ALLOW_ANON` | declares the anonymous development mode out loud; ignored, with a WARNING, when OIDC is configured | `auth.py` |
+| `EM_STRATIFIELD_CLIENT_ID`, `EM_STRATIFIELD_REDIRECT_URI`, `EM_STRATIFIELD_SCOPE` | the public client the page signs in with (default `em-console`), its redirect URI, its scope (default `openid profile email`); served to the page by `GET /v1/auth-config` | `main.py` |
+| `EM_STRATIFIELD_SIGNATURE_IDLE_MINUTES` | minutes without a touch after which the signature on the device ends and the page asks again who is working (default **30**; `0` = never). The page then signs out of the realm too | `main.py` |
+| `EM_ROOM_AUDIENCE`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | the token exchange (RFC 8693) by which the node turns the caller's token into one good for a room on another server. All three, or no exchange | `handoff.py` |
+
+### Where it writes
+
+| variable | what it does | read in |
+|---|---|---|
+| `EM_SERVER_URL`, `EM_STRATIFIELD_ROOM`, `EM_STRATIFIELD_TOKEN` | the node's own room, and the token it writes with when nobody is signed (headless). A room without a token is a startup refusal | `writer.py` |
+| `EM_STRATIFIELD_HANDOFF` | a room's handoff link, instead of the split variables; it wins over them, being the more recent intention | `writer.py` |
+| `EM_ROOM_SERVERS` | the room servers this node may present a **person's** token to, comma-separated, each `address` or `public=reachable` (inside a container the public name is not reachable). A server not listed never sees a signature. `EM_SERVER_URL` is trusted by construction | `scrivani.py` |
+| `EM_NODE_IDLE` | seconds of a person's silence after which their writer to the room is closed (default 1200) | `scrivani.py` |
+| `EM_STRATIFIELD_SEAT` | `seated` keeps the headless node's socket open in its room (it appears in the roster and beats `still_here`); anything else, or unset, is **bursts**. People choose for themselves in the page, never by inference | `writer.py` |
+| `EM_STRATIFIELD_SEAT_LEASE` | seconds a person's «seated» declaration lasts if the page stops renewing it (default 90; the page renews at a third of it) | `main.py` |
+| `EM_STRATIFIELD_CONTAINER`, `EM_STRATIFIELD_STUDY` | the node's own em.json for the offline case, and the study's name in it (default `Scavo`). Without a container: `EM_STRATIFIELD_CONTAINER_DEFAULT` (the image sets `/srv/chatbot-data/scavo.em.json`), then `data/scavo.em.json` | `nomi.py`, `writer.py` |
+
+### Photos and files
+
+| variable | what it does | read in |
+|---|---|---|
+| `EM_ASSET_S3_ENDPOINT`, `_ACCESS_KEY`, `_SECRET_KEY`, `_BUCKET`, `_SECURE` | the photos in any S3-compatible store (RustFS in the dev stack), with `boto3` (`pip install stratifield[s3]`; the image has it). The same variables the server reads. `_SECURE` unset: the endpoint's scheme decides. Half of them set is a refusal | `assets.py` |
+| `EM_ASSET_DIR` | a directory as the store, when there is no S3. Honest for one instance, wrong for replicas | `assets.py` |
+| `EM_ASSET_SPOOL` | the **larder**: a directory where photos wait on this node before reaching the shared store. It needs S3 or `EM_ASSET_DIR` to deliver to, or it refuses | `spool.py` |
+| `EM_ASSET_SPOOL_KEEPS` | `1` keeps a copy in the larder after delivery | `spool.py` |
+| `EM_PROJECT_ROOT`, `STRATIFIELD_FILE_ROOTS` | where a unit's local files are looked for: the standard tree of an EM project, and more folders separated by the system's path separator | `allegati.py` |
+| `EM_TILE_CACHE` | where base-map tiles are kept; default `$XDG_CACHE_HOME/stratifield/tiles` (or `~/.cache/…`) | `mappa.py` |
+
+### Voice and models
+
+| variable | what it does | read in |
+|---|---|---|
+| `EM_STRATIFIELD_ARC_STREAM_URL` | ARC's streaming engine, `ws://…/stream` (the short command) | `arc.py` |
+| `EM_STRATIFIELD_ARC_OFFLINE_URL` | ARC's offline engine, `http://…/transcribe` (the diary) | `arc.py` |
+| `EM_STRATIFIELD_ARC_ENGINE` | the engine's id on the node's list of models; it goes into `source.engine` | `arc.py` |
+| `EM_STRATIFIELD_ARC_MOCK` | `1` when the engine is the dev stack's fake; the page says so in orange | `arc.py` |
+| `EM_STRATIFIELD_WHISPER_MODEL` | a **local** transcription model on disk (`pip install stratifield[stt]`), the development fallback behind `POST /v1/listen`. Never the node's engine | `speech.py` |
+| `EM_STRATIFIELD_INTENT_MODEL`, `EM_STRATIFIELD_INTENT_ENDPOINT` | a model **on this node** behind an OpenAI-compatible endpoint (Ollama, llama.cpp, llamafile, vLLM). No default endpoint, deliberately. `node:` or `node:<role>` asks the node's switchboard instead (`POST /v1/ask`) | `intent.py` |
+| `EM_STRATIFIELD_INTENT_FALLBACK` | `openai:<model>` at the endpoint above, when the node's switchboard does not answer. A non-local fallback is said in the log and in `/health`, and every answer carries the external mark | `intent.py` |
+| `EM_STRATIFIELD_INTENT_TIMEOUT` | seconds one intent call may take (default 8) | `intent.py` |
+
+### Sheets
+
+| variable | what it does | read in |
+|---|---|---|
+| `STRATIGRAPH_SCHEDA_RIFERIMENTO` | the sheet the voice fills when a unit declares none (default `iccd-us-2021`) | `tools.py` |
+| `STRATIGRAPH_SCHEDE_DIR` | a directory of definitions read **before** the vendored `schede/`, for development only; the log says so | `scheda.py` |
+
+### Not read at run time
+
+| variable | where |
+|---|---|
+| `S3DGRAPHY_VERSION` (and `S3DGRAPHY_EXTRAS`) | build argument of the `Dockerfile`: the s3Dgraphy to install. No default: the build refuses without it |
+| `STRATIGRAPH_PACKAGES_PATH` | `sync-schede.sh`: where to find the community packages `pacchetti.json` declares (see [The vendored copies](VENDORED-COPIES.md)) |
+| `SG_UI_STRINGS_XLSX` | `scripts/ui_strings.py`: the partners' file of interface strings |
