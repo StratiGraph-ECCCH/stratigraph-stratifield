@@ -28,7 +28,7 @@ import { standardName } from "./indice.js";
 import { askRetract, fillThumb, listSeries, onChange as onPhotos, paint as paintPhotos } from "./photos.js";
 import * as serie from "./serie.js";
 import { emStudioWays, openIn } from "./mappa.js";
-import { askRetractModel, cardRows, componentRows, mountModel, scanPanel } from "./modelli.js";
+import { askRetractModel, cardRows, componentRows, mountModel, scanPanel, withdrawnLine } from "./modelli.js";
 import { paintShelf, shelfModel } from "./mensola.js";
 
 const SG = () => window.SG || {};
@@ -644,6 +644,7 @@ export function mount(shell) {
                ? el("span", { class: "card-src", "data-src": r.src, text: t(`models.card.src.${r.src}`) })
                : null)]))) : null;
       const daCollocare = m.placement === "to_place";
+      const ritirata = withdrawnLine(m.card, t, when);
       // LE QUATTRO COMPONENTI (26 dicembre 2026): da dove vengono scala,
       // orizzontamento, orientamento e posizione (`modelli.js::componentRows`)
       const componenti = el("ul", { class: "model-comps" }, ...componentRows(m.components, t).map((r) =>
@@ -652,6 +653,10 @@ export function mount(shell) {
       const dove = el("div", { class: "model-place", "data-placement": m.placement || "" },
         el("span", { class: "model-place-tag", text: t(daCollocare ? "models.to_place" : "models.placed") }),
         componenti,
+        // LA COLLOCAZIONE RITIRATA (s3Dgraphy dev243): chi, quando e
+        // perché, come la storia del modello la tiene (`modelli.js::withdrawnLine`)
+        ritirata ? el("span", { class: "model-withdrawn", "data-withdrawn": m.card.withdrawn.placement,
+                                title: m.card.withdrawn.why || "", text: ritirata }) : null,
         daCollocare ? el("span", { class: "hint", text: t("models.to_place.how") }) : null);
       // «APRI IN EMSTUDIO», app e web, quella in evidenza prima: lì si colloca
       const nodo = { id: m.document || m.id, name: m.name };

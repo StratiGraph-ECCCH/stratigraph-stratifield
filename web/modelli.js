@@ -151,9 +151,10 @@ export function fileSaid(card) {
   return [rec(c.app), dev].filter(Boolean).join(" · ");
 }
 
-/** Che cosa il file diceva e il grafo ha tenuto (s3Dgraphy dev242:
- *  `raw_values` sulla registrazione → `card.unit`, `card.file_hints`), in una
- *  riga: l'unità, il nord, la posizione. Pura. */
+/** Che cosa il file diceva e il grafo ha tenuto, in una riga: l'unità, il
+ *  nord, la posizione. L'unità (`card.unit`) da s3Dgraphy dev243 sta sulla
+ *  risorsa del modello e si vede anche senza registrazione; nord e GNSS
+ *  (`card.file_hints`) nei `raw_values` della registrazione. Pura. */
 export function rawSaid(card, t) {
   const c = card || {};
   const h = c.file_hints || {};
@@ -191,6 +192,20 @@ export function cardRows(card, t, nameOf = (id) => id) {
     ["raw", rawSaid(c, t)],
   ].filter(([, v]) => v).map(([key, text]) => ({
     key, label: t(`models.card.${key}`), text, src: key === "raw" ? "file" : srcOf(key) }));
+}
+
+/** LA COLLOCAZIONE RITIRATA (s3Dgraphy dev243, `card.withdrawn`
+ *  `{placement, act, by, by_name, at, why}`): la riga della storia in
+ *  «Modelli 3D», o "" se nessuna collocazione è stata ritirata. `when(at)`
+ *  dice l'istante nella lingua della pagina. Pura. */
+export function withdrawnLine(card, t, when = (at) => String(at || "").slice(0, 10)) {
+  const w = (card || {}).withdrawn;
+  if (!w || !w.placement) return "";
+  const who = w.by_name || w.by || "";
+  const at = w.at ? when(w.at) : "";
+  if (who && at) return t("models.withdrawn.by", { who, when: at });
+  if (at) return t("models.withdrawn.at", { when: at });
+  return t("models.withdrawn");
 }
 
 /** Il primo passo: il file al nodo, che lo legge. `{ok, card, sha256, …}`. */

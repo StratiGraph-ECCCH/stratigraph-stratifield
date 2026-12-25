@@ -92,7 +92,7 @@ def test_I_LETTORI_LOCALI_SI_SONO_RITIRATI():
         assert via not in src, via
     assert "api.read_model_card" in src and "api.build_model_card_delta" in src
     pin = (REPO / "pyproject.toml").read_text()
-    assert '"s3dgraphy>=1.6.0.dev242"' in pin
+    assert '"s3dgraphy>=1.6.0.dev243"' in pin
 
 
 # ── 2 · la scrittura è di s3Dgraphy ─────────────────────────────────────────

@@ -774,6 +774,17 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         #: LA CARTA D'IDENTITÀ (27 dicembre 2026): chi, quando, con che cosa,
         #: per quali US — letta da s3Dgraphy (`api.model_card_of`)
         carta = card_of(nid, nodes, edges)
+        #: LA COLLOCAZIONE RITIRATA (s3Dgraphy dev243): chi l'ha ritirata,
+        #: col nome che la stanza gli dà se c'è un autore con quell'ORCID iD
+        ritiro = carta.get("withdrawn") if isinstance(carta.get("withdrawn"), dict) else None
+        if ritiro and ritiro.get("by"):
+            from s3dgraphy.editorial import normalize_orcid
+            chi = normalize_orcid(str(ritiro["by"]))
+            for a in nodes.values():
+                if (a.get("node_type") == "author" and chi
+                        and normalize_orcid(str((a.get("data") or {}).get("orcid") or "")) == chi):
+                    ritiro["by_name"] = _named(a)
+                    break
         if carta.get("method") == "lidar":
             source = "lidar"
         out[nid] = {"id": nid, "name": _named(node),

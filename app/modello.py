@@ -86,7 +86,8 @@ def placement_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
     non colloca più (una scansione LiDAR è in scala, e da collocare).
 
     `components` è la collocazione che ne misura di più, `{c: {origin,
-    sensor}}`; senza collocazione tutte `None`. `document` è il documento che
+    sensor}}`; senza collocazione tutte `None`; con una collocazione
+    RITIRATA (s3Dgraphy dev243) quelle dell'atto di ritiro, in vigore. `document` è il documento che
     porta il modello (la forma nuova), o ""."""
     transforms = [str(e.get("target")) for e in edges
                   if e.get("edge_type") == "has_registration_transform"
@@ -123,6 +124,11 @@ def _read_placements(model_id: str, transforms: List[str],
                   "edges": [dict(e) for e in mine]}})
     best: Dict[str, Dict[str, Any]] = {}
     best_n = -1
+    # UNA COLLOCAZIONE RITIRATA (s3Dgraphy dev243) non dice più nulla: le
+    # componenti sono quelle dell'atto in vigore che l'ha ritirata
+    withdrawn = api.placement_withdrawn_of(graph, model_id)
+    if withdrawn and withdrawn.get("act") in transforms:
+        transforms = [str(withdrawn["act"])]
     for tid in transforms:
         origins = api.placement_origins_of(graph, tid)
         data = _data(nodes.get(tid))
@@ -136,18 +142,15 @@ def _read_placements(model_id: str, transforms: List[str],
     return bool(api.is_placed(graph, model_id)), best
 
 
-def card_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
-            edges: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """LA CARTA D'IDENTITÀ di un modello (MICRO «l'import chiede la carta
-    d'identità», 27 dic 2026), come la legge s3Dgraphy (`api.model_card_of`):
-    chi l'ha fatto, quando, il metodo, il dispositivo, l'app e il programma,
-    che cosa rappresenta, la collocazione in vigore. Su un grafo di lavoro
-    col solo vicinato del modello: i passi che l'hanno prodotto e i loro
-    ingressi, dispositivi e autori, le collocazioni coi loro GCPSet, chi lo
-    lega (e chi lega il documento o l'RM che lo porta). `{}` se s3Dgraphy non
-    lo legge."""
-    from s3dgraphy import api
-
+def neighbourhood(model_id: str, nodes: Dict[str, Dict[str, Any]],
+                  edges: List[Dict[str, Any]]) -> Tuple[set, List[Dict[str, Any]]]:
+    """IL VICINATO DI UN MODELLO: gli id e gli archi che servono a s3Dgraphy
+    per leggerne la carta e la collocazione in vigore — i passi che l'hanno
+    prodotto e i loro ingressi, dispositivi e autori, le collocazioni coi
+    loro GCPSet, chi lo lega (e chi lega il documento o l'RM che lo porta).
+    Lo usano la lettura della carta (`card_of`) e l'import, che lo passa a
+    `build_model_card_delta` perché possa RITIRARE una collocazione (MICRO
+    «la carta ritira e legge la versione», 27 dic 2026)."""
     keep = {model_id}
     mine: List[Dict[str, Any]] = []
 
@@ -173,15 +176,31 @@ def card_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
     others = take(lambda e: e.get("edge_type") in ("dtc_happened_on_device", "has_author")
                   and str(e.get("source")) in around)
     keep |= steps | holders | transforms | others
-    unique = list({str(e.get("id")): e for e in mine}.values())
+    keep = {n for n in keep if n in nodes}
+    unique = [e for e in {str(e.get("id")): e for e in mine}.values()
+              if str(e.get("source")) in nodes and str(e.get("target")) in nodes]
+    return keep, unique
+
+
+def card_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
+            edges: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """LA CARTA D'IDENTITÀ di un modello (MICRO «l'import chiede la carta
+    d'identità», 27 dic 2026), come la legge s3Dgraphy (`api.model_card_of`):
+    chi l'ha fatto, quando, il metodo, il dispositivo, l'app e il programma,
+    che cosa rappresenta, la collocazione in vigore. Su un grafo di lavoro
+    col solo vicinato del modello (`neighbourhood`). Da s3Dgraphy dev243 la
+    carta dice anche `unit` (sulla risorsa, con o senza registrazione),
+    `placed` e `withdrawn` (`{placement, act, by, at, why}`: la collocazione
+    ritirata e l'atto che l'ha ritirata). `{}` se s3Dgraphy non lo legge."""
+    from s3dgraphy import api
+
+    keep, unique = neighbourhood(model_id, nodes, edges)
     try:
         graph, _ = api.load_emjson({
             "header": {"format": "em.json", "version": "1.0"},
             "graph": {"graph_id": "stratifield-scratch",
-                      "nodes": [dict(nodes[n]) for n in keep if n in nodes],
-                      "edges": [dict(e) for e in unique
-                                if str(e.get("source")) in nodes
-                                and str(e.get("target")) in nodes]}})
+                      "nodes": [dict(nodes[n]) for n in keep],
+                      "edges": [dict(e) for e in unique]}})
         card = api.model_card_of(graph, model_id)
     except Exception:                              # noqa: BLE001 — una carta non c'è, il modello sì
         return {}

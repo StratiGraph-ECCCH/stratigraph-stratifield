@@ -1,6 +1,7 @@
 """UN MODELLO NELLA STANZA, CON LA SUA CARTA D'IDENTITÀ (MICRO «l'import
 chiede la carta d'identità», 27 dicembre 2026, lanciato da E.D. il 25; su
-s3Dgraphy 1.6.0.dev241; allineato a dev242 lo stesso giorno).
+s3Dgraphy 1.6.0.dev241; allineato a dev242 lo stesso giorno, a dev243 il 25:
+«la carta ritira e legge la versione»).
 
 Prima (MICRO GCP sul campo e scansioni LiDAR, 26 dicembre) questo modulo
 leggeva da sé glb, ply e usdz, e scriveva la risorsa, la cattura e la
@@ -27,9 +28,17 @@ carta e scrivere la carta nel grafo sono compiti di s3Dgraphy
    `prior`; tutte arbitrarie = nessuna registrazione) e le US. Da dev242 il
    grafo tiene anche da dove viene ogni campo (`field_sources`: `file` o
    `declared`, sulla risorsa e sulla registrazione), i valori grezzi letti dal
-   file (`raw_values` sulla registrazione: unità, nord, GNSS) e la data sul
-   passo DTC; qui basta segnare `declared` ciò che la persona cambia. L'atto
+   file (`raw_values` sulla registrazione: nord, GNSS) e la data sul passo
+   DTC; da dev243 l'unità sta sulla risorsa del modello (`data.unit`), con o
+   senza registrazione. Qui basta segnare `declared` ciò che la persona
+   cambia — non ciò che il file ha letto e cambia solo posto (il programma e
+   la versione di un export di Metashape, letti come app). L'atto
    dell'importazione è un D7 `import_scan` di chi firma, come prima.
+3. **Ritirare** (dev243): un file già collocato reimportato con una carta
+   che non misura nulla RITIRA la collocazione in vigore — l'import passa a
+   s3Dgraphy anche il vicinato del modello (`_authors_graph`), e
+   `build_model_card_delta` scrive l'atto di ritiro (una registrazione nuova
+   che non misura nulla, con chi e quando); la vecchia resta come storia.
 
 ## LO STRUMENTO, IN CINQUE VOCI
 
@@ -137,7 +146,7 @@ def merge_card(card: Any, said: Dict[str, Any]) -> Any:
     `said`: `made_by {name, orcid}`, `date`, `tool` (una voce di `TOOLS`),
     `software_name` (per `other`), `placement` (vedi `_said_placement`).
     Le US le mette chi chiama, dopo averle controllate."""
-    from s3dgraphy.model_card import COMPONENTS, DECLARED
+    from s3dgraphy.model_card import COMPONENTS, DECLARED, FROM_FILE
 
     said = said or {}
     before = card.as_dict()
@@ -161,21 +170,34 @@ def merge_card(card: Any, said: Dict[str, Any]) -> Any:
     if tool in TOOLS:
         spec = TOOLS[tool]
         card.method = spec["method"]
+        #: i campi che vengono dai metadati del file anche se cambiano posto
+        #: (MICRO «la carta ritira e legge la versione», 27 dic 2026)
+        from_file: set = set()
         if spec.get("software"):
             card.software = dict(spec["software"])
             # IL PROGRAMMA CHE IL FILE NOMINA come generatore (s3Dgraphy lo
             # legge come app di cattura): per la fotogrammetria è il programma
-            # di elaborazione, con la sua versione
+            # di elaborazione, con la sua versione. Il nome e la versione li
+            # ha letti il file: restano «dal file», non «detto»
             app = card.app or {}
             if tool in _name(app).lower().replace(" ", ""):
                 card.software, card.app = dict(app), None
-                mark("app", None, before["app"])
+                card.sources.pop("app", None)
+                if before["sources"].get("app") == FROM_FILE:
+                    from_file.add("software")
         elif tool == "other" and str(said.get("software_name") or "").strip():
             card.software = {"name": str(said["software_name"]).strip()}
+        # lo strumento che il file stesso nomina (`tool_of`), confermato: il
+        # metodo che ne segue viene dai metadati, come il programma
+        if tool_of(before) == tool and before["sources"].get("app") == FROM_FILE:
+            from_file.add("method")
         if spec.get("device") and not card.device:
             card.device = dict(spec["device"])
         for field in ("method", "software", "device"):
-            mark(field, getattr(card, field), before[field])
+            if field in from_file:
+                card.sources[field] = FROM_FILE
+            else:
+                mark(field, getattr(card, field), before[field])
     if "placement" in said:
         card.placement = _said_placement(said.get("placement"))
         for c in COMPONENTS:
@@ -239,7 +261,8 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         run = api.build_model_card_delta(
             card, checksum=ref, url=stored.get("url") or ref, media_type=media_type,
             filename=filename, name=label, residency="reference",
-            author=author, at=at, graph=_authors_graph(graph_writer, subjects))
+            author=author, at=at,
+            graph=_authors_graph(graph_writer, subjects, f"model.{hexd[:12]}"))
         if not run.ok:
             return ToolResult(ok=False, message=run.message,
                               data={"reason": "card", "card": card.as_dict()})
@@ -255,7 +278,12 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         graph_writer.apply(delta)
         placement = card.placement
         misurate = [c for c, v in placement.items() if v.get("origin") == "prior"]
-        if not placement:
+        if run.withdrawn_id:
+            # IL RITIRO (s3Dgraphy dev243): il file era collocato, la carta
+            # ora non misura nulla; la collocazione di prima resta come storia
+            how = (", niente di misurato: la collocazione di prima è ritirata "
+                   "(resta nella storia del modello), da collocare in EMStudio.")
+        elif not placement:
             how = ", la collocazione da dire in EMStudio."
         elif not misurate:
             # NIENTE DI MISURATO (s3Dgraphy dev242, ritocco 5): tutte le
@@ -276,8 +304,10 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
             data={"model_id": run.model_id, "sha256": ref, "format": kind,
                   "card": card.as_dict(), "acquisition_id": run.acquisition_id,
                   "process_id": run.process_id, "transform_id": run.transform_id,
+                  "withdrawn_id": run.withdrawn_id,
                   "subjects": subjects, "warnings": run.warnings,
-                  # le origini SCRITTE: senza registrazione (niente di misurato) nessuna
+                  # le origini SCRITTE: senza registrazione (niente di misurato)
+                  # nessuna; con un ritiro quelle dell'atto (arbitrarie o nessuna)
                   "origins": {c: (placement.get(c) or {}).get("origin") if run.transform_id else None
                               for c in ("scale", "levelling", "orientation", "position")}})
 
@@ -297,20 +327,31 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         service="s3dgraphy", handler=handler)
 
 
-def _authors_graph(graph_writer, subjects: List[str]) -> Any:
-    """Un grafo di lavoro con gli autori della stanza e le US dette: chi ha
-    fatto il modello, se c'è già col suo ORCID iD, è lo stesso nodo, e le US
-    s3Dgraphy le controlla (`build_model_card_delta`)."""
+def _authors_graph(graph_writer, subjects: List[str], model_id: str = "") -> Any:
+    """Un grafo di lavoro con gli autori della stanza, le US dette e il
+    VICINATO DEL MODELLO, se è già nella stanza: chi ha fatto il modello, se
+    c'è già col suo ORCID iD, è lo stesso nodo; le US s3Dgraphy le controlla;
+    e un file reimportato senza nulla di misurato RITIRA la collocazione in
+    vigore (s3Dgraphy dev243, `build_model_card_delta(graph=…)`: senza il
+    modello e le sue registrazioni nel grafo non potrebbe)."""
     from s3dgraphy import api
     try:
         section = graph_writer.section()
     except Exception:                              # noqa: BLE001 — niente grafo, niente riuso
         return None
-    from s3dgraphy.crdt import is_removed
-    authors = [dict(n) for n in section.get("nodes") or []
-               if not is_removed(n) and (n.get("node_type") == "author"
-                                         or str(n.get("id")) in subjects)]
+    from s3dgraphy.crdt import is_removed, live_edges
+
+    from .modello import neighbourhood
+    live = {str(n.get("id")): n for n in section.get("nodes") or [] if not is_removed(n)}
+    keep = {nid for nid, n in live.items()
+            if n.get("node_type") == "author" or nid in subjects}
+    edges: List[Dict[str, Any]] = []
+    if model_id and model_id in live:
+        around, edges = neighbourhood(model_id, live, list(live_edges(section)))
+        keep |= around
     graph, _ = api.load_emjson({
         "header": {"format": "em.json", "version": "1.0"},
-        "graph": {"graph_id": "stratifield-scratch", "nodes": authors, "edges": []}})
+        "graph": {"graph_id": "stratifield-scratch",
+                  "nodes": [dict(live[n]) for n in keep],
+                  "edges": [dict(e) for e in edges]}})
     return graph

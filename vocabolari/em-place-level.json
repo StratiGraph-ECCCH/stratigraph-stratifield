@@ -1,5 +1,5 @@
 {
- "attribution": "Extended Matrix — vocabolario originato in StratiGraph WP3 (CNR-ISPC), deciso da E. Demetrescu il 17 nov 2026; termini dalle etichette del modello ICCD US 2021 e dal datamodel di s3Dgraphy, definizioni scritte qui.",
+ "attribution": "Extended Matrix — vocabolario originato in StratiGraph WP3 (CNR-ISPC), deciso da E. Demetrescu il 17 nov 2026 (0.2.0: edificio, struttura, deposizione_funeraria, piano functional, decisione di E.D. del 25 dic 2026); termini dalle etichette del modello ICCD US 2021 e dal datamodel di s3Dgraphy, definizioni scritte qui.",
  "authority": "Extended Matrix",
  "concepts": [
   {
@@ -15,16 +15,33 @@
    }
   },
   {
-   "altLabels": {
-    "it": [
-     "edificio",
-     "struttura"
-    ]
-   },
    "concept": "https://w3id.org/extendedmatrix/vocab/place-level/area",
    "labels": {
     "en": "area",
     "it": "area"
+   }
+  },
+  {
+   "altLabels": {
+    "en": [
+     "grave"
+    ],
+    "it": [
+     "sepoltura",
+     "tomba"
+    ]
+   },
+   "concept": "https://w3id.org/extendedmatrix/vocab/place-level/deposizione_funeraria",
+   "labels": {
+    "en": "burial",
+    "it": "deposizione funeraria"
+   }
+  },
+  {
+   "concept": "https://w3id.org/extendedmatrix/vocab/place-level/edificio",
+   "labels": {
+    "en": "building",
+    "it": "edificio"
    }
   },
   {
@@ -66,6 +83,13 @@
    "labels": {
     "en": "site",
     "it": "sito"
+   }
+  },
+  {
+   "concept": "https://w3id.org/extendedmatrix/vocab/place-level/struttura",
+   "labels": {
+    "en": "structure",
+    "it": "struttura"
    }
   }
  ],

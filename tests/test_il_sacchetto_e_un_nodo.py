@@ -72,7 +72,7 @@ ROWS = [{"qualia": "finds_count", "value": 12, "find_class": "pottery"},
 
 
 def test_LE_SCHEDE_SERVITE_SONO_QUELLE_DEL_SACCHETTO_NODO():
-    assert S.find(BAG).version == "1.2.0"
+    assert S.find(BAG).version == "1.2.1"
     assert S.find(FIND).version == "1.1.0"
 
 

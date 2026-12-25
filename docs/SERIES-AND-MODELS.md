@@ -157,7 +157,10 @@ file…*) and opens {guilabel}`The model's identity card`, a short sheet:
 | {guilabel}`Placement` | for Scale, Levelling, Orientation and Position: *measured* (from which sensor), *arbitrary*, or *I don't know* |
 
 What the file says arrives filled in and marked *from the file*; touching a
-field removes the mark. Choosing the tool proposes the placement that tool
+field removes the mark. A program the file names stays *from the file* when the
+tool chosen is that program: a Metashape export says {guilabel}`Program`
+Agisoft Metashape 2.1.3 and {guilabel}`How` photogrammetry *from the file*, not
+*said*. Choosing the tool proposes the placement that tool
 gives (a phone's LiDAR: scale from the LiDAR, levelling from gravity,
 orientation and position arbitrary, unless the file has a compass heading or a
 GNSS position), on the components nobody has touched. *I don't know* leaves a
@@ -185,10 +188,18 @@ reading). The reading and the writing are s3Dgraphy's
 (`read_model_card`, `build_model_card_delta`): the model, the capture, the
 program that processed it, the device, who made it, the placement and the
 units, as DTC nodes of the datamodel. The graph also keeps where each field
-came from (*from the file* or *said*), the raw values the file gave (the unit,
-the compass heading, the GNSS position) and the date on the capture. If every
+came from (*from the file* or *said*), the unit of the file's coordinates (on
+the model itself, with or without a placement), the raw values the file gave
+(the compass heading, the GNSS position) and the date on the capture. If every
 component said is *arbitrary*, nothing is measured and no placement is
 written: the model is to be placed, as if nothing had been said.
+
+Importing the same file again with nothing measured, when it was placed,
+**withdraws** that placement: s3Dgraphy writes a new placement that measures
+nothing, signed by who imports and when, and the old one stays in the graph as
+the model's history (it is never edited). The model is to be placed again, and
+{guilabel}`3D models` says so: *Placement withdrawn on 25 Dec 2026 by Giulia
+Rossi*, the reason in its tooltip.
 
 ## 3D models: placed, or to be placed
 
@@ -199,7 +210,10 @@ the units it is for — and its {guilabel}`Identity card`: {guilabel}`Made by`,
 {guilabel}`Program`, {guilabel}`Represents`, each line only when it is known,
 marked *from the file* or *said* as the graph kept it, and
 {guilabel}`The file said` with the unit, the north and the position the file
-carried. A model imported before these marks has its lines without them.
+carried (the unit even when the model has no placement). A model imported
+before these marks has its lines without them. A model whose placement was
+withdrawn is *To be placed*, with the line of the withdrawal under its four
+components.
 
 :::{figure} img/desk-models-identity-cards.png
 :alt: Two imported models at the desk, each with its identity card (every line marked from the file or said, and what the file said: the unit, the north) and its four components

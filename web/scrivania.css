@@ -280,6 +280,7 @@
 }
 .model-place[data-placement="to_place"] .model-place-tag { border-color: var(--sg-terracotta); color: var(--sg-terracotta); }
 .model-place .hint { margin: 0; font-size: var(--sg-text-xs); }
+.model-withdrawn { font-size: var(--sg-text-xs); color: var(--sg-muted); font-style: italic; }
 .model-open { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .model-open .dk-open { width: auto; margin: 0; padding: 4px 10px; font-size: var(--sg-text-xs); }
 .mcap .model-retract, .serie-room .model-retract { align-self: start; justify-self: start; }
