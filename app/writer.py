@@ -36,7 +36,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 from .bridge import Bridge, bridge_for
 from .contract import GraphDelta
@@ -1012,9 +1012,18 @@ class RoomWriter:
         dicembre 2026). Serve al glb di un modello, che il server scrive nel
         suo store e che il nodo da campo può non avere. `None` per un rifiuto
         o una rete che non risponde: chi chiede dice «non ho i byte»."""
+        return self.asset_answer(ref)[0]
+
+    def asset_answer(self, ref: str) -> Tuple[Optional[bytes], Optional[Dict[str, Any]]]:
+        """Come `asset_bytes`, e in più IL FILE IN VIAGGIO (27 dic 2026,
+        `app/in_viaggio.py`): `(byte, None)`, `(None, segno)` quando il server
+        risponde 404 con `state: in_transit`, `(None, None)` per ogni altro
+        rifiuto, il 404 di sempre, o una rete che non risponde."""
         import urllib.error
         import urllib.parse
         import urllib.request
+
+        from .in_viaggio import transit_of
 
         request = urllib.request.Request(
             f"{self.base_url}/v1/rooms/{urllib.parse.quote(self.room_id, safe='')}"
@@ -1022,9 +1031,17 @@ class RoomWriter:
             headers={"Authorization": f"Bearer {self._token}"})
         try:
             with urllib.request.urlopen(request, timeout=max(self.timeout, 60)) as answer:
-                return answer.read()
+                return answer.read(), None
+        except urllib.error.HTTPError as refused:
+            body: Any = None
+            try:
+                raw = refused.read()
+                body = json.loads(raw) if raw else None
+            except (ValueError, OSError):
+                body = None
+            return None, transit_of(refused.code, body, refused.headers)
         except (urllib.error.URLError, OSError):
-            return None
+            return None, None
 
     def withdraw_asset(self, ref: str) -> Optional[Dict[str, Any]]:
         """I BYTE DI UNA FOTO RITIRATA li toglie il server (23 dicembre 2026).

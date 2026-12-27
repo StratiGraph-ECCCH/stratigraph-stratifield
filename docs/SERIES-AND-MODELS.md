@@ -163,8 +163,25 @@ Agisoft Metashape 2.1.3 and {guilabel}`How` photogrammetry *from the file*, not
 *said*. Choosing the tool proposes the placement that tool
 gives (a phone's LiDAR: scale from the LiDAR, levelling from gravity,
 orientation and position arbitrary, unless the file has a compass heading or a
-GNSS position), on the components nobody has touched. *I don't know* leaves a
-component unsaid; if all four are unsaid, the model has no placement at all.
+GNSS position), on the components nobody has touched.
+
+**A placement carries all four of its origins, or it is not written.** Each
+component is *measured* (with the sensor it came from), *arbitrary*, or — from
+control points — *from control points*. *I don't know* on even one of them
+means StratiField writes no placement at all: the model stays a document, to
+be placed later by hand, and the card says so under the four choices — *With
+an «I don't know» the placement is not written: the model stays a document, to
+be placed later.* A placement said by halves would be one that EMStudio's
+Space refuses and hides (s3Dgraphy's judge, the same on both sides); a model
+with no placement simply goes its normal way.
+
+:::{figure} img/phone-model-card-partial.png
+:width: 300px
+:alt: The identity card of a phone's LiDAR scan: scale, levelling and orientation measured from the file, position I don't know, and under them the warning that the placement is not written
+
+Three components measured, the position not known: the placement is not
+written.
+:::
 
 :::{figure} img/phone-model-card-read.png
 :width: 300px
@@ -179,7 +196,8 @@ the file.
 :alt: The same card with US 103 and US 104 ticked, scale measured from a measured distance, levelling and orientation arbitrary, position I don't know
 
 The same card, said: two units, a measured scale, the rest arbitrary or not
-known.
+known. With the position *I don't know* this card writes the model and its
+card, and no placement.
 :::
 
 {guilabel}`Import` writes it. StratiField tells the format from the file's
@@ -194,12 +212,21 @@ the model itself, with or without a placement), the raw values the file gave
 component said is *arbitrary*, nothing is measured and no placement is
 written: the model is to be placed, as if nothing had been said.
 
-Importing the same file again with nothing measured, when it was placed,
-**withdraws** that placement: s3Dgraphy writes a new placement that measures
-nothing, signed by who imports and when, and the old one stays in the graph as
-the model's history (it is never edited). The model is to be placed again, and
-{guilabel}`3D models` says so: *Placement withdrawn on 25 Dec 2026 by Giulia
-Rossi*, the reason in its tooltip.
+When a placement is written, the answer also says whether EMStudio's Space
+will show it, by asking s3Dgraphy's judge: in a room that is not georeferenced
+the scale and the levelling must be measured (orientation and position may be
+arbitrary, a local frame); in a georeferenced one all four. A placement with
+the levelling arbitrary is written, and the answer adds *Not in EMStudio's
+Space yet: levelling to be measured.*
+
+Importing the same file again with all four components *arbitrary*, when it
+was placed, **withdraws** that placement: s3Dgraphy writes a new placement that
+measures nothing — with its four origins, all arbitrary — signed by who imports
+and when, and the old one stays in the graph as the model's history (it is
+never edited). The model is to be placed again, and {guilabel}`3D models` says
+so: *Placement withdrawn on 25 Dec 2026 by Giulia Rossi*, the reason in its
+tooltip. *I don't know* withdraws nothing: the placement in force stays, and
+the answer says so.
 
 ## 3D models: placed, or to be placed
 
@@ -240,6 +267,30 @@ and the card says what to do: *Drag it into the 3D space in EMStudio.* In the
 picture, the model of the series with three benchmarks is placed; the other
 series had only a scale bar; the LiDAR scan has scale and levelling from its
 sensors, and orientation and position to be set.
+
+## A file on its way
+
+A room can arrive at a node before the bytes of its files: with a delivery
+«the graph only, on a thin line», the photographs and the models follow with
+the next full delivery. In that window the room names a file the node does not
+have yet, and the node says so — the file is **on its way**, not lost. Where a
+thumbnail or a model would be, StratiField shows a waiting sign (a slowly
+turning ring, not a broken file) and *On its way from pi-campo*, with, smaller,
+*room podere-sette there, travelling since 27 December 2026* (only the first
+line when the other node did not name its room). After a few days it says
+*travelling for 5 days* in a different tone: the full delivery is not getting
+through, and the operator sees it in the node's synchronisation panel. There is
+no retry button: the bytes come with the next full delivery, which the node's
+policy decides. The next time the page is drawn it asks again; when the bytes
+have arrived, the picture is there. A file that is really missing stays what it
+was: the box with the file's name, *file missing* in its tooltip.
+
+:::{figure} img/phone-files-on-their-way.png
+:width: 300px
+:alt: Four photographs and a model: three photographs and the model on their way from pi-campo or pi-isn, one travelling for 5 days, one photograph missing
+
+Files on their way, and one missing.
+:::
 
 Under each model: {guilabel}`View full screen` turns it in the browser;
 {guilabel}`Download the glb` (or {guilabel}`Download the file` for a format the

@@ -35,35 +35,35 @@
     ],
     "digest": "sha256:790319f74dde6e65578e2f005ba9e6602a93fa93be62bb14f3c392e4a348971a",
     "datamodel": {
-      "nodes": "1.6.91",
-      "node_registry": "1.6.91",
-      "connections": "1.6.84",
+      "nodes": "1.6.95",
+      "node_registry": "1.6.95",
+      "connections": "1.6.85",
       "visual_rules": "1.6.76",
-      "qualia": "1.6.37",
-      "translations": "1.44",
-      "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597",
+      "qualia": "1.6.38",
+      "translations": "1.45",
+      "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b",
       "files": {
         "nodes": {
-          "digest": "sha256:994341c8e1b9b69ee5abd9694834bab72c86beae5ec8dedb9dc80ea8db68ef1d",
-          "version": "1.6.91"
+          "digest": "sha256:1882087dd8899e8cbffb7e7acfc5543d724cd10692f569e720807a36697a47d4",
+          "version": "1.6.95"
         },
         "node_registry": {
-          "digest": "sha256:0b983a63c283157def3abf3f6f8d939992a6fd569767b44dc76121fe34fe7c60",
-          "version": "1.6.91"
+          "digest": "sha256:0370ac69de04a30dd8b9ddb7fd672c7c42cfbd3a4099f79a9a34af9ec7a351cc",
+          "version": "1.6.95"
         },
         "connections": {
-          "digest": "sha256:7394ceaf9716090d3e2a7af1628cfcddf444c976f73c262340f556c3ebba6ff6",
-          "version": "1.6.84"
+          "digest": "sha256:4740446d50096662d4d57bbd13b86af880638c520086541f9b0c5e160641572d",
+          "version": "1.6.85"
         },
         "qualia": {
-          "digest": "sha256:f009dd90bfc0a0e0b193985fd773dc6c8ad24610d0f548fd8632285534d967e0",
-          "version": "1.6.37"
+          "digest": "sha256:cefa9c198630ae2216f756ff4d3ceea97aa78046103fdf41662d2ccf28f071ed",
+          "version": "1.6.38"
         }
       },
-      "em_ttl": "1.6.51",
-      "s3dgraphy": "1.6.0.dev243",
+      "em_ttl": "1.6.54",
+      "s3dgraphy": "1.6.0.dev247",
       "taken_from": {
-        "git_commit": "11b370d6531db40244bd9b0ca804d03bfe580286",
+        "git_commit": "c66a1a04880e5dffe2397d314cb69a267394dbb7",
         "git_dirty": false
       },
       "snapshot": "registry/s3dgraphy-snapshot.json"

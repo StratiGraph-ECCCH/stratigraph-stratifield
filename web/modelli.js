@@ -14,7 +14,7 @@
  * un megabyte che una stanza senza modelli non deve pagare.
  */
 
-import { thumbHex } from "./photos.js";
+import { answerOf, thumbHex, transitBadge } from "./photos.js";
 
 /** Il percorso del glb sul nodo, o "" senza digest. Pura. */
 export function modelPath(sha256) {
@@ -42,7 +42,7 @@ export function glbName(model) {
 /* ── LE QUATTRO COMPONENTI (MICRO GCP sul campo e scansioni LiDAR, 26 dic) ──
  *
  * Collocato o da collocare non basta più: una scansione LiDAR è in scala e in
- * bolla ma non sa dov'è il nord. La sezione dice, per scala, orizzontamento,
+ * bolla ma non sa dov'è il nord. La sezione dice, per scala, messa in piano,
  * orientamento e posizione, da dove viene ciascuna (il nodo la legge con
  * s3Dgraphy, `api.placement_origins_of`): dai punti di controllo, da un
  * sensore (quale), da fissare, o non detta. */
@@ -104,6 +104,16 @@ export function placementValue(said) {
   if (!said || !said.origin) return "unknown";
   if (said.origin === "prior") return said.sensor ? `prior:${said.sensor}` : "unknown";
   return said.origin === "arbitrary" ? "arbitrary" : "unknown";
+}
+
+/** LE ORIGINI, TUTTE E QUATTRO (E.D., 27 dic 2026): con anche una sola «non
+ *  so» la collocazione non si scrive e il modello resta un documento. La
+ *  chiave dell'avviso da mostrare sotto le quattro scelte, o "" (tutte dette,
+ *  o nessuna: niente da avvisare). Pura. */
+export function placementHint(placement) {
+  const p = placement || {};
+  const unknown = COMPONENTS.filter((c) => !p[c] || p[c] === "unknown").length;
+  return unknown && unknown < COMPONENTS.length ? "models.card.partial" : "";
 }
 
 /** I valori di partenza della scheda da ciò che il nodo ha letto: per ogni
@@ -340,11 +350,19 @@ export function cardForm(host, seam, file, read, { units = [], label = (u) => u.
     const segno = tag(state.placementSrc[c], t);
     sel.addEventListener("change", () => {
       state.placement[c] = sel.value; toccate.add(c); segno.textContent = ""; segno.dataset.src = "";
+      avvisa();
     });
     return make("div", { className: "card-comp-row", "data-comp": c },
       make("i", { textContent: t(`models.comp.${c}`) }), sel, segno);
   });
-  const dove = field("placement", t, "", ...righe);
+  const avviso = make("small", { className: "hint card-partial" });
+  function avvisa() {
+    const k = placementHint(state.placement);
+    avviso.textContent = k ? t(k) : "";
+    avviso.hidden = !k;
+  }
+  avvisa();
+  const dove = field("placement", t, "", ...righe, avviso);
 
   strumento.addEventListener("change", () => {
     state.tool = strumento.value;
@@ -366,6 +384,7 @@ export function cardForm(host, seam, file, read, { units = [], label = (u) => u.
       }
       sel.value = state.placement[c];
     }
+    avvisa();
   });
 
   const esito = make("p", { className: "hint scan-said", role: "status" });
@@ -404,31 +423,36 @@ export function loadViewer() {
   return visore;
 }
 
-const GLB = new Map();            // hex → Promise<string> (un `blob:`, o "")
+const GLB = new Map();            // hex → Promise<{url, transit, missing}>
 const GLB_TENUTI = 4;             // un modello pesa megabyte: pochi alla volta
 
-/** Il glb dal nodo come indirizzo `blob:`; "" se il nodo non lo dà. */
-export function modelBlob(seam, sha256) {
+/** Il glb dal nodo come risposta intera (`photos.js::answerOf`): `{url}`, o
+ *  `{transit}` quando è IN VIAGGIO (27 dic 2026), o `{missing}`. Solo un
+ *  `url` si ricorda. */
+export function modelAnswer(seam, sha256) {
   const hex = thumbHex(sha256);
-  if (!hex || !seam || !seam.request) return Promise.resolve("");
+  const nulla = { url: "", transit: null, missing: false };
+  if (!hex || !seam || !seam.request) return Promise.resolve(nulla);
   if (GLB.has(hex)) return GLB.get(hex);
   const chiesta = (async () => {
-    try {
-      const r = await seam.request(modelPath(hex), {});
-      if (!r.ok) return "";
-      return URL.createObjectURL(await r.blob());
-    } catch { return ""; }
+    try { return await answerOf(await seam.request(modelPath(hex), {})); }
+    catch { return nulla; }
   })();
   GLB.set(hex, chiesta);
-  chiesta.then((url) => {
+  chiesta.then(({ url }) => {
     if (!url) { GLB.delete(hex); return; }
     while (GLB.size > GLB_TENUTI) {
       const [vecchio, promessa] = GLB.entries().next().value;
       GLB.delete(vecchio);
-      promessa.then((u) => { if (u) URL.revokeObjectURL(u); });
+      promessa.then((a) => { if (a.url) URL.revokeObjectURL(a.url); });
     }
   });
   return chiesta;
+}
+
+/** Il glb dal nodo come indirizzo `blob:`; "" se il nodo non lo dà. */
+export function modelBlob(seam, sha256) {
+  return modelAnswer(seam, sha256).then((a) => a.url);
 }
 
 function make(tag, props = {}, ...kids) {
@@ -493,7 +517,13 @@ export async function mountModel(box, actions, seam, model, t) {
   if (!box) return;
   box.dataset.state = "loading";
   box.replaceChildren(make("span", { textContent: t("models.loading") }));
-  const url = await modelBlob(seam, model.sha256 || model.url);
+  const { url, transit } = await modelAnswer(seam, model.sha256 || model.url);
+  if (transit) {
+    // IN VIAGGIO: un segno d'attesa, non «nessun modello»; nessun «riprova»
+    box.dataset.state = "in_transit";
+    box.replaceChildren(transitBadge(transit, t));
+    return;
+  }
   if (!url) {
     box.dataset.state = "none";
     box.replaceChildren(make("span", { textContent: t("models.none") }));

@@ -80,7 +80,7 @@ def placement_of(model_id: str, nodes: Dict[str, Dict[str, Any]],
 
     LE QUATTRO COMPONENTI (MICRO GCP sul campo e scansioni LiDAR, 26 dic
     2026): la regola è quella di s3Dgraphy dev235 — «collocato» quando UNA
-    collocazione ha scala, orizzontamento, orientamento e posizione misurati
+    collocazione ha scala, messa in piano, orientamento e posizione misurati
     (`control` o `prior`, `api.is_placed`); le origini, dichiarate o dedotte
     dalla forma, le dice `api.placement_origins_of`. Una scala nota da sola
     non colloca più (una scansione LiDAR è in scala, e da collocare).

@@ -368,6 +368,29 @@
   /* …e nel pannello di «altro numero», quale foto si sta collegando. */
   .shot-panel-face { width: 104px; border-radius: var(--sg-radius-sm); margin-bottom: var(--sg-space-2); }
 
+  /* IL FILE IN VIAGGIO (27 dic 2026): al posto della miniatura o del visore
+     un segno d'ATTESA — un orologio che gira piano, non l'icona del file
+     rotto — e «In arrivo da …», sotto più piccolo la stanza là e da quando.
+     Un viaggio lungo (il giro pieno non passa) cambia tono, non urla. */
+  .in-transit {
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    min-height: 78px; width: 100%; box-sizing: border-box; padding: 6px var(--sg-space-2);
+    background: var(--sg-surface-sunk); color: var(--sg-text);
+    font-size: var(--sg-text-xs); line-height: 1.25; overflow: hidden;
+  }
+  /* al posto di una miniatura ne prende la classe, non l'altezza fissa */
+  .in-transit.shot-thumb { height: auto; }
+  .in-transit b { font-weight: 600; overflow-wrap: anywhere; }
+  .in-transit small { color: var(--sg-muted); font-size: inherit; }
+  .in-transit[data-long="true"] small { color: var(--sg-text); font-style: italic; }
+  .transit-sign {
+    width: 14px; height: 14px; border-radius: 50%; flex: none;
+    border: 2px solid var(--sg-muted); border-top-color: transparent;
+    animation: transit-turn 2.4s linear infinite;
+  }
+  @keyframes transit-turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .transit-sign { animation: none; } }
+
   .shot-other {
     width: auto; margin: 0; padding: 3px var(--sg-space-2) 5px;
     font-size: var(--sg-text-xs); box-shadow: none;

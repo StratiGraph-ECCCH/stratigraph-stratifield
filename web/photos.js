@@ -226,41 +226,147 @@ export function thumbPath(sha256) {
   return hex ? `/v1/photo/${hex}/thumb` : "";
 }
 
-const MINIATURE = new Map();          // hex → Promise<string> (un `blob:`, o "")
+/* ── il file in viaggio (MICRO 27 dicembre 2026; StratiGraph Server dev181) ─
+ *
+ * Con la consegna «solo il grafo» la stanza cita un file i cui byte arrivano
+ * al giro pieno dopo. Il nodo resta onesto — 404, il byte qui non c'è — ma il
+ * corpo dice `state: "in_transit"` con da dove arriva (`home.node`, la stanza
+ * là `home.room`, da quando `home.since`); per `HEAD`, `X-EM-State`. Si legge
+ * SOLO `state`, mai la prosa di `detail`. Un 404 senza `state` è il file
+ * mancante di sempre. Niente «riprova» insistente e niente memoria: i byte li
+ * porta il giro pieno, e al prossimo disegno si richiede. */
+
+/** Il segno «in viaggio» di una risposta (`status`, corpo JSON, intestazioni
+ *  — un `Headers` o un oggetto), o `null`. Pura. */
+export function transitOf(status, body, headers) {
+  if (Number(status) !== 404) return null;
+  if (body && typeof body === "object" && body.state === "in_transit") {
+    const home = body.home && typeof body.home === "object" ? body.home : {};
+    return { room: String(body.room || ""),
+             home: { node: String(home.node || ""), room: home.room ? String(home.room) : null,
+                     since: String(home.since || "") } };
+  }
+  const h = (k) => {
+    if (!headers) return "";
+    const v = typeof headers.get === "function" ? headers.get(k) : (headers[k] ?? headers[k.toLowerCase()]);
+    return String(v || "").trim();
+  };
+  if (h("X-EM-State") === "in_transit") {
+    return { room: "", home: { node: h("X-EM-From-Node"), room: h("X-EM-From-Room") || null,
+                               since: h("X-EM-Since") } };
+  }
+  return null;
+}
+
+//: oltre questi giorni «in viaggio» si dice col numero: il giro pieno non passa
+export const TRANSIT_LONG_DAYS = 3;
+
+/** Le due righe da mostrare: `{head, sub, days, long}`. `head` «In arrivo da
+ *  {node}»; `sub` la stanza là e da quando, "" senza `home.room` — salvo un
+ *  viaggio lungo, che si dice comunque («in viaggio da 5 giorni»). Pura. */
+export function transitLines(transit, t, now = Date.now(), lang = undefined) {
+  const home = (transit && transit.home) || {};
+  const head = t("transit.from", { node: home.node || "?" });
+  const at = home.since ? Date.parse(home.since) : NaN;
+  const days = Number.isFinite(at) ? Math.floor((now - at) / 86400000) : null;
+  const long = days !== null && days >= TRANSIT_LONG_DAYS;
+  let date = "";
+  if (Number.isFinite(at)) {
+    try { date = new Date(at).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" }); }
+    catch { date = home.since.slice(0, 10); }
+  }
+  let sub = "";
+  if (home.room) {
+    sub = long ? t("transit.room.days", { room: home.room, n: days })
+      : (date ? t("transit.room", { room: home.room, date }) : t("transit.room.nodate", { room: home.room }));
+  } else if (long) {
+    sub = t("transit.days", { n: days });
+  }
+  return { head, sub, days, long };
+}
+
+/** Il segno d'attesa al posto della miniatura (o del visore): non un file
+ *  rotto, e nessun bottone. */
+export function transitBadge(transit, t, { className = "" } = {}) {
+  const lines = transitLines(transit, t, Date.now(), (typeof document !== "undefined"
+    && document.documentElement.lang) || undefined);
+  const box = document.createElement("span");
+  box.className = ["in-transit", className].filter(Boolean).join(" ");
+  box.dataset.state = "in_transit";
+  if (lines.long) box.dataset.long = "true";
+  box.setAttribute("role", "status");
+  const sign = document.createElement("span");
+  sign.className = "transit-sign";
+  sign.setAttribute("aria-hidden", "true");
+  const head = document.createElement("b");
+  head.textContent = lines.head;
+  box.append(sign, head);
+  if (lines.sub) {
+    const sub = document.createElement("small");
+    sub.textContent = lines.sub;
+    box.append(sub);
+  }
+  box.title = [lines.head, lines.sub].filter(Boolean).join(" — ");
+  return box;
+}
+
+/** Una risposta del nodo → `{url, transit, missing}`: i byte come `blob:`, o
+ *  il segno «in viaggio», o il file mancante (404 senza `state`). */
+export async function answerOf(r) {
+  if (r.ok) return { url: URL.createObjectURL(await r.blob()), transit: null, missing: false };
+  let body = null;
+  if (r.status === 404) {
+    try { body = await r.json(); } catch { body = null; }
+  }
+  const transit = transitOf(r.status, body, r.headers);
+  return { url: "", transit, missing: r.status === 404 && !transit };
+}
+
+const MINIATURE = new Map();          // hex → Promise<{url, transit, missing}>
 const MINIATURE_TENUTE = 200;
 
-/** La miniatura dal nodo, come indirizzo `blob:` da mettere in un `<img>`; ""
- *  se il nodo non la dà (non è nella stanza, nessuna anteprima, niente rete).
- *  Un "" non si ricorda: al prossimo disegno si richiede. */
-export function thumbnail(seam, sha256) {
+/** La miniatura dal nodo come risposta intera: `{url, transit, missing}`.
+ *  Solo un `url` si ricorda: il resto (in viaggio, mancante, niente rete) al
+ *  prossimo disegno si richiede. */
+export function thumbAnswer(seam, sha256) {
   const hex = thumbHex(sha256);
-  if (!hex || !seam || !seam.request) return Promise.resolve("");
+  const nulla = { url: "", transit: null, missing: false };
+  if (!hex || !seam || !seam.request) return Promise.resolve(nulla);
   if (MINIATURE.has(hex)) return MINIATURE.get(hex);
   const chiesta = (async () => {
-    try {
-      const r = await seam.request(thumbPath(hex), {});
-      if (!r.ok) return "";
-      return URL.createObjectURL(await r.blob());
-    } catch { return ""; }
+    try { return await answerOf(await seam.request(thumbPath(hex), {})); }
+    catch { return nulla; }
   })();
   MINIATURE.set(hex, chiesta);
-  chiesta.then((url) => {
+  chiesta.then(({ url }) => {
     if (!url) { MINIATURE.delete(hex); return; }
     while (MINIATURE.size > MINIATURE_TENUTE) {
       const [vecchia, promessa] = MINIATURE.entries().next().value;
       MINIATURE.delete(vecchia);
-      promessa.then((u) => { if (u) URL.revokeObjectURL(u); });
+      promessa.then((a) => { if (a.url) URL.revokeObjectURL(a.url); });
     }
   });
   return chiesta;
 }
 
-/** Metti la miniatura del nodo al posto di `segnaposto` quando arriva; se non
- *  arriva, il segnaposto resta (il nome del file, la casella). */
+/** La miniatura dal nodo, come indirizzo `blob:` da mettere in un `<img>`; ""
+ *  se il nodo non la dà (non è nella stanza, nessuna anteprima, niente rete,
+ *  in viaggio). Un "" non si ricorda: al prossimo disegno si richiede. */
+export function thumbnail(seam, sha256) {
+  return thumbAnswer(seam, sha256).then((a) => a.url);
+}
+
+/** Metti la miniatura del nodo al posto di `segnaposto` quando arriva; se il
+ *  file è IN VIAGGIO, il segno d'attesa con «In arrivo da …»; se manca, il
+ *  segnaposto resta (il nome del file, la casella) e lo dice al passaggio. */
 export function fillThumb(segnaposto, seam, sha256, { className = "" } = {}) {
   if (!segnaposto || !thumbHex(sha256)) return;
-  void thumbnail(seam, sha256).then((url) => {
-    if (!url || !segnaposto.parentNode) return;
+  const t = (k, v) => (seam && seam.t ? seam.t(k, v) : k);
+  void thumbAnswer(seam, sha256).then(({ url, transit, missing }) => {
+    if (!segnaposto.parentNode) return;
+    if (transit) { segnaposto.replaceWith(transitBadge(transit, t, { className })); return; }
+    if (missing) { segnaposto.dataset.state = "missing"; segnaposto.title = t("photos.missing"); return; }
+    if (!url) return;
     const img = document.createElement("img");
     img.alt = "";
     if (className) img.className = className;

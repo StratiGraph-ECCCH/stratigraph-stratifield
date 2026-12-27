@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },
@@ -87,11 +87,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },
@@ -143,11 +143,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },
@@ -216,11 +216,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },
@@ -289,11 +289,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },
@@ -311,11 +311,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },
@@ -541,11 +541,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.91",
-            "connections": "1.6.84",
-            "qualia": "1.6.37",
-            "em_ttl": "1.6.51",
-            "digest": "sha256:4d951a5d460eb93b87ce800d4e1372623bd34421cc9199c8cfd238b8b945c597"
+            "nodes": "1.6.95",
+            "connections": "1.6.85",
+            "qualia": "1.6.38",
+            "em_ttl": "1.6.54",
+            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
         }
       },

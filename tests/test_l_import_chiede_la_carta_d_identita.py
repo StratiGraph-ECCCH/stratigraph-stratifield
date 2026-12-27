@@ -92,7 +92,7 @@ def test_I_LETTORI_LOCALI_SI_SONO_RITIRATI():
         assert via not in src, via
     assert "api.read_model_card" in src and "api.build_model_card_delta" in src
     pin = (REPO / "pyproject.toml").read_text()
-    assert '"s3dgraphy>=1.6.0.dev243"' in pin
+    assert '"s3dgraphy>=1.6.0.dev247"' in pin
 
 
 # ── 2 · la scrittura è di s3Dgraphy ─────────────────────────────────────────
@@ -101,8 +101,8 @@ def test_LA_CARTA_DETTA_VA_NEL_GRAFO_COME_LA_SCRIVE_S3DGRAPHY(node):
     from s3dgraphy import api
     writer, registry, store = node
     carta = {"made_by": FATTO_DA, "date": "2026-12-18", "tool": "metashape",
-             "placement": {"scale": "prior:measured_distance", "levelling": "unknown",
-                           "orientation": "arbitrary", "position": "unknown"}}
+             "placement": {"scale": "prior:measured_distance", "levelling": "arbitrary",
+                           "orientation": "arbitrary", "position": "arbitrary"}}
     esito = _importa(registry, _glb_con(), carta, units=("US10", "US11"), filename="US10.glb")
     assert esito.ok, esito.message
     mid = esito.data["model_id"]
@@ -116,14 +116,15 @@ def test_LA_CARTA_DETTA_VA_NEL_GRAFO_COME_LA_SCRIVE_S3DGRAPHY(node):
     assert nodi[esito.data["acquisition_id"]]["data"]["dtc_kind"] == "photo"
     autori = [nodi[e["target"]] for e in archi if e["edge_type"] == "has_author"]
     assert autori and all(a["data"].get("orcid") == FATTO_DA["orcid"] for a in autori)
-    #: la collocazione: solo scala misurata e orientamento arbitrario
+    #: la collocazione: solo scala misurata, il resto arbitrario (le quattro
+    #: origini dette: E.D., 27 dic 2026)
     [tid] = [e["target"] for e in archi if e["source"] == mid
              and e["edge_type"] == "has_registration_transform"]
     graph, _ = api.load_emjson({"header": {"format": "em.json", "version": "1.0"},
                                 "graph": writer.section()})
     origini = api.placement_origins_of(graph, tid)
     assert origini["scale"] == "prior" and origini["orientation"] == "arbitrary"
-    assert origini["levelling"] is None and origini["position"] is None
+    assert origini["levelling"] == "arbitrary" and origini["position"] == "arbitrary"
     assert nodi[tid]["data"]["scale_sensor"] == "measured_distance"
     #: le US, e l'atto di chi importa
     assert {e["source"] for e in archi if e["target"] == mid
@@ -360,7 +361,7 @@ def test_DEV242_LA_PROVENIENZA_E_I_VALORI_GREZZI_STANNO_NEL_GRAFO(node):
                                      "placement": {"scale": "prior:lidar",
                                                    "levelling": "prior:imu_gravity",
                                                    "orientation": "prior:compass",
-                                                   "position": "unknown"}})
+                                                   "position": "arbitrary"}})
     assert esito.ok, esito.message
     nodi, _ = _vivi(writer)
     mid, tid = esito.data["model_id"], esito.data["transform_id"]

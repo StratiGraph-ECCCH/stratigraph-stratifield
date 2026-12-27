@@ -646,7 +646,7 @@ export function mount(shell) {
       const daCollocare = m.placement === "to_place";
       const ritirata = withdrawnLine(m.card, t, when);
       // LE QUATTRO COMPONENTI (26 dicembre 2026): da dove vengono scala,
-      // orizzontamento, orientamento e posizione (`modelli.js::componentRows`)
+      // messa in piano, orientamento e posizione (`modelli.js::componentRows`)
       const componenti = el("ul", { class: "model-comps" }, ...componentRows(m.components, t).map((r) =>
         el("li", { class: "model-comp", "data-comp": r.key, "data-state": r.state },
           el("i", { text: r.label }), el("span", { text: r.text }))));

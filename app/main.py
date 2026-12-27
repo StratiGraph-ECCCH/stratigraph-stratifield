@@ -1948,7 +1948,7 @@ def diario_trascrivi(ref: str, request: Request,
 
 @v1.get("/diario/{ref}/trascrizione", tags=["voce"])
 def diario_trascrizione(ref: str, request: Request,
-                        checksum: str = "") -> Dict[str, Any]:
+                        checksum: str = "") -> Any:
     """Una versione della trascrizione, letta dalla dispensa di qui o, se
     non c'è, dalla stanza (`GET /v1/rooms/{room}/asset/{ref}`)."""
     _voice_scope(request)
@@ -1967,6 +1967,11 @@ def diario_trascrizione(ref: str, request: Request,
     try:
         return nodo.call("GET", f"/v1/rooms/{nodo._r(nodo.room())}/asset/{checksum}")
     except nodo.NodeError as exc:
+        from .in_viaggio import response as in_transit
+        from .in_viaggio import transit_of
+        viaggio = transit_of(exc.status, exc.body)
+        if viaggio:
+            return in_transit(viaggio, "file")
         raise _node_refused(exc) from None
 
 
@@ -2250,6 +2255,17 @@ def series_job(request: Request, job_id: str) -> Dict[str, Any]:
     return job_view(reader(f"/v1/photogrammetry/{quote(job_id, safe='')}"))
 
 
+def _room_asset(writer: Any, ref: str) -> Tuple[Optional[bytes], Optional[Dict[str, Any]]]:
+    """I byte di una risorsa dalla stanza, o il suo segno «in viaggio»
+    (`RoomWriter.asset_answer`, `app/in_viaggio.py`); uno scrivano che sa solo
+    `asset_bytes` dà i byte o niente. `(None, None)`: non c'è."""
+    answer = getattr(writer, "asset_answer", None)
+    if answer is not None:
+        return answer(ref)
+    legacy = getattr(writer, "asset_bytes", None)
+    return (legacy(ref) if legacy is not None else None), None
+
+
 @v1.get("/photo/{digest}/thumb", tags=["assistant"])
 def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
     """LA MINIATURA DI UNA FOTO GIÀ CONSEGNATA, per digest (MICRO i residui
@@ -2282,6 +2298,16 @@ def photo_thumb(request: Request, digest: str, size: int = 0) -> Response:
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": CACHE_CONTROL})
     miniatura = THUMBNAILS.get(hexd, lato, STORE.get)
+    if miniatura is None:
+        # NON QUI: la stanza (il server) li ha, o li aspetta. In viaggio
+        # (27 dic 2026, `app/in_viaggio.py`) si dice, non si confonde col
+        # file mancante; il segno non si tiene, la pagina richiede
+        corpo, viaggio = _room_asset(scope.writer, f"sha256:{hexd}")
+        if viaggio:
+            from .in_viaggio import response as in_transit
+            return in_transit(viaggio, "file")
+        if corpo:
+            miniatura = THUMBNAILS.get(hexd, lato, lambda _ref: corpo)
     if miniatura is None:
         raise HTTPException(status_code=404,
                             detail="Di questa foto il nodo non ha un'anteprima.")
@@ -2328,8 +2354,11 @@ def model_glb(request: Request, digest: str) -> Response:
     except Exception:                  # noqa: BLE001
         corpo = None
     if not corpo:
-        leggi = getattr(scope.writer, "asset_bytes", None)
-        corpo = leggi(ref) if leggi else None
+        corpo, viaggio = _room_asset(scope.writer, ref)
+        if viaggio:
+            # IN VIAGGIO (27 dic 2026): il visore aspetta, non dice «mancante»
+            from .in_viaggio import response as in_transit
+            return in_transit(viaggio, "modello")
     if not corpo:
         raise HTTPException(status_code=404,
                             detail="Di questo modello il nodo non ha i byte, e la stanza non li dà.")

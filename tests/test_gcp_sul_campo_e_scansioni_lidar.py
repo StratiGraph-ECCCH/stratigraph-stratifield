@@ -1,7 +1,7 @@
 """I GCP sul campo e le scansioni LiDAR (MICRO 26 dic 2026, lanciato il 24).
 
 Prerequisito: s3Dgraphy 1.6.0.dev235, con le quattro componenti della
-collocazione (scala, orizzontamento, orientamento, posizione), ognuna con la sua
+collocazione (scala, messa in piano, orientamento, posizione), ognuna con la sua
 origine (`control`, `prior`, `arbitrary`, o non detta) e, per un `prior`, il
 sensore; e il legame GCP ↔ rilievo (`api.gcp_set_from_survey`,
 `has_linked_resource` dal set al file).
@@ -11,7 +11,7 @@ sensore; e il legame GCP ↔ rilievo (`api.gcp_set_from_survey`,
    quelli trovati sullo scavo segnati con nome e foto del marker, che entrano
    nel set di GCP della serie;
 3. una scansione LiDAR (glb, usdz, ply) importata come modello della stanza:
-   scala e orizzontamento `prior`, orientamento e posizione `arbitrary`, salvo
+   scala e messa in piano `prior`, orientamento e posizione `arbitrary`, salvo
    dati migliori nel file;
 4. «Modelli 3D» dice lo stato delle quattro componenti.
 """

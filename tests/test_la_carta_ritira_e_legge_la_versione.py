@@ -31,7 +31,7 @@ needs_node = pytest.mark.skipif(not sorgenti.HA_NODE, reason="niente node")
 TUTTE = ("scale", "levelling", "orientation", "position")
 MISURATA = {"made_by": FATTO_DA, "tool": "phone_lidar",
             "placement": {"scale": "prior:lidar", "levelling": "prior:imu_gravity",
-                          "orientation": "prior:compass", "position": "unknown"}}
+                          "orientation": "prior:compass", "position": "arbitrary"}}
 
 
 def _modello(writer, model_id):
@@ -85,8 +85,11 @@ def test_UNO_STRUMENTO_DIVERSO_DA_QUELLO_DEL_FILE_E_DETTO(node):
 
 # ── 2 · la correzione che non misura nulla ritira ───────────────────────────
 
-@pytest.mark.parametrize("dopo", ["arbitrary", "unknown"])
+@pytest.mark.parametrize("dopo", ["arbitrary"])
 def test_REIMPORTARE_SENZA_NULLA_DI_MISURATO_RITIRA_LA_COLLOCAZIONE(node, dopo):
+    """Tutte e quattro ARBITRARIE: l'atto di ritiro ha le sue quattro origini.
+    Con «non so» non si ritira più (E.D., 27 dic 2026: nessuna registrazione
+    senza origini) — `test_le_origini_sempre.py`."""
     writer, registry, _ = node
     raw = _scaniverse(heading=12.5)
     prima = _importa(registry, raw, MISURATA)

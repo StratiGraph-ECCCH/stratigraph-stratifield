@@ -39,6 +39,15 @@ carta e scrivere la carta nel grafo sono compiti di s3Dgraphy
    s3Dgraphy anche il vicinato del modello (`_authors_graph`), e
    `build_model_card_delta` scrive l'atto di ritiro (una registrazione nuova
    che non misura nulla, con chi e quando); la vecchia resta come storia.
+4. **Le origini, sempre** (E.D., 27 dic 2026; s3Dgraphy dev247,
+   `app/collocazione.py`): una collocazione si scrive solo con l'origine di
+   tutte e quattro le componenti (`control`, `prior` col sensore,
+   `arbitrary`). Detta a metà — anche una sola «non so» — non si scrive,
+   né nuova né come ritiro: il modello resta un documento, quella in vigore
+   resta. Ritirare vuol dire dirle tutte e quattro arbitrarie. Una guardia
+   sulla delta rifiuta ogni registrazione senza origini, e dopo la scrittura
+   il giudice di s3Dgraphy (`api.space_admission`) dice se EMStudio la
+   mostrerà nello Spazio.
 
 ## LO STRUMENTO, IN CINQUE VOCI
 
@@ -53,9 +62,10 @@ si è fatto, in una lista corta (`TOOLS`). Ogni voce diventa campi della carta:
   `photogrammetry`, il programma come `software`;
 * `other` — altro: metodo `other`, col nome del programma se lo si scrive.
 
-Le quattro componenti della collocazione si scelgono una per una: misurata (da
-quale sensore, `prior`), arbitraria (`arbitrary`), o «non so» (la componente
-non si dice). `control` non si offre: una carta non ha punti di controllo.
+Le quattro componenti della collocazione (scala, messa in piano, orientamento,
+posizione) si scelgono una per una: misurata (da quale sensore, `prior`),
+arbitraria (`arbitrary`), o «non so» (la componente non si dice, e allora la
+collocazione intera non si scrive). `control` non si offre: una carta non ha punti di controllo.
 """
 
 from __future__ import annotations
@@ -216,6 +226,8 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         from s3dgraphy import api
         from s3dgraphy.model_card import MEDIA_TYPES, kind_of
 
+        from .collocazione import missing as missing_origins
+        from .collocazione import named, without_origins
         from .serie import _subjects
 
         raw = slots.get("scan")
@@ -251,6 +263,15 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         if subjects:
             from s3dgraphy.model_card import DECLARED
             card.sources["represents"] = DECLARED
+        # LE ORIGINI, TUTTE E QUATTRO (E.D., 27 dic 2026, `app/collocazione.py`):
+        # una collocazione detta a metà non si scrive — né una nuova, né un
+        # ritiro. Il modello resta un documento; quella in vigore, se c'è, resta
+        said_placement = {c: dict(v) for c, v in card.placement.items()}
+        gaps = missing_origins(card.placement)
+        if any((v or {}).get("origin") == "control" for v in card.placement.values()):
+            gaps = []                 # una carta non ha punti di controllo: lo dice s3Dgraphy
+        if gaps:
+            card.placement = {}
         media_type = MEDIA_TYPES[kind]
         stored = asset_store.put(raw, media_type)
         ref = stored["ref"]
@@ -258,14 +279,32 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         at = _now()
         stem = filename.rsplit(".", 1)[0] if "." in filename else filename
         label = str(slots.get("name") or "").strip() or stem
+        model_id = f"model.{hexd[:12]}"
+        around = _authors_graph(graph_writer, subjects, model_id)
+        in_force = None
+        if gaps:
+            # senza il vicinato del modello s3Dgraphy non ritira niente: la
+            # collocazione in vigore non si tocca con un «non so»
+            in_force = _in_force(around, model_id)
+            around = _authors_graph(graph_writer, subjects)
         run = api.build_model_card_delta(
             card, checksum=ref, url=stored.get("url") or ref, media_type=media_type,
             filename=filename, name=label, residency="reference",
-            author=author, at=at,
-            graph=_authors_graph(graph_writer, subjects, f"model.{hexd[:12]}"))
+            author=author, at=at, graph=around)
         if not run.ok:
             return ToolResult(ok=False, message=run.message,
                               data={"reason": "card", "card": card.as_dict()})
+        # LA GUARDIA SULLA DELTA: nessuna registrazione senza le sue origini
+        # entra nella stanza, da qualunque strada sia arrivata
+        bad = without_origins(run.delta.nodes)
+        if bad:
+            return ToolResult(
+                ok=False,
+                message=(f"Non scrivo una collocazione senza le sue origini: di "
+                         f"{named(bad[0]['missing'])} non si sa da dove viene. "
+                         f"Non ho scritto niente."),
+                data={"reason": "placement-without-origins", "transforms": bad,
+                      "card": card.as_dict()})
         what = {"lidar": "scansione LiDAR", "photogrammetry": "modello fotogrammetrico",
                 "existing": "modello", "other": "modello"}.get(card.method or "", "modello")
         tool = _name(card.software) or _name(card.app)
@@ -278,7 +317,17 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
         graph_writer.apply(delta)
         placement = card.placement
         misurate = [c for c, v in placement.items() if v.get("origin") == "prior"]
-        if run.withdrawn_id:
+        if gaps and said_placement:
+            # DETTA A METÀ: niente collocazione, il modello resta un documento
+            how = (f", la collocazione non è scritta: di {named(gaps)} non si sa "
+                   f"da dove viene. Il modello resta un documento, da collocare "
+                   f"in EMStudio"
+                   + (", e la collocazione di prima resta in vigore." if in_force
+                      else "."))
+        elif gaps and in_force:
+            how = (", nessuna origine detta: la collocazione di prima resta in "
+                   "vigore.")
+        elif run.withdrawn_id:
             # IL RITIRO (s3Dgraphy dev243): il file era collocato, la carta
             # ora non misura nulla; la collocazione di prima resta come storia
             how = (", niente di misurato: la collocazione di prima è ritirata "
@@ -297,6 +346,13 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
                    + (", con il nord" if "orientation" in misurate else "")
                    + (" e la posizione del GNSS" if "position" in misurate else "")
                    + ", da collocare in EMStudio.")
+        # IL GIUDICE DI s3Dgraphy (dev247), dopo: EMStudio lo mostrerà nello
+        # Spazio? Dipende dalla stanza (georeferenziata o no), non da qui
+        admission = _admission(graph_writer, run.model_id) if run.transform_id else None
+        if admission and admission.get("verdict") == "refused" and not run.withdrawn_id:
+            how += (f" Nello Spazio di EMStudio non entra ancora: "
+                    f"{named(m['component'] for m in admission.get('missing') or [])} "
+                    f"da misurare.")
         return ToolResult(
             ok=True,
             message=f"{what[0].upper()}{what[1:]} nella stanza con la sua carta d'identità{how}",
@@ -306,6 +362,11 @@ def make_import_scan(graph_writer, asset_store) -> ToolDescriptor:
                   "process_id": run.process_id, "transform_id": run.transform_id,
                   "withdrawn_id": run.withdrawn_id,
                   "subjects": subjects, "warnings": run.warnings,
+                  # detta a metà: le componenti senza origine, e niente scritto
+                  "placement_unwritten": gaps if said_placement else [],
+                  "placement_said": said_placement,
+                  "in_force_kept": bool(gaps and in_force),
+                  "admission": admission,
                   # le origini SCRITTE: senza registrazione (niente di misurato)
                   # nessuna; con un ritiro quelle dell'atto (arbitrarie o nessuna)
                   "origins": {c: (placement.get(c) or {}).get("origin") if run.transform_id else None
@@ -355,3 +416,27 @@ def _authors_graph(graph_writer, subjects: List[str], model_id: str = "") -> Any
                   "nodes": [dict(live[n]) for n in keep],
                   "edges": [dict(e) for e in edges]}})
     return graph
+
+
+def _in_force(graph: Any, model_id: str) -> Optional[str]:
+    """L'id della collocazione in vigore del modello nel grafo di lavoro, o
+    `None` (modello nuovo, o mai collocato)."""
+    if graph is None or graph.find_node_by_id(model_id) is None:
+        return None
+    from s3dgraphy.geometry.registration import registration_in_force
+    found = registration_in_force(graph, model_id)
+    return getattr(found, "node_id", None) if found is not None else None
+
+
+def _admission(graph_writer, model_id: str) -> Optional[Dict[str, Any]]:
+    """Il verdetto del giudice di s3Dgraphy (`api.space_admission`) sulla
+    collocazione in vigore, letto sulla stanza appena scritta: `{verdict,
+    placement, system, missing}`, o `None` se la stanza non si legge."""
+    from s3dgraphy import api
+    try:
+        graph, _ = api.load_emjson({"header": {"format": "em.json", "version": "1.0"},
+                                    "graph": graph_writer.section()})
+        said = api.space_admission(graph, model_id)
+    except Exception:                              # noqa: BLE001 — una lettura in più
+        return None
+    return {k: said.get(k) for k in ("verdict", "placement", "system", "missing", "message")}
