@@ -1663,10 +1663,16 @@ async def voce_ascolto(socket: WebSocket) -> None:
     l'unico che sa la loro forma).
 
     Un WebSocket del browser non porta header: la firma arriva nel PRIMO
-    messaggio, `{token, language, mock_text?}`, e si verifica come in ogni altra
-    rotta prima che un byte d'audio vada da qualche parte. Poi pezzi binari, e
-    `{"stop": true}` quando la persona tocca Stop. Il finale è soltanto TESTO:
-    la pagina lo fa rileggere e confermare, e questa rotta non propone niente.
+    messaggio, `{token, language, mock_text?, audio?}`, e si verifica come in
+    ogni altra rotta prima che un byte d'audio vada da qualche parte. Poi pezzi
+    binari, e `{"stop": true}` quando la persona tocca Stop. Il finale è
+    soltanto TESTO: la pagina lo fa rileggere e confermare, e questa rotta non
+    propone niente.
+
+    L'AUDIO è quello che il microfono dà: PCM16 alla frequenza del telefono,
+    dichiarata in `audio: {encoding: "pcm16", rate, channels}`. La conversione
+    a 16 kHz mono la fa il nodo (`app/pcm.py`), perché il motore di ARC non
+    ricampiona e la pagina non deve sapere il suo formato (28 dicembre 2026).
     """
     import asyncio
     import queue as _queue
@@ -1697,6 +1703,19 @@ async def voce_ascolto(socket: WebSocket) -> None:
         return
     language = str(first.get("language") or COMMAND_LANGUAGE)
     mock_text = str(first.get("mock_text") or "") if STREAMING.mock else ""
+    from .pcm import Resampler, to_target
+    declared = first.get("audio") if isinstance(first.get("audio"), dict) else {}
+    try:
+        rate = int(declared.get("rate") or 16000)
+        channels = int(declared.get("channels") or 1)
+        if str(declared.get("encoding") or "pcm16").lower() != "pcm16":
+            raise ValueError(f"audio {declared.get('encoding')!r}")
+        Resampler(rate, channels)                  # refuses a rate it cannot read
+    except (TypeError, ValueError) as exc:
+        await socket.send_json({"type": "error", "message": (
+            f"Questo audio non lo so leggere ({exc}): il nodo vuole PCM16.")})
+        await socket.close(code=1003)
+        return
     chunks: "_queue.Queue[Optional[bytes]]" = _queue.Queue()
     loop = asyncio.get_running_loop()
     began = _time.monotonic()
@@ -1706,8 +1725,10 @@ async def voce_ascolto(socket: WebSocket) -> None:
 
     def run() -> None:
         try:
-            for heard in STREAMING.listen(language, iter(chunks.get, None),
-                                          mock_text=mock_text):
+            audio = iter(chunks.get, None)
+            if not STREAMING.mock:
+                audio = to_target(audio, rate, channels)
+            for heard in STREAMING.listen(language, audio, mock_text=mock_text):
                 asyncio.run_coroutine_threadsafe(
                     socket.send_json(heard.as_dict()), loop).result(10)
                 if heard.final:
@@ -1903,8 +1924,10 @@ class DiarioTrascrivi(BaseModel):
 def diario_trascrivi(ref: str, request: Request,
                      body: DiarioTrascrivi = Body(...)) -> Dict[str, Any]:
     """«SEND AND TRANSCRIBE», la seconda metà: il nodo dà l'indirizzo a
-    scadenza, l'offline di ARC legge l'audio da lì (i byte non passano da
-    StratiField), e la trascrizione si deposita come versione 1. È una BOZZA:
+    scadenza, l'offline di ARC ha l'audio da lì (il finto lo legge
+    dall'indirizzo; il motore vero lo vuole caricato, e `app/arc.py` legge i
+    byte dall'indirizzo e li carica: decisione aperta, 28 dicembre 2026), e la
+    trascrizione si deposita come versione 1. È una BOZZA:
     «Transcript ready · Draft for review»."""
     scope = _voice_scope(request)
     if OFFLINE is None:

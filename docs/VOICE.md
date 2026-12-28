@@ -36,7 +36,9 @@ a second and it can be ignored.
 **Record** → **Stop and save**: the audio stays on the phone (in the browser's
 IndexedDB) until it is safe on the node → **Send and transcribe**: the audio
 goes to the room's bucket, the node hands out an address that expires, and
-ARC's offline engine reads it from there → *Transcript ready · Draft for
+the node hands those bytes to ARC's offline engine (which wants them uploaded,
+not read from an address: an open question, see
+[Hearing and interpreting](HEARING-AND-INTERPRETING.md)) → *Transcript ready · Draft for
 review*, with **Replay** (a sentence touched replays from its place in the
 recording) and **Edit** → **Save revision**: a new version, and the one before
 stays → **Proposals for review**, with boxes: **Accept selected** or **Keep diary

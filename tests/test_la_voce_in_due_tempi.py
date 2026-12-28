@@ -368,7 +368,9 @@ def test_arc_messages_in_our_shape():
     assert arc.read_message({"type": "noise"}) is None
 
 
-def test_the_offline_engine_is_given_an_address_never_bytes():
+def test_the_fake_offline_engine_is_given_an_address_never_bytes():
+    # the FAKE's contract (18 December). The real engine wants the bytes
+    # uploaded: tests/test_il_motore_vero_di_arc.py
     sent = {}
 
     def post(url, body, timeout):
@@ -376,7 +378,7 @@ def test_the_offline_engine_is_given_an_address_never_bytes():
         return {"engine": "arc-asr-mock", "mock": True, "language": "en",
                 "text": "SU 170", "segments": []}
 
-    engine = arc.ArcOffline("http://arc/transcribe", post=post)
+    engine = arc.ArcOffline("http://arc/transcribe", mock=True, post=post)
     heard = engine.transcribe_url("http://node/bytes?pass=emr_x", language="en",
                                   mock_text="SU 170")
     assert sent["body"] == {"url": "http://node/bytes?pass=emr_x", "language": "en",

@@ -170,6 +170,7 @@ export function mount({ host } = {}) {
          error: "" },
   };
   let recorder = null;
+  let pcm = null;
   let socket = null;
   let chunks = [];
   let began = 0;
@@ -272,13 +273,32 @@ export function mount({ host } = {}) {
     const base = String(SG().node || location.href.replace(/[^/]*$/, ""))
       .replace(/^http/, "ws").replace(/\/+$/, "");
     try { await (SG().freshToken ? SG().freshToken() : null); } catch { /* */ }
+    // IL MICROFONO PRIMA DEL FILO: il primo messaggio dice a che frequenza
+    // il telefono registra. La pagina manda quello che il microfono dà (PCM16
+    // alla sua frequenza); il formato del motore lo sa il nodo.
+    let mic = null;
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { mic = null; /* il finto rende comunque la sua frase */ }
+    if (s.phase !== "listening") { if (mic) mic.getTracks().forEach((tr) => tr.stop()); return; }
+    if (mic) {
+      try { pcm = await pcmCapture(mic); } catch { pcm = null; }
+    }
+    const waiting = [];
+    const sendAudio = (buf) => {
+      if (socket && socket.readyState === 1) { try { socket.send(buf); } catch { /* */ } }
+      else waiting.push(buf);
+    };
     socket = new WebSocket(`${base}/v1/voce/ascolto`);
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       const where = (SG().where && SG().where()) || {};
       socket.send(JSON.stringify({ token: SG().token || "", language: language(),
                                    mock_text: s.mockText || "", room: where.room || "",
-                                   server: where.server || "" }));
+                                   server: where.server || "",
+                                   audio: pcm ? { encoding: "pcm16", rate: pcm.rate, channels: 1 }
+                                              : undefined }));
+      while (waiting.length) socket.send(waiting.shift());
+      if (s.phase === "stopping") socket.send(JSON.stringify({ stop: true }));
     };
     socket.onmessage = (e) => {
       let m = {};
@@ -294,26 +314,51 @@ export function mount({ host } = {}) {
       }
     };
     socket.onclose = () => { if (s.phase === "stopping") toText(); };
-    try {
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recorder = new MediaRecorder(mic);
-      recorder.ondataavailable = (e) => {
-        if (!e.data.size) return;
-        chunks.push(e.data);
-        if (socket && socket.readyState === 1) {
-          void e.data.arrayBuffer().then((buf) => { try { socket.send(buf); } catch { /* */ } });
+    if (pcm) pcm.onaudio = sendAudio;
+    if (!mic) { recorder = null; return; }
+    // la registrazione che si CONSERVA (decisione 5 del 15 dicembre) resta
+    // quella del registratore del browser: un file che chiunque può aprire
+    recorder = new MediaRecorder(mic);
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => mic.getTracks().forEach((track) => track.stop());
+    recorder.start(250);
+  }
+
+  /** PCM16 dal microfono, alla frequenza del contesto audio del telefono, a
+   *  pezzi di ~100 ms. Un AudioWorklet da un Blob: niente file in più. */
+  async function pcmCapture(mic) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    const ctx = new Ctx();
+    const code = `class P extends AudioWorkletProcessor {
+      constructor() { super(); this.b = []; this.n = 0; }
+      process(inputs) {
+        const ch = inputs[0] && inputs[0][0];
+        if (ch) { this.b.push(new Float32Array(ch)); this.n += ch.length; }
+        if (this.n >= sampleRate / 10) {
+          const out = new Int16Array(this.n); let o = 0;
+          for (const f of this.b) for (let i = 0; i < f.length; i++) {
+            const v = Math.max(-1, Math.min(1, f[i])); out[o++] = v < 0 ? v * 32768 : v * 32767;
+          }
+          this.port.postMessage(out.buffer, [out.buffer]); this.b = []; this.n = 0;
         }
-      };
-      recorder.onstop = () => mic.getTracks().forEach((track) => track.stop());
-      recorder.start(250);
-    } catch {
-      // nessun microfono: il finto rende comunque la sua frase; un motore
-      // vero non sentirà niente, e la casella del testo resta da scrivere
-      recorder = null;
+        return true;
+      }
     }
+    registerProcessor("sg-pcm", P);`;
+    const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    const source = ctx.createMediaStreamSource(mic);
+    const node = new AudioWorkletNode(ctx, "sg-pcm");
+    const capture = { rate: ctx.sampleRate, onaudio: null,
+                      stop: () => { try { source.disconnect(); node.disconnect(); ctx.close(); } catch { /* */ } } };
+    node.port.onmessage = (e) => { if (capture.onaudio) capture.onaudio(e.data); };
+    source.connect(node);
+    return capture;
   }
 
   function stopMic() {
+    if (pcm) { pcm.stop(); pcm = null; }
     if (recorder && recorder.state !== "inactive") recorder.stop();
   }
 
@@ -323,7 +368,9 @@ export function mount({ host } = {}) {
     paint();
     try { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ stop: true })); } catch { /* */ }
     if (s.final) toText();
-    else setTimeout(() => { if (s.phase === "stopping") toText(); }, 6000);
+    // un motore vero su CPU risponde in 3–10 s (misure del 28 dicembre): il
+    // testo arriva col finale; questo è solo il paracadute
+    else setTimeout(() => { if (s.phase === "stopping") toText(); }, 45000);
   }
 
   function toText() {
@@ -455,7 +502,7 @@ export function mount({ host } = {}) {
       out.push(el("div", { class: "voce-listening" },
         el("span", { class: "voce-wave", "aria-hidden": "true" },
           ...Array.from({ length: 7 }, () => el("i"))),
-        el("span", { text: t("v.listening") })));
+        el("span", { text: s.phase === "stopping" ? t("v.transcribing") : t("v.listening") })));
       out.push(el("div", { class: "voce-live", id: "voce-live", text: s.partial || "…" }));
       out.push(el("p", { class: "hint voce-provisional", text: t("v.provisional") }));
       out.push(el("button", { type: "button", class: "voce-big voce-stop", id: "voce-stop",

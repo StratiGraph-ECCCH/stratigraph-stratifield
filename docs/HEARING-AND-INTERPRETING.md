@@ -7,14 +7,43 @@ the trench sees is [The voice in two times](VOICE.md).
 ## Hearing: the engine, and the node says which
 
 **ARC gives the engines, two of them, and they stay two**: streaming, for a short
-command (partials, then a final), and offline, for a diary (read later from an
-address the node hands out, never from bytes passed along). Their interfaces are
-in [`app/speech.py`](../app/speech.py); **the only file that knows ARC's message
-format is [`app/arc.py`](../app/arc.py)**, so when ARC publishes its documentation
-one file changes. Until then StratiField talks to the fake of the server's dev
-stack (`stratigraph-server/dev-stack/arc-asr-mock/`, provisional by
-declaration), and the page says so in orange: a fake renders the sentence it is
-given, it does not listen. The four variables are in
+command, and offline, for a diary. Their interfaces are in
+[`app/speech.py`](../app/speech.py); **the only file that knows ARC's message
+format is [`app/arc.py`](../app/arc.py)**. ARC published both on 23 December
+2026 (`StratiGraph-ECCCH/stratigraph-asr`) and `arc.py` speaks the real
+contract since 28 December: one WebSocket address, `ws://HOST:8020/ws?token=…`,
+whose first message picks `stream` (16 kHz mono PCM16 in 100 ms pieces, partials,
+a final after `stop`) or `rec` (the whole audio in one message, one answer).
+The engine does not resample: the page sends PCM16 at the phone's own rate and
+says which, and the node converts it to 16 kHz mono
+([`app/pcm.py`](../app/pcm.py)). The engine's token is a secret of the node and
+never reaches the phone. The language is always sent: left to the engine it is
+Greek, and an Italian sentence came back as «Υπότιτλοι AUTHORWAVE».
+
+**A command is heard in `rec` by default**, because of what was measured on the
+field Mac (CPU, int8, Whisper `large-v3-turbo`, four sentences of the phrasebook
+of 6–12 s): `rec` on the whole audio at Stop answers in 3.4–3.6 s whatever the
+length; `stream` gives its final 5.7–9.9 s after Stop, and its first confirmed
+words only 8.7 s after the start, when a short command is already over; the two
+at once share the CPU and `rec` drops to 8.5–21.7 s. On a GPU the stream's final
+comes 0.4 s after Stop (ARC's own measure), and `EM_STRATIFIELD_ARC_COMMAND_MODE`
+= `stream` or `both` gives the caption back. The confirmation in two times does
+not change: whatever the mode, the text is read back, corrected, confirmed.
+
+**Numbers can come back in pieces.** «numero 2041» was heard «numero 20, 41»
+twice in two runs, and confirmed as it was it creates US 20: the box where the
+person corrects with a finger is not a formality.
+
+The offline engine wants the audio **uploaded** (`POST /upload_audio`, then
+`POST /transcribe/{id}`, then `GET /asr_results/{id}` until `TRANSCRIBED`), not
+read from an address: the node reads the bytes from its own expiring address
+and uploads them, behind the same `transcribe_url`. Whether to keep it that way
+or to ask ARC for a «read from an address» option is open (E.D.).
+
+The dev stack's fake (`stratigraph-server/dev-stack/arc-asr-mock/`) stays, for
+the tests and for a laptop without ARC: with `EM_STRATIFIELD_ARC_MOCK=1`
+`arc.py` speaks its provisional shape, and the page says so in orange: a fake
+renders the sentence it is given, it does not listen. The variables are in
 [Configuration](RUNNING.md#voice-and-models).
 
 `/health` says which engines answer and whether they are fake (`voice`), and

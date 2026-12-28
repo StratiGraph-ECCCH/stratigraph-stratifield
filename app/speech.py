@@ -7,8 +7,8 @@ already captures voice and hands over a transcript.
 
 THE VOICE IN TWO TIMES (18 December 2026, T7.3 meeting with ARC of 15
 December). ARC gives two engines, and they stay two: **streaming** (a short
-command, partials then a final, while the person speaks) and **offline** (a
-diary, read later from an address the node hands out). Their interfaces are
+command, while the person speaks) and **offline** (a diary, transcribed
+later). Their interfaces are
 `StreamingSTT` and `OfflineSTT` below; the only implementation that knows ARC's
 format is `app/arc.py`. Neither engine ever ACTS: what they return is a text
 that a person reads back, corrects and confirms before anything is proposed.
@@ -48,7 +48,8 @@ class SpeechToText(Protocol):
 
 
 class StreamingSTT(Protocol):
-    """Audio as it comes in, partials then ONE final. `app.arc.ArcStreaming`."""
+    """16 kHz mono PCM16 as it comes in (the route converts what the phone
+    sends, `app/pcm.py`), partials then ONE final. `app.arc.ArcStreaming`."""
 
     def listen(self, language: str, chunks: Any = (), *,
                mock_text: str = "") -> Any:
@@ -56,11 +57,13 @@ class StreamingSTT(Protocol):
 
 
 class OfflineSTT(Protocol):
-    """An ADDRESS in, a text with word timings out. `app.arc.ArcOffline`.
+    """An ADDRESS in, a text with timings out. `app.arc.ArcOffline`.
 
-    The engine reads the audio from the node's bucket through an address that
-    expires (`POST /v1/rooms/{room}/recordings/{ref}/address`): the bytes do not
-    travel through StratiField."""
+    The node hands out an address that expires
+    (`POST /v1/rooms/{room}/recordings/{ref}/address`). The dev stack's fake
+    reads the audio from there; ARC's real engine wants it uploaded, so
+    `ArcOffline` reads the bytes from the address and uploads them (28 December
+    2026 — whether to ask ARC for a «read from an address» option is open)."""
 
     def transcribe_url(self, address: str, *, language: str = "",
                        mock_text: str = "") -> Any:

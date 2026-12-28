@@ -98,14 +98,45 @@ sentence naming what is missing: it never falls back to something less safe.
 
 | variable | what it does | read in |
 |---|---|---|
-| `EM_STRATIFIELD_ARC_STREAM_URL` | ARC's streaming engine, `ws://…/stream` (the short command) | `arc.py` |
-| `EM_STRATIFIELD_ARC_OFFLINE_URL` | ARC's offline engine, `http://…/transcribe` (the diary) | `arc.py` |
+| `EM_STRATIFIELD_ARC_STREAM_URL` | ARC's streaming engine, `ws://HOST:8020/ws` (the short command). The dev stack's fake: `ws://…/stream` | `arc.py` |
+| `EM_STRATIFIELD_ARC_TOKEN` | the streaming engine's token (its `SERVER_TOKEN`). A secret of the node: it rides in the address to the engine and never reaches the phone, the log or `/health` | `arc.py` |
+| `EM_STRATIFIELD_ARC_COMMAND_MODE` | how a command is heard: `rec` (default: the whole audio at Stop, one answer), `stream` (partials while speaking, the engine's final after Stop) or `both` (the stream's partials as caption, then `rec` for the text). `rec` on a CPU, `stream`/`both` on a GPU: [the measures](HEARING-AND-INTERPRETING.md#hearing-the-engine-and-the-node-says-which) | `arc.py` |
+| `EM_STRATIFIELD_ARC_OFFLINE_URL` | ARC's offline engine, `http://HOST:5011` (the diary). The fake: `http://…/transcribe` | `arc.py` |
 | `EM_STRATIFIELD_ARC_ENGINE` | the engine's id on the node's list of models; it goes into `source.engine` | `arc.py` |
-| `EM_STRATIFIELD_ARC_MOCK` | `1` when the engine is the dev stack's fake; the page says so in orange | `arc.py` |
+| `EM_STRATIFIELD_ARC_MOCK` | `1` when the engines are the dev stack's fake (one flag for both); the page says so in orange | `arc.py` |
 | `EM_STRATIFIELD_WHISPER_MODEL` | a **local** transcription model on disk (`pip install stratifield[stt]`), the development fallback behind `POST /v1/listen`. Never the node's engine | `speech.py` |
 | `EM_STRATIFIELD_INTENT_MODEL`, `EM_STRATIFIELD_INTENT_ENDPOINT` | a model **on this node** behind an OpenAI-compatible endpoint (Ollama, llama.cpp, llamafile, vLLM). No default endpoint, deliberately. `node:` or `node:<role>` asks the node's switchboard instead (`POST /v1/ask`) | `intent.py` |
 | `EM_STRATIFIELD_INTENT_FALLBACK` | `openai:<model>` at the endpoint above, when the node's switchboard does not answer. A non-local fallback is said in the log and in `/health`, and every answer carries the external mark | `intent.py` |
 | `EM_STRATIFIELD_INTENT_TIMEOUT` | seconds one intent call may take (default 8) | `intent.py` |
+
+#### ARC's streaming engine beside the dev stack, on a Mac
+
+ARC's streaming engine runs in its own compose project, from
+`stratigraph-asr/streaming-asr` (ARC's repository: its compose is not ours to
+edit), and publishes port 8020 on the host. The dev stack's StratiField
+reaches it at **`host.docker.internal`**: under colima that name already
+resolves inside every container (to the VM's gateway, `192.168.5.2`), so it
+needs no `extra_hosts`, no shared network, and it survives a restart of either
+stack. Checked from inside `em-dev-stratifield` on 28 December 2026
+(`/health` → `ok`, a `rec` of A19 in 3.5 s). The alternatives work too and are
+worse: the VM's address can change with colima's network, and
+`docker network connect em-dev_default streaming_asr-litserve-latest` is lost
+the next time ARC's container is recreated.
+
+So the dev stack's StratiField needs, in its environment:
+
+```bash
+EM_STRATIFIELD_ARC_STREAM_URL=ws://host.docker.internal:8020/ws
+EM_STRATIFIELD_ARC_TOKEN=<SERVER_TOKEN from stratigraph-asr/streaming-asr/.env>
+EM_STRATIFIELD_ARC_ENGINE=arc-streaming-asr
+# EM_STRATIFIELD_ARC_COMMAND_MODE=rec   (the default; a CPU engine)
+```
+
+and no `EM_STRATIFIELD_ARC_MOCK`. On a laptop outside Docker the address is
+`ws://127.0.0.1:8020/ws`. The language is always sent (the page's, else `it`):
+left to the engine, its default is Greek. ARC's offline engine is built on
+CUDA and does not run on the Mac; the diary keeps the fake until a node with a
+GPU runs it.
 
 ### Sheets
 
