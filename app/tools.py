@@ -2181,6 +2181,14 @@ def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
         audio = slots.get("audio")
         if not isinstance(audio, (bytes, bytearray)) or not audio:
             return ToolResult(ok=False, message="Non ho ricevuto nessuna registrazione.")
+        # L'AUDIO DI UN COMANDO NON SI CONSERVA (E.D., 28 dicembre 2026, che
+        # supera la decisione 5 del 15 dicembre): è una copia volante, vive in
+        # memoria il tempo di sentirlo e di confermarlo. Restano il testo
+        # confermato e la proposta. Si conserva il diario.
+        if str(slots.get("mode") or "").strip().lower() == "command":
+            return ToolResult(ok=False, data={"reason": "command-audio-not-kept"},
+                              message="L'audio di un comando non si conserva: "
+                                      "restano il testo confermato e la proposta.")
         try:
             spool_verify(bytes(audio), str(slots.get("sha256") or ""))
         except ValueError as storto:
@@ -2275,7 +2283,8 @@ def make_deposit_dictation(graph_writer, asset_store) -> ToolDescriptor:
                            "la ricevuta del nodo, se un modello ha capito"),
                       Slot("sha256", "string", False, "il digest atteso"),
                       Slot("mode", "string", False,
-                           "command | diary — il modo della voce, dichiarato"),
+                           "diary — il modo della voce, dichiarato (l'audio "
+                           "di un comando non si deposita)"),
                       Slot("duration_seconds", "number", False,
                            "quanto dura la registrazione, in secondi")],
         description="La registrazione nella dispensa, risorsa dell'unità o "

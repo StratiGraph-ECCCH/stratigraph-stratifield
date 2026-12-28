@@ -20,12 +20,19 @@ December (`StratiGraph-ECCCH/stratigraph-asr`):
   (`POST /upload_audio`, multipart), then `POST /transcribe/{id}?language=`,
   then `GET /asr_results/{id}` until `TRANSCRIBED`. It does not read from an
   address: that differs from the decision of 15 December, and the question is
-  open for E.D. (report of 28 December). Until it is settled the node reads the
-  bytes from its own expiring address and uploads them.
+  open with ARC (E.D., 28 December: draft issue «read audio from a URL»). Until
+  then the node reads the bytes from its own expiring address and uploads them,
+  and once the job is over (transcribed or failed) it deletes ARC's copy
+  (`DELETE /asr_results/{id}`): on ARC's disk the audio is a passing copy, the
+  diary lives in the node's bucket.
 
 THE FAKE stays, for the tests: `stratigraph-server/dev-stack/arc-asr-mock/`
 (`docs/ARC-SPEECH-MOCK.md`) speaks the provisional shape of 18 December, and a
-node configured with `EM_STRATIFIELD_ARC_MOCK=1` speaks it back. The fake does
+node configured as using it speaks it back. Each engine has its own switch
+(E.D., 28 December 2026): `EM_STRATIFIELD_ARC_STREAM_MOCK` and
+`EM_STRATIFIELD_ARC_OFFLINE_MOCK`, so a Mac can have the real streaming engine
+beside the fake offline one (the real offline worker wants a GPU);
+`EM_STRATIFIELD_ARC_MOCK` stays as the shortcut that turns both on. The fake does
 not listen: it renders the text it is handed, so a development run carries the
 sentence beside the audio, and the page shows that box only when the node says
 the engine is a fake (`mock: true`).
@@ -51,8 +58,13 @@ Configuration (all optional, none on by default — a node with no engine says s
     EM_STRATIFIELD_ARC_ENGINE         the engine's id on the NODE's list of models
                                       (role `transcription`) — what `source.engine`
                                       carries. Default: what the engine says it is.
-    EM_STRATIFIELD_ARC_MOCK           1 = the engine is the dev stack's fake
-                                      (also learnt from its own `mock: true`)
+    EM_STRATIFIELD_ARC_STREAM_MOCK    1 = the streaming engine is the dev
+                                      stack's fake (also learnt from its own
+                                      `mock: true`); 0 = real, even under the
+                                      shortcut below
+    EM_STRATIFIELD_ARC_OFFLINE_MOCK   the same, for the offline engine
+    EM_STRATIFIELD_ARC_MOCK           the shortcut: 1 = both are fakes, unless
+                                      the engine's own switch says otherwise
 
 In production the offline engine wants a Keycloak access token
 (`AUTH_MODE=keycloak`): it goes in `_http`, as `Authorization: Bearer`, obtained
@@ -586,21 +598,46 @@ class ArcOffline:
         if job is None:
             raise ArcError("the offline engine took the upload but gave no job id")
         from urllib.parse import quote
-        self._call("POST", f"{self.url}/transcribe/{job}?language={quote(language)}")
-        waited = 0.0
-        while True:
-            told = self._call("GET", f"{self.url}/asr_results/{job}")
-            status = str((told or {}).get("transcription_status") or "")
-            if status == _OFFLINE_DONE:
-                return read_offline_result(told, engine=self.engine, language=language)
-            if status == _OFFLINE_FAILED:
-                raise ArcError(f"the offline engine could not transcribe the "
-                               f"recording (job {job})")
-            if waited >= self.timeout:
-                raise ArcError(f"the offline engine has not finished after "
-                               f"{int(waited)} s (job {job}, {status or 'no status'})")
-            self._sleep(self.poll)
-            waited += self.poll
+        over = True        # until the engine says it is working on it
+        try:
+            self._call("POST", f"{self.url}/transcribe/{job}?language={quote(language)}")
+            waited = 0.0
+            while True:
+                told = self._call("GET", f"{self.url}/asr_results/{job}")
+                status = str((told or {}).get("transcription_status") or "")
+                over = status in (_OFFLINE_DONE, _OFFLINE_FAILED)
+                if status == _OFFLINE_DONE:
+                    return read_offline_result(told, engine=self.engine,
+                                               language=language)
+                if status == _OFFLINE_FAILED:
+                    raise ArcError(f"the offline engine could not transcribe the "
+                                   f"recording (job {job})")
+                if waited >= self.timeout:
+                    raise ArcError(f"the offline engine has not finished after "
+                                   f"{int(waited)} s (job {job}, {status or 'no status'})")
+                self._sleep(self.poll)
+                waited += self.poll
+        finally:
+            if over:
+                self._forget(job)
+            else:
+                # still being transcribed: deleting it under the worker would
+                # leave ARC half a job. Said, with the job, for ARC's keeper.
+                log.warning("ARC's copy of the recording is left behind (job %s, "
+                            "still running)", job)
+
+    def _forget(self, job: Any) -> None:
+        """ARC's copy of the audio is a passing one (E.D., 28 December 2026):
+        the diary lives in the node's bucket. Once the job is over —
+        transcribed or failed — the node deletes it, record and files
+        (`DELETE /asr_results/{id}`, ARC's `_remove_job_files`). A delete that
+        does not go through never costs the transcript: it is said in the log,
+        with the job, so whoever looks after ARC can remove it."""
+        try:
+            self._call("DELETE", f"{self.url}/asr_results/{job}")
+        except ArcError as exc:
+            log.warning("ARC's copy of the recording was not deleted (job %s): %s",
+                        job, exc)
 
 
 def _post_json(url: str, body: Dict[str, Any], timeout: float) -> Any:
@@ -669,13 +706,23 @@ def _truthy(value: str) -> bool:
     return (value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _mocked(which: str, env: Dict[str, str]) -> bool:
+    """`EM_STRATIFIELD_ARC_<which>_MOCK` when it is said, else the shortcut
+    `EM_STRATIFIELD_ARC_MOCK` (both engines). Said and false means real, even
+    under the shortcut."""
+    own = (stratifield(f"ARC_{which}_MOCK", env) or "").strip()
+    if own:
+        return _truthy(own)
+    return _truthy(stratifield("ARC_MOCK", env) or "")
+
+
 def streaming_from_env(environ: Optional[Dict[str, str]] = None) -> Optional[ArcStreaming]:
     env = dict(environ if environ is not None else os.environ)
     url = stratifield("ARC_STREAM_URL", env)
     if not url:
         return None
     return ArcStreaming(url, engine=stratifield("ARC_ENGINE", env) or "",
-                        mock=_truthy(stratifield("ARC_MOCK", env) or ""),
+                        mock=_mocked("STREAM", env),
                         token=stratifield("ARC_TOKEN", env) or "",
                         mode=stratifield("ARC_COMMAND_MODE", env) or DEFAULT_COMMAND_MODE)
 
@@ -686,4 +733,4 @@ def offline_from_env(environ: Optional[Dict[str, str]] = None) -> Optional[ArcOf
     if not url:
         return None
     return ArcOffline(url, engine=stratifield("ARC_ENGINE", env) or "",
-                      mock=_truthy(stratifield("ARC_MOCK", env) or ""))
+                      mock=_mocked("OFFLINE", env))

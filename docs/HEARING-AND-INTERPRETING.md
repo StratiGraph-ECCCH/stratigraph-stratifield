@@ -30,19 +30,28 @@ comes 0.4 s after Stop (ARC's own measure), and `EM_STRATIFIELD_ARC_COMMAND_MODE
 = `stream` or `both` gives the caption back. The confirmation in two times does
 not change: whatever the mode, the text is read back, corrected, confirmed.
 
-**Numbers can come back in pieces.** «numero 2041» was heard «numero 20, 41»
-twice in two runs, and confirmed as it was it creates US 20: the box where the
-person corrects with a finger is not a formality.
+**The target for a command is the text within 3 s of Stop** (E.D., 28 December
+2026); today it is 3.5–3.7 s on the Mac. A command's audio is heard and
+forgotten: it is never written anywhere ([Two lives for the audio](VOICE.md#two-lives-for-the-audio)).
+
+**Numbers can come back in pieces.** «numero 2041» was heard «numero 20, 41» in
+every run, and confirmed as it was it creates US 20: the box where the person
+corrects with a finger is not a formality. The node never mends a number by
+itself. With the synthetic voice used so far the split looks like the voice's
+own reading (in pairs, «15, 03» for 1503); see [Numbers said in pieces](VOICE.md#numbers-said-in-pieces).
 
 The offline engine wants the audio **uploaded** (`POST /upload_audio`, then
 `POST /transcribe/{id}`, then `GET /asr_results/{id}` until `TRANSCRIBED`), not
 read from an address: the node reads the bytes from its own expiring address
-and uploads them, behind the same `transcribe_url`. Whether to keep it that way
-or to ask ARC for a «read from an address» option is open (E.D.).
+and uploads them, behind the same `transcribe_url`, and deletes ARC's copy once
+the job is over (`DELETE /asr_results/{id}`). A «read from an address» option
+is being asked of ARC (E.D., 28 December 2026).
 
 The dev stack's fake (`stratigraph-server/dev-stack/arc-asr-mock/`) stays, for
-the tests and for a laptop without ARC: with `EM_STRATIFIELD_ARC_MOCK=1`
-`arc.py` speaks its provisional shape, and the page says so in orange: a fake
+the tests and for a laptop without ARC. Each engine has its switch,
+`EM_STRATIFIELD_ARC_STREAM_MOCK` and `EM_STRATIFIELD_ARC_OFFLINE_MOCK`;
+`EM_STRATIFIELD_ARC_MOCK=1` is the shortcut for both. A fake engine speaks the
+provisional shape, and the page says in orange which of the two is fake: a fake
 renders the sentence it is given, it does not listen. The variables are in
 [Configuration](RUNNING.md#voice-and-models).
 

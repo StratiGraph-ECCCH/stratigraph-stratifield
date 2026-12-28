@@ -103,7 +103,9 @@ sentence naming what is missing: it never falls back to something less safe.
 | `EM_STRATIFIELD_ARC_COMMAND_MODE` | how a command is heard: `rec` (default: the whole audio at Stop, one answer), `stream` (partials while speaking, the engine's final after Stop) or `both` (the stream's partials as caption, then `rec` for the text). `rec` on a CPU, `stream`/`both` on a GPU: [the measures](HEARING-AND-INTERPRETING.md#hearing-the-engine-and-the-node-says-which) | `arc.py` |
 | `EM_STRATIFIELD_ARC_OFFLINE_URL` | ARC's offline engine, `http://HOST:5011` (the diary). The fake: `http://…/transcribe` | `arc.py` |
 | `EM_STRATIFIELD_ARC_ENGINE` | the engine's id on the node's list of models; it goes into `source.engine` | `arc.py` |
-| `EM_STRATIFIELD_ARC_MOCK` | `1` when the engines are the dev stack's fake (one flag for both); the page says so in orange | `arc.py` |
+| `EM_STRATIFIELD_ARC_STREAM_MOCK` | `1` when the streaming engine is the dev stack's fake; `0` keeps it real even under the shortcut below. The page says in orange which engine is fake | `arc.py` |
+| `EM_STRATIFIELD_ARC_OFFLINE_MOCK` | the same, for the offline engine. On a Mac the expected setup is real streaming and `EM_STRATIFIELD_ARC_OFFLINE_MOCK=1` | `arc.py` |
+| `EM_STRATIFIELD_ARC_MOCK` | the shortcut: `1` turns both fakes on, unless an engine's own switch says otherwise (the tests and the dev stack of today use it) | `arc.py` |
 | `EM_STRATIFIELD_WHISPER_MODEL` | a **local** transcription model on disk (`pip install stratifield[stt]`), the development fallback behind `POST /v1/listen`. Never the node's engine | `speech.py` |
 | `EM_STRATIFIELD_INTENT_MODEL`, `EM_STRATIFIELD_INTENT_ENDPOINT` | a model **on this node** behind an OpenAI-compatible endpoint (Ollama, llama.cpp, llamafile, vLLM). No default endpoint, deliberately. `node:` or `node:<role>` asks the node's switchboard instead (`POST /v1/ask`) | `intent.py` |
 | `EM_STRATIFIELD_INTENT_FALLBACK` | `openai:<model>` at the endpoint above, when the node's switchboard does not answer. A non-local fallback is said in the log and in `/health`, and every answer carries the external mark | `intent.py` |
@@ -130,13 +132,17 @@ EM_STRATIFIELD_ARC_STREAM_URL=ws://host.docker.internal:8020/ws
 EM_STRATIFIELD_ARC_TOKEN=<SERVER_TOKEN from stratigraph-asr/streaming-asr/.env>
 EM_STRATIFIELD_ARC_ENGINE=arc-streaming-asr
 # EM_STRATIFIELD_ARC_COMMAND_MODE=rec   (the default; a CPU engine)
+# the diary keeps the dev stack's fake: the real offline worker wants a GPU
+EM_STRATIFIELD_ARC_OFFLINE_URL=<the fake's address, as today>
+EM_STRATIFIELD_ARC_OFFLINE_MOCK=1
 ```
 
-and no `EM_STRATIFIELD_ARC_MOCK`. On a laptop outside Docker the address is
+and no `EM_STRATIFIELD_ARC_MOCK` (or `EM_STRATIFIELD_ARC_STREAM_MOCK=0` beside
+it). On a laptop outside Docker the address is
 `ws://127.0.0.1:8020/ws`. The language is always sent (the page's, else `it`):
 left to the engine, its default is Greek. ARC's offline engine is built on
-CUDA and does not run on the Mac; the diary keeps the fake until a node with a
-GPU runs it.
+CUDA and does not run on the Mac; the diary keeps the fake
+(`EM_STRATIFIELD_ARC_OFFLINE_MOCK=1`) until a node with a GPU runs it.
 
 ### Sheets
 

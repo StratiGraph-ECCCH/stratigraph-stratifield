@@ -170,10 +170,12 @@ export function mount({ host } = {}) {
          error: "" },
   };
   let recorder = null;
+  // il microfono di un COMANDO: solo il flusso PCM che va al nodo, niente
+  // registratore — l'audio di un comando non si conserva (E.D., 28 dicembre)
+  let commandMic = null;
   let pcm = null;
   let socket = null;
   let chunks = [];
-  let began = 0;
   let ticker = null;
   let audio = null;
 
@@ -252,9 +254,24 @@ export function mount({ host } = {}) {
         : null);
   }
 
-  function mockBox(value, onInput) {
+  /** QUALE MOTORE È FINTO, in arancione (E.D., 28 dicembre 2026): ogni motore
+   *  ha il suo interruttore, e sul Mac l'assetto atteso è lo streaming vero e
+   *  l'offline finto. Niente riga quando sono veri entrambi. */
+  function fakeLine() {
+    const st = stream(); const off = offline();
+    const fakeStream = st.available && st.mock;
+    const fakeOffline = off.available && off.mock;
+    if (!fakeStream && !fakeOffline) return null;
+    const text = fakeStream && fakeOffline ? t("v.fakes_both")
+      : t("v.fakes", { which: t(fakeStream ? "v.fake_stream" : "v.fake_offline") });
+    return el("p", { class: "voce-fake", id: "voce-fake",
+                     "data-stream": fakeStream ? "fake" : "real",
+                     "data-offline": fakeOffline ? "fake" : "real", text });
+  }
+
+  function mockBox(value, onInput, key = "v.mock") {
     return el("div", { class: "voce-mock" },
-      el("p", { class: "hint", text: t("v.mock") }),
+      el("p", { class: "hint", text: t(key) }),
       el("label", {}, el("span", { text: t("v.mock_text") }),
         el("input", { type: "text", id: "voce-mock-text", value,
                       oninput: (e) => onInput(e.target.value) })));
@@ -267,8 +284,6 @@ export function mount({ host } = {}) {
     s.error = ""; s.partial = ""; s.final = null; s.told = null; s.outcome = null;
     s.feedback = null; s.source = {};
     s.phase = "listening";
-    chunks = [];
-    began = Date.now();
     paint();
     const base = String(SG().node || location.href.replace(/[^/]*$/, ""))
       .replace(/^http/, "ws").replace(/\/+$/, "");
@@ -315,13 +330,10 @@ export function mount({ host } = {}) {
     };
     socket.onclose = () => { if (s.phase === "stopping") toText(); };
     if (pcm) pcm.onaudio = sendAudio;
-    if (!mic) { recorder = null; return; }
-    // la registrazione che si CONSERVA (decisione 5 del 15 dicembre) resta
-    // quella del registratore del browser: un file che chiunque può aprire
-    recorder = new MediaRecorder(mic);
-    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = () => mic.getTracks().forEach((track) => track.stop());
-    recorder.start(250);
+    // L'AUDIO DI UN COMANDO NON SI CONSERVA (E.D., 28 dicembre 2026): vive in
+    // memoria il tempo di sentirlo e di confermarlo. Niente registratore,
+    // niente file, niente bucket: restano il testo confermato e la proposta.
+    commandMic = mic;
   }
 
   /** PCM16 dal microfono, alla frequenza del contesto audio del telefono, a
@@ -359,7 +371,7 @@ export function mount({ host } = {}) {
 
   function stopMic() {
     if (pcm) { pcm.stop(); pcm = null; }
-    if (recorder && recorder.state !== "inactive") recorder.stop();
+    if (commandMic) { commandMic.getTracks().forEach((track) => track.stop()); commandMic = null; }
   }
 
   function stopListening() {
@@ -375,7 +387,6 @@ export function mount({ host } = {}) {
 
   function toText() {
     if (s.phase !== "stopping") return;
-    const seconds = (Date.now() - began) / 1000;
     s.text = (s.final && s.final.text) || s.partial || "";
     s.source = { transcript_version: "final",
                  engine: (s.final && s.final.engine) || stream().engine || "" };
@@ -383,24 +394,6 @@ export function mount({ host } = {}) {
     try { if (socket) socket.close(); } catch { /* */ }
     socket = null;
     paint();
-    // L'AUDIO DEL COMANDO SI CONSERVA (decisione 5 del 15 dicembre): sale
-    // mentre la persona rilegge, e il suo digest diventa `source.object`.
-    window.setTimeout(() => { void depositCommand(seconds); }, 0);
-  }
-
-  async function depositCommand(seconds) {
-    if (!chunks.length) return;
-    const form = new FormData();
-    form.append("audio", new Blob(chunks, { type: chunks[0].type || "audio/webm" }), "command.webm");
-    form.append("mode", "command");
-    form.append("recorded_at", new Date(began).toISOString());
-    form.append("duration_seconds", String(seconds));
-    try {
-      const res = await SG().request("/v1/voce/registrazione", { method: "POST", body: form });
-      if (!res.ok) return;
-      const told = await res.json();
-      if (told.ref) { s.source.object = told.ref; s.source.start = 0; s.source.end = seconds; }
-    } catch { /* il comando resta senza audio: si dice nell'esito */ }
   }
 
   async function confirmText() {
@@ -576,9 +569,6 @@ export function mount({ host } = {}) {
       if (p.tool !== "create_unit") box.append(el("div", { class: "voce-readback", text: p.readback }));
     }
     if (o.error) box.append(el("p", { class: "hint voce-refused", text: t("v.refused", { why: o.error }) }));
-    if ((o.done || []).length && s.source.object) {
-      box.append(el("p", { class: "voce-linked", text: t("v.audio_linked") }));
-    }
     box.append(feedbackRow());
     box.append(el("button", { type: "button", class: "primary voce-big", id: "voce-next",
                               text: t("v.next"),
@@ -779,7 +769,7 @@ export function mount({ host } = {}) {
           el("span", { text: clock(d.seconds) })),
         el("p", { class: "hint", text: t("d.held_phone") }));
       out.push(card);
-      if (off.mock) out.push(mockBox(d.mock, (v) => { d.mock = v; }));
+      if (off.mock) out.push(mockBox(d.mock, (v) => { d.mock = v; }, "d.mock"));
       if (!off.available) out.push(el("p", { class: "hint", text: t("d.no_offline") }));
       out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-send",
                               disabled: d.phase !== "saved",
@@ -912,7 +902,7 @@ export function mount({ host } = {}) {
   function paint() {
     if (!root.isConnected) return;
     const body = s.mode === "diary" ? diaryView() : commandView();
-    const parts = [header(), activeLine()];
+    const parts = [header(), fakeLine(), activeLine()].filter(Boolean);
     if (s.error && s.mode === "command") parts.push(el("p", { class: "hint voce-refused", text: s.error }));
     root.replaceChildren(...parts, el("div", { class: "voce-body" }, ...body));
     document.body.dataset.voce = "on";

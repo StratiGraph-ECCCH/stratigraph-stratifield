@@ -335,7 +335,7 @@ def test_the_real_offline_engine_is_given_the_bytes_and_asked_until_transcribed(
     engine = arc.ArcOffline("http://arc:5011/", engine="arc-offline", http=http,
                             sleep=lambda s: None)
     heard = engine.transcribe_url("http://node/bytes?pass=emr_x", language="it")
-    assert [c["method"] for c in calls] == ["GET", "POST", "POST", "GET", "GET"]
+    assert [c["method"] for c in calls] == ["GET", "POST", "POST", "GET", "GET", "DELETE"]
     assert calls[0]["url"] == "http://node/bytes?pass=emr_x" and calls[0]["raw"]
     upload = calls[1]
     assert upload["url"] == "http://arc:5011/upload_audio"

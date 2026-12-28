@@ -123,8 +123,9 @@ then the **act**. Why, and what happens on the node, is in
    B.* for the Italian sentence *Crea una nuova unità stratigrafica, numero 109,
    nell'Area B.* — with the phrase of the phrasebook that understood it. Tap
    {guilabel}`✓ Confirm`, or {guilabel}`✎ Edit` to go back to the text.
-4. The outcome: *✓ US 109 created*, *🎙 Audio linked to the record*. The new
-   unit becomes the **active unit**.
+4. The outcome: *✓ US 109 created*. The new unit becomes the **active unit**.
+   The command's audio is not kept: it lived on the node only while it was
+   heard and confirmed. What stays is the confirmed text and the act.
 
 ```{list-table}
 :widths: 1 1 1 1
@@ -132,7 +133,7 @@ then the **act**. Why, and what happens on the node, is in
 * - ![Listening, with the provisional transcript and Stop](img/phone-voice-listening.png)
   - ![I heard: the editable text, and Confirm the text](img/phone-voice-heard.png)
   - ![Review: Create US 109 in area B, Confirm and Edit](img/phone-voice-proposal.png)
-  - ![US 109 created, audio linked, Did it work?](img/phone-voice-created.png)
+  - ![US 109 created, Did it work?](img/phone-voice-created.png)
 * - Listening.
   - The text, to confirm.
   - The act, to confirm.

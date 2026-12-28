@@ -23,8 +23,8 @@ On the phone, in the field, the *Dictate* tab: the room and the **area** at the
 top, **Command | Diary** under them, one large button in the middle. While it
 listens: a wave, *Listening…*, the **provisional** transcript (it can still
 change, and it does nothing) and **Stop**. Then the text, then the proposal,
-then the outcome (*US 105 created · Active unit: US 105*, *Relationship saved ·
-Audio linked to the record*). The **active unit** stays in sight and is the
+then the outcome (*US 105 created · Active unit: US 105*, *Relationship
+saved*). The **active unit** stays in sight and is the
 subject of the next sentence: *covers SU 106* is said about it.
 
 After every command confirmed or discarded, 👍 / 👎 and an optional note go to
@@ -62,12 +62,75 @@ can be told apart by) waits for a term in stratigraph-templates; until then the
 diary is its recording and its transcript versions in the room's bucket, listed
 by the node (`GET /v1/rooms/{room}/recordings`).
 
+## Two lives for the audio
+
+*E.D., 28 December 2026.*
+
+- **A command's audio is a passing copy, and it is not kept.** It lives in the
+  node's memory for as long as it takes to hear it and to confirm it, then it
+  is gone: no file, no bucket, no record. What stays is the confirmed text and
+  the proposal, as before. The page has no recorder for a command: the
+  microphone feeds the PCM stream to the node and nothing else, and
+  `POST /v1/voce/registrazione` refuses `mode=command` (so does the
+  `deposit_dictation` tool). This replaces decision 5 of 15 December («the
+  command's audio is kept»).
+- **The diary lives in the node's bucket.** ARC's offline engine transcribes it
+  from there. Today ARC wants the bytes uploaded, so the node reads them from
+  its own expiring address and uploads them; once the job is over
+  (`TRANSCRIBED` or `FAILED`) the node deletes ARC's copy,
+  `DELETE /asr_results/{id}`. On ARC's disk the audio is a passing copy. A
+  «read from an address» option has been asked of ARC (draft issue); when it
+  comes, the bytes stop passing through StratiField at all.
+
+## Hearing a command: the target is three seconds
+
+A command is heard in `rec`: the text starts when the person stops speaking,
+and the whole audio is transcribed at once. **The declared target is the text
+to confirm within 3 s of Stop.** Two to three seconds after Stop feel like
+listening; five to seven feel strange (E.D.).
+
+Today, measured on a MacBook with Apple Silicon (M4 Max), ARC's streaming
+engine in Docker, CPU only (int8, Whisper `large-v3-turbo`): **3.5–3.7 s** from
+Stop to the text on the page (3.74 s on the field bench, 28 December), of which
+3.3–3.6 s are the engine's answer whatever the length of the command. A second
+round the same evening gave 4.0–4.9 s. The target is not met yet; the question
+of a faster road on Apple Silicon is with ARC (draft issue). `stream` and
+`both` stay for a node with a GPU, where the stream's final comes 0.4 s after
+Stop.
+
+## What each class of node hears
+
+- **Class A — a field machine with no GPU and no external network** (today the
+  Mac): **it transcribes commands by itself.** ARC's streaming engine in `rec`
+  on the CPU does it already, offline, in the times above. No audio leaves the
+  machine, and none is kept.
+- **Classes B and C, and the institutional node — machines with a GPU**: the
+  diary's real offline transcription. ARC's offline worker is built for NVIDIA
+  (`nvidia/cuda` image); on a class A machine the diary waits, or runs against
+  the dev stack's fake.
+
+On the Mac, the expected setup is therefore **real streaming, fake offline**:
+`EM_STRATIFIELD_ARC_STREAM_MOCK` unset (or `0`) with the real engine's address,
+`EM_STRATIFIELD_ARC_OFFLINE_MOCK=1` with the fake's. The page says in orange
+which of the two is the fake ([Configuration](RUNNING.md#voice-and-models)).
+
+## Numbers said in pieces
+
+«numero 2041» came back «numero 20, 41» in every run with Apple's synthetic
+voice Alice, and «numero 1503» came back «numero 15, 03». The zero suggests the
+synthetic voice reads the digits after «numero» in pairs, like a telephone
+number; the same voice saying «Crea US 2041», or «numero duemilaquarantuno»,
+comes back whole. To be tried again with a human voice, then brought to ARC if
+it holds (draft issue). **The node never puts a number back together by
+itself**: a unit's number is never changed nor invented. Reading the proposal
+back, and correcting with a finger in the box, remain the defence.
+
 ## Where what was said goes
 
 | step | StratiField | the node |
 |---|---|---|
 | listening | `WS /v1/voce/ascolto` → ARC streaming | — |
-| the recording | `POST /v1/voce/registrazione` (mode `command` or `diary`) | the room's bucket, via the pantry |
+| the diary's recording | `POST /v1/voce/registrazione` (mode `diary`; `command` is refused) | the room's bucket, via the pantry |
 | the proposal | `POST /v1/voce/proponi` | `tools/call` on `POST /v1/mcp` (the person's token) |
 | the confirmation | `POST /v1/voce/proposte/{id}` | `POST /v1/rooms/{room}/proposals/{id}`, `gesture: touch` |
 | feedback | `POST /v1/voce/riscontro` | `POST /v1/phrasebook/feedback` |

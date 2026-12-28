@@ -1782,19 +1782,26 @@ async def voce_ascolto(socket: WebSocket) -> None:
 @v1.post("/voce/registrazione", tags=["voce"])
 async def voce_registrazione(request: Request,
                              audio: UploadFile = File(...),
-                             mode: str = Form(default="command"),
+                             mode: str = Form(default="diary"),
                              recorded_at: Optional[str] = Form(default=None),
                              duration_seconds: Optional[float] = Form(default=None),
                              us: Optional[str] = Form(default=None)) -> Dict[str, Any]:
-    """LA REGISTRAZIONE, DEPOSITATA col suo modo dichiarato (`command` o
-    `diary`): i byte nella dispensa, una risorsa della stanza, il timbro. È la
-    stessa strada di `/v1/listen` (`tools.make_deposit_dictation`), e il suo
-    digest è il `source.object` delle proposte che ne nascono.
+    """IL DIARIO, DEPOSITATO: i byte nella dispensa, una risorsa della stanza,
+    il timbro. È la stessa strada di `/v1/listen` (`tools.make_deposit_dictation`),
+    e il suo digest è il `source.object` delle proposte che ne nascono. Il
+    diario si manda da qui quando la persona tocca «Send and transcribe»: fino
+    a lì resta sul telefono.
 
-    L'audio dei comandi si conserva (decisione 5 di E.D. del 15 dicembre: la
-    registrazione è la garanzia dell'atto). Il diario si manda da qui quando la
-    persona tocca «Send and transcribe»: fino a lì resta sul telefono."""
+    L'AUDIO DI UN COMANDO NON SI CONSERVA (E.D., 28 dicembre 2026, che supera
+    la decisione 5 del 15 dicembre): vive in memoria il tempo di sentirlo
+    (`WS /v1/voce/ascolto`) e di confermarlo, poi sparisce. `mode=command` si
+    rifiuta qui, prima di leggere un byte: niente file, niente bucket, niente
+    registro."""
     scope = _voice_scope(request)
+    if (mode or "").strip().lower() == "command":
+        raise HTTPException(status_code=400, detail=(
+            "L'audio di un comando non si conserva: restano il testo "
+            "confermato e la proposta."))
     raw = await audio.read()
     if not raw or not is_recording(raw, audio.content_type, audio.filename):
         raise HTTPException(status_code=400, detail=(

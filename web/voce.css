@@ -119,6 +119,10 @@
   border: 1px dashed var(--sg-warn); background: var(--sg-surface-sunk);
 }
 .voce-mock p { margin: 0 0 var(--sg-space-1); color: var(--sg-warn); }
+.voce-fake {
+  margin: 0; padding: var(--sg-space-1) var(--sg-space-2); border-radius: var(--sg-radius);
+  border: 1px dashed var(--sg-warn); color: var(--sg-warn); font-size: var(--sg-text-sm);
+}
 .voce-mock label { display: grid; gap: var(--sg-space-1); font-size: var(--sg-text-sm); }
 .voce-mock input { min-height: 40px; font-size: var(--sg-text-base); }
 .voce-clock {
