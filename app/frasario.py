@@ -303,11 +303,33 @@ _ABOUT_RELATION = re.compile(r"\b(?:relationship|relation|correlation|rapporto|"
                              r"relazione|correlazione)\b", re.I)
 
 
-#: a bare number after these words is a place, a point, a project — not a unit
+#: a bare number after these words is a place, a point, a project — not a unit.
+#: «saggio» is also matched glued to what comes before it: a real voice says
+#: «area B, saggio 4» and the engine writes «area bisaggio 4» — the 4 is still
+#: the trench.
 _NOT_A_UNIT_BEFORE = re.compile(
-    r"\b(?:trench|saggio|sondaggio|area|sector|settore|point|punto|project|"
+    r"(?:\b(?:trench|area|sector|settore|point|punto|project|"
     r"progetto|plot|quadrato|square|grid|no\.?|n\.|nr\.?|phase|fase|period|"
-    r"periodo|sample|campione|photo|foto|img)\s*$", re.I)
+    r"periodo|sample|campione|photo|foto|img)|saggio|sondaggio)\s*$", re.I)
+
+#: a bare number right after an area's letter, with no word between —
+#: «area B 4» — may be the trench whose word was lost, or a unit: it is
+#: neither taken as a unit nor dropped silently (E.D.'s rule: a unit number is
+#: never changed nor made up).
+_MAYBE_A_UNIT_BEFORE = re.compile(
+    r"\b(?:area|sector|settore|zone|zona)\s+[A-Za-z]{1,2}[\s,]*$", re.I)
+
+
+def _bare_numbers(text: str) -> Tuple[List[Tuple[int, str]], List[Tuple[int, str]]]:
+    """The bare numbers of `text` that are units, and those that MAY be."""
+    units, doubtful = [], []
+    for m in _BARE_NUMBER.finditer(text):
+        before = text[max(0, m.start(1) - 16):m.start(1)]
+        if _NOT_A_UNIT_BEFORE.search(before):
+            continue
+        (doubtful if _MAYBE_A_UNIT_BEFORE.search(before) else units).append(
+            (m.start(1), m.group(1)))
+    return units, doubtful
 
 
 def _unit_numbers(text: str) -> List[Tuple[int, str]]:
@@ -315,11 +337,16 @@ def _unit_numbers(text: str) -> List[Tuple[int, str]]:
     seen: Dict[int, str] = {}
     for m in _UNIT_REF.finditer(text):
         seen[m.start(1)] = m.group(1)
-    for m in _BARE_NUMBER.finditer(text):
-        if _NOT_A_UNIT_BEFORE.search(text[max(0, m.start(1) - 14):m.start(1)]):
-            continue
-        seen.setdefault(m.start(1), m.group(1))
+    for pos, number in _bare_numbers(text)[0]:
+        seen.setdefault(pos, number)
     return sorted(seen.items())
+
+
+def _doubtful_numbers(text: str) -> List[Tuple[int, str]]:
+    """The numbers that may or may not be a unit (see `_MAYBE_A_UNIT_BEFORE`),
+    not already named as units with their word."""
+    named = {m.start(1) for m in _UNIT_REF.finditer(text)}
+    return [(pos, n) for pos, n in _bare_numbers(text)[1] if pos not in named]
 
 
 def _is_noun_cut(text: str, m: re.Match) -> bool:
@@ -347,8 +374,9 @@ def relations_in(text: str, *, active: str = "") -> Dict[str, List[Dict[str, Any
     if not marks:
         return out
     before = [n for pos, n in numbers if pos < marks[0].start()]
-    subject = before[0] if before else str(active or "")
-    from_active = not before and bool(active)
+    doubt_before = any(pos < marks[0].start() for pos, _ in _doubtful_numbers(folded))
+    subject = before[0] if before else ("" if doubt_before else str(active or ""))
+    from_active = not before and not doubt_before and bool(active)
     doubtful = bool(UNCERTAIN.search(folded))
     for i, m in enumerate(marks):
         end = marks[i + 1].start() if i + 1 < len(marks) else len(folded)
@@ -407,8 +435,30 @@ def _kind(text: str) -> str:
     return _KINDS.get(word, _KINDS.get(word.replace(".", ""), "US"))
 
 
+#: the Italian names of the letters, as an engine writes them when the letter
+#: is glued to «saggio»: «area bisaggio 4», «area besaggio 4», «area ci saggio»
+_LETTER_NAMES = {
+    "a": "A", "bi": "B", "be": "B", "ci": "C", "ce": "C", "di": "D", "de": "D",
+    "e": "E", "effe": "F", "gi": "G", "ge": "G", "acca": "H", "i": "I",
+    "elle": "L", "emme": "M", "enne": "N", "o": "O", "pi": "P", "pe": "P",
+    "qu": "Q", "erre": "R", "esse": "S", "ti": "T", "te": "T", "u": "U",
+    "vu": "V", "vi": "V", "zeta": "Z", "cappa": "K",
+}
+_AREA_AND_TRENCH = re.compile(
+    r"\b(?:area|sector|settore|zone|zona)\s+([a-z]{1,5}?)[\s,]*saggio\b", re.I)
+
+
 def _area(text: str) -> str:
-    m = _AREA.search(_fold(text))
+    folded = _fold(text)
+    # area and trench run together: «area bisaggio 4» is area B, trench 4
+    m = _AREA_AND_TRENCH.search(folded)
+    if m:
+        letter = m.group(1).lower()
+        if len(letter) == 1:
+            return letter.upper()
+        if letter in _LETTER_NAMES:
+            return _LETTER_NAMES[letter]
+    m = _AREA.search(folded)
     return m.group(1).upper() if m and len(m.group(1)) <= 2 else (m.group(1) if m else "")
 
 
@@ -508,7 +558,8 @@ def read(text: str, *, language: str = "", active: str = "", area: str = "",
                 "kind": _kind(text), "number": int(numbers[0][1]),
                 "area": spoken_area})}]
             return found
-        found.why = "no number in the sentence"
+        found.why = ("a number that may not be a unit: asked, not proposed"
+                     if _doubtful_numbers(text) else "no number in the sentence")
     elif tool in ("open_unit", "query_units") and not _unit_numbers(_fold(text)):
         # nessuna unità nominata: è una domanda sull'elenco
         found.calls = [{"tool": "query_units", "arguments": _clean(
@@ -521,7 +572,8 @@ def read(text: str, *, language: str = "", active: str = "", area: str = "",
             found.calls = [{"tool": tool, "arguments": _clean(
                 {"unit": unit, "area": spoken_area})}]
             return found
-        found.why = "no unit in the sentence"
+        found.why = ("a number that may not be a unit: asked, not proposed"
+                     if _doubtful_numbers(_fold(text)) else "no unit in the sentence")
     elif tool == "record_measurement":
         call = _measurement(text, active, spoken_area)
         if call:
@@ -530,6 +582,11 @@ def read(text: str, *, language: str = "", active: str = "", area: str = "",
         found.why = "the measurement is not in a form the rules read"
     elif tool == "cancel_last_proposal":
         found.calls = [{"tool": "cancel_last_proposal", "arguments": {}}]
+        return found
+    if found.why.startswith("a number that may not be a unit"):
+        # not handed to the model either: it could take that number for the
+        # unit. Nothing is proposed; the page shows why and the person says it
+        # again with the unit's word.
         return found
     found.path = "llm"
     if not found.why:
@@ -557,8 +614,15 @@ def observations(text: str, *, area: str = "") -> List[Dict[str, Any]]:
 
 
 def _first_unit(text: str, active: str) -> str:
-    numbers = _unit_numbers(_fold(text))
-    return numbers[0][1] if numbers else str(active or "")
+    folded = _fold(text)
+    numbers = _unit_numbers(folded)
+    if numbers:
+        return numbers[0][1]
+    # a number that may be a unit is not swapped for the active unit either:
+    # the field is left empty rather than filled with the wrong unit
+    if _doubtful_numbers(folded):
+        return ""
+    return str(active or "")
 
 
 _MEASURE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(cm|mm|metri|metres|meters|metre|meter|"
