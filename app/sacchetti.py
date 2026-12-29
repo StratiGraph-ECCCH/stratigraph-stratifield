@@ -89,6 +89,13 @@ def plan_migration(section: Dict[str, Any], *, ts: str) -> Dict[str, Any]:
     graph = _graph(section)
     if not api.needs_bag_migration(graph):
         return {"needed": False, "ops": [], "report": None, "bags": [], "removed": []}
+    # le vecchie proprietà `from_container`, prima della migrazione: le sole
+    # che possono uscire dalla stanza (vedi `removed` più sotto)
+    from s3dgraphy.nodes.property_node import PropertyNode
+    from s3dgraphy.sampling import FROM_CONTAINER
+    old_properties = {n.node_id for n in graph.nodes if isinstance(n, PropertyNode)
+                      and (n.property_type or n.name) == FROM_CONTAINER}
+    old_edges = {str(e.edge_id) for e in graph.edges}
     report = api.migrate_bags(graph)
     born = api.graph_to_emjson(graph)
     after = born.get("graph") or next(iter((born.get("graphs") or {}).values()), {})
@@ -133,10 +140,20 @@ def plan_migration(section: Dict[str, Any], *, ts: str) -> Dict[str, Any]:
             continue
         ops.append(api.make_op("add_edge", id=edge_id_for(src, kind, dst), source=src,
                                edge_type=kind, target=dst, ts=ts))
-    # ciò che esce: le vecchie proprietà, e gli archi che la migrazione ha tolto
-    removed = [nid for nid in before_nodes if nid not in after_nodes]
+    # ciò che esce: le vecchie proprietà che la migrazione ha tolto dal grafo, e
+    # gli archi che ha tolto. NON «ciò che manca dopo la rilettura»: la lettura
+    # di s3Dgraphy lascia cadere ciò che non sa leggere (un nodo senza
+    # node_type, con la dev252), e quella differenza non è della migrazione né
+    # della persona — mandarla cancellerebbe dalla stanza dati che StratiField
+    # non conosce (E.D., 29 dic 2026, allineamento alla dev252)
+    removed = [nid for nid in before_nodes
+               if nid in old_properties and graph.find_node_by_id(nid) is None]
+    # gli archi: quelli che la migrazione ha tolto dal grafo (per id), non
+    # quelli che la rilettura non ha riportato
+    still = {str(e.edge_id) for e in graph.edges}
+    taken = old_edges - still
     gone_edges = [e for t, e in before_edges.items()
-                  if t not in after_edges and t[1] in _EDGES
+                  if str(e.get("id")) in taken and t[1] in _EDGES
                   and (t[0] in removed or t[2] in removed or t[2] in moved)]
     stamp = after_clocks(section, {"resources": removed}, ts)
     for edge in gone_edges:

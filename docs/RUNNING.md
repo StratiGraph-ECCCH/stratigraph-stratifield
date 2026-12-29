@@ -36,6 +36,26 @@ The tests:
 `./em.sh` gathers the commands of this repository (`./em.sh help`): `test`,
 `status`, `sync-schede`, `devrel`.
 
+### Where s3Dgraphy comes from
+
+StratiField pins no exact s3Dgraphy of its own. There are three sources, and each
+answers a different question:
+
+- **the floor**, in `pyproject.toml` (`s3dgraphy>=1.6.0.dev247` today): the oldest
+  release this code works with. A laptop install with `-e ../s3Dgraphy` takes the
+  checkout beside this one instead, whatever its version;
+- **the image's version**, which the `Dockerfile` refuses to guess
+  (`S3DGRAPHY_VERSION` has no default): the dev stack passes the anchor
+  `x-s3dgraphy-version` of `dev-stack/docker-compose.dev.yml` in
+  `stratigraph-server`, and the server raises it with its `bump-s3dgraphy.sh`.
+  The image records it in the label `org.stratigraph.s3dgraphy.version`;
+- **the release gate**: `./em.sh devrel` checks that the floor named in
+  `pyproject.toml` is published on PyPI before a dev release is cut.
+
+`GET /health` says which s3Dgraphy a running node actually imported;
+`./em.sh status` says it too, and from where (an editable checkout or a PyPI
+release).
+
 `/health` is the first thing to read on a running StratiField: which version,
 which s3Dgraphy, whether tokens are enforced, where writes land (`writes_to`),
 which photo store, which speech engines and whether they are fake, which

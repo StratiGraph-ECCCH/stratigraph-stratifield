@@ -103,6 +103,39 @@ door, the local container — is told in
 `GET /health` says which one is answering (`writes_to`), because *is what I just
 said reaching the others?* is the first question anybody asks.
 
+### Only the operations it decided
+
+StratiField never writes a whole em.json into the room, nor back into the local
+container: it sends operations, and only the ones the person's gesture decided.
+Three of its roads load the room's graph into s3Dgraphy, change it there and read
+back what changed — the bag migration ([`app/sacchetti.py`](../app/sacchetti.py)),
+the translation ([`app/traduzione.py`](../app/traduzione.py)) and the
+verification ([`app/verifica.py`](../app/verifica.py)) — and on those roads the
+difference between *before* and *after the library read it* is **not** a list of
+operations to send. What the reading drops, renames or converts is the reading's,
+not the person's (E.D., 29 December 2026):
+
+- a key of `node.data` the datamodel does not declare stays as it is. StratiField
+  never calls `remove_undeclared`, and sends no removal of a field it did not
+  decide to remove;
+- `layout.groups`, and the layout as a whole, are never touched: no operation
+  addresses the layout, and the local container is rewritten with its layout as
+  it was read;
+- a node the library cannot read (with s3Dgraphy dev252, one without
+  `node_type`) is not removed because it is missing after the rereading: the bag
+  migration removes only the `from_container` properties that `migrate_bags`
+  itself took out, and only the edges it took out, by id;
+- **a conversion the person did not ask for is not written into the room.** From
+  s3Dgraphy dev253 the library converts, when it opens a file, 44 keys of
+  `node.data` into nodes and edges. That conversion belongs to whoever owns the
+  file — the server, or EMStudio, when they open and save — and StratiField does
+  not send it as its own operations, even when its own reading performed it.
+
+A room that `api.validate` calls contradictory (from dev252 a cycle in time makes
+`ok` false, with the chain in `records`) opens and is worked on like any other:
+StratiField does not use the library's validation as a gate. The tests are
+[`tests/test_chiavi_ignote_e_gruppi_di_layout.py`](../tests/test_chiavi_ignote_e_gruppi_di_layout.py).
+
 ## What is deliberately not here
 
 The partners' live integrations — ARC's ATRIUM voice sheets (the adapter that
