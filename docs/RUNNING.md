@@ -100,8 +100,9 @@ sentence naming what is missing: it never falls back to something less safe.
 |---|---|---|
 | `EM_STRATIFIELD_ARC_STREAM_URL` | ARC's streaming engine, `ws://HOST:8020/ws` (the short command). The dev stack's fake: `ws://…/stream` | `arc.py` |
 | `EM_STRATIFIELD_ARC_TOKEN` | the streaming engine's token (its `SERVER_TOKEN`). A secret of the node: it rides in the address to the engine and never reaches the phone, the log or `/health` | `arc.py` |
-| `EM_STRATIFIELD_ARC_COMMAND_MODE` | how a command is heard: `rec` (default: the whole audio at Stop, one answer), `stream` (partials while speaking, the engine's final after Stop) or `both` (the stream's partials as caption, then `rec` for the text). `rec` on a CPU, `stream`/`both` on a GPU: [the measures](HEARING-AND-INTERPRETING.md#hearing-the-engine-and-the-node-says-which) | `arc.py` |
+| `EM_STRATIFIELD_ARC_COMMAND_MODE` | how a command is heard: `rec` (default: the whole audio at Stop, one answer), `stream` (partials while speaking, the engine's final after Stop) or `both` (the stream's partials as caption, then `rec` for the text). By the node's class: `rec` on a CPU, `both` on a GPU ([the table below](#the-command-mode-by-the-nodes-class)). There is no `auto`: ARC does not say whether its engine runs on a CPU or a GPU | `arc.py` |
 | `EM_STRATIFIELD_ARC_OFFLINE_URL` | ARC's offline engine, `http://HOST:5011` (the diary). The fake: `http://…/transcribe` | `arc.py` |
+| `EM_STRATIFIELD_ARC_OFFLINE_TIMEOUT` | seconds the node waits for one diary's offline job (default 900). Not less than a few minutes: the first job on a new engine downloads ~3.5 GB of models before it transcribes, and the page says so while it waits | `arc.py` |
 | `EM_STRATIFIELD_ARC_ENGINE` | the engine's id on the node's list of models; it goes into `source.engine` | `arc.py` |
 | `EM_STRATIFIELD_ARC_STREAM_MOCK` | `1` when the streaming engine is the dev stack's fake; `0` keeps it real even under the shortcut below. The page says in orange which engine is fake | `arc.py` |
 | `EM_STRATIFIELD_ARC_OFFLINE_MOCK` | the same, for the offline engine. On a Mac the expected setup is real streaming and `EM_STRATIFIELD_ARC_OFFLINE_MOCK=1` | `arc.py` |
@@ -110,6 +111,22 @@ sentence naming what is missing: it never falls back to something less safe.
 | `EM_STRATIFIELD_INTENT_MODEL`, `EM_STRATIFIELD_INTENT_ENDPOINT` | a model **on this node** behind an OpenAI-compatible endpoint (Ollama, llama.cpp, llamafile, vLLM). No default endpoint, deliberately. `node:` or `node:<role>` asks the node's switchboard instead (`POST /v1/ask`) | `intent.py` |
 | `EM_STRATIFIELD_INTENT_FALLBACK` | `openai:<model>` at the endpoint above, when the node's switchboard does not answer. A non-local fallback is said in the log and in `/health`, and every answer carries the external mark | `intent.py` |
 | `EM_STRATIFIELD_INTENT_TIMEOUT` | seconds one intent call may take (default 8) | `intent.py` |
+
+#### The command mode by the node's class
+
+Measured on real voices on 28 December 2026, ARC's streaming engine, the same
+recordings on both machines ([the voice](VOICE.md#the-command-mode-by-the-nodes-class)):
+
+| class | set | mode measured | text after Stop |
+|---|---|---|---|
+| class A (CPU, MacBook): `rec` | `EM_STRATIFIELD_ARC_COMMAND_MODE=rec` (the default) | `rec` | median 3.49 s |
+| class C (GPU, RTX 3070): `both` | `EM_STRATIFIELD_ARC_COMMAND_MODE=both` | `rec` | median 0.73 s |
+| class C (GPU, RTX 3070): `both` | | `stream` | final 0.56 s; first words confirmed ~4.9 s after the start |
+
+On a GPU, `both` gives the live caption from the stream and the text to
+confirm from `rec`, in under a second. On a CPU the two would share the
+processor and both slow down: keep `rec`. The node does not pick the mode by
+itself, because ARC's engines do not say whether they run on a CPU or a GPU.
 
 #### ARC's streaming engine beside the dev stack, on a Mac
 

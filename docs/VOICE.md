@@ -109,6 +109,40 @@ Stop.
   (`nvidia/cuda` image); on a class A machine the diary waits, or runs against
   the dev stack's fake.
 
+### The command mode by the node's class
+
+*29 December 2026, measures on real voices, ARC's streaming engine, the same
+scripts and recordings on both machines.*
+
+| class | `EM_STRATIFIELD_ARC_COMMAND_MODE` | text after Stop |
+|---|---|---|
+| class A (CPU, MacBook): `rec` | `rec` | median 3.49 s |
+| class C (GPU, RTX 3070): `both` | `rec` | median 0.73 s (0.52–1.38) |
+| class C (GPU, RTX 3070): `both` | `stream` | final 0.56 s (0.44–1.36); first words confirmed ~4.9 s after the start |
+
+- **On a CPU (class A) a command stays in `rec`**, the default. `stream` and
+  `both` share the CPU with `rec` and make it slower (8.5–21.7 s, 28 December).
+- **On a GPU (class C) set `both`**: the stream gives the caption while
+  speaking (about 5 s behind the voice), and `rec` gives the text to confirm in
+  under a second after Stop. The GPU text was identical to the CPU's in 94 of
+  115 comparable recordings; the WER by language did not change.
+
+The node does **not** choose the mode by itself: ARC does not say anywhere
+whether its engine runs on a CPU or a GPU (the streaming engine's `/health`
+answers only `ok`, and the offline backend has no `/health`), and the node does
+not guess it from timings. Whoever installs the node sets it, by its class.
+
+### The first diary on a new node
+
+The first offline job on a new engine downloads about **3.5 GB of models**
+before it transcribes; ARC says nothing while it does (the job is only
+`IN_PROGRESS`). The node waits up to 15 minutes for a diary's job
+(`EM_STRATIFIELD_ARC_OFFLINE_TIMEOUT`, default 900 s), and the page counts the
+seconds and, after ten, says why: «The first diary on this node prepares the
+model (about 3.5 GB, downloaded once): it can take a few minutes. The page is
+not stuck.» A usual diary, once the model is there, takes about as long as its
+audio (24 s for 27 s, 28 December).
+
 On the Mac, the expected setup is therefore **real streaming, fake offline**:
 `EM_STRATIFIELD_ARC_STREAM_MOCK` unset (or `0`) with the real engine's address,
 `EM_STRATIFIELD_ARC_OFFLINE_MOCK=1` with the fake's. The page says in orange

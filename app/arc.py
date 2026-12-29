@@ -52,9 +52,16 @@ Configuration (all optional, none on by default — a node with no engine says s
     EM_STRATIFIELD_ARC_TOKEN          the streaming engine's token (its
                                       SERVER_TOKEN). A secret of the node: it
                                       never reaches the phone.
-    EM_STRATIFIELD_ARC_COMMAND_MODE   rec (default) | stream | both
+    EM_STRATIFIELD_ARC_COMMAND_MODE   rec (default) | stream | both. By the
+                                      node's class: `rec` on a CPU (class A),
+                                      `both` on a GPU (class C). Not chosen by
+                                      the node itself: ARC does not say whether
+                                      its engine runs on a CPU or a GPU.
     EM_STRATIFIELD_ARC_OFFLINE_URL    http://…:5011        the offline engine
                                       (the fake: http://…/transcribe)
+    EM_STRATIFIELD_ARC_OFFLINE_TIMEOUT seconds the node waits for one diary's
+                                      job (default 900). The FIRST job on a new
+                                      engine downloads ~3.5 GB of models first.
     EM_STRATIFIELD_ARC_ENGINE         the engine's id on the NODE's list of models
                                       (role `transcription`) — what `source.engine`
                                       carries. Default: what the engine says it is.
@@ -97,6 +104,12 @@ DEFAULT_LANGUAGE = "it"
 #: How a command is heard (see the module's docstring for the measures).
 COMMAND_MODES = ("rec", "stream", "both")
 DEFAULT_COMMAND_MODE = "rec"
+
+#: How long the node waits for one diary's offline job. Not 2 minutes: the
+#: first job on a new engine downloads ~3.5 GB of models before it transcribes
+#: (T7.3, 29 December 2026), and ARC says nothing while it does — the job is
+#: just IN_PROGRESS. 15 minutes covers that download on a home line.
+DEFAULT_OFFLINE_TIMEOUT = 900.0
 
 #: 100 ms of 16 kHz mono PCM16: the piece USAGE.md §2.3 sends.
 PIECE = 3200
@@ -537,7 +550,7 @@ class ArcOffline:
     name = "arc-offline"
 
     def __init__(self, url: str, *, engine: str = "", mock: bool = False,
-                 timeout: float = 120.0, poll: float = 2.0,
+                 timeout: float = DEFAULT_OFFLINE_TIMEOUT, poll: float = 2.0,
                  post: Optional[Callable[[str, Dict[str, Any], float], Any]] = None,
                  http: Optional[Callable[..., Any]] = None,
                  sleep: Callable[[float], None] = time.sleep) -> None:
@@ -732,5 +745,13 @@ def offline_from_env(environ: Optional[Dict[str, str]] = None) -> Optional[ArcOf
     url = stratifield("ARC_OFFLINE_URL", env)
     if not url:
         return None
+    said = (stratifield("ARC_OFFLINE_TIMEOUT", env) or "").strip()
+    try:
+        timeout = float(said) if said else DEFAULT_OFFLINE_TIMEOUT
+    except ValueError:
+        raise ValueError(f"EM_STRATIFIELD_ARC_OFFLINE_TIMEOUT: {said!r} is not a "
+                         f"number of seconds") from None
+    if timeout <= 0:
+        raise ValueError("EM_STRATIFIELD_ARC_OFFLINE_TIMEOUT must be more than 0")
     return ArcOffline(url, engine=stratifield("ARC_ENGINE", env) or "",
-                      mock=_mocked("OFFLINE", env))
+                      mock=_mocked("OFFLINE", env), timeout=timeout)

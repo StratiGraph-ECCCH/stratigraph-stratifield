@@ -631,6 +631,43 @@ export function mount({ host } = {}) {
     paint();
   }
 
+  // ── the wait for the offline engine ────────────────────────────────────
+  // The first diary on a new node makes ARC download ~3.5 GB of models before
+  // it transcribes, and ARC says nothing meanwhile (the job is only
+  // IN_PROGRESS). So the page counts the seconds from the start, and after
+  // FIRST_MODEL_AFTER it says why it may take minutes, instead of looking stuck.
+  const FIRST_MODEL_AFTER = 10;   // seconds; a usual diary is done in ~25 s
+  let waiter = null;
+
+  function waitLine() {
+    const secs = Math.floor((Date.now() - (s.d.since || Date.now())) / 1000);
+    const line = $("voce-wait");
+    if (!line) return;
+    line.querySelector(".voce-wait-clock").textContent = t("d.waited", { s: secs });
+    line.querySelector(".voce-first-model").hidden = secs < FIRST_MODEL_AFTER;
+  }
+
+  function startWaiting() {
+    s.d.since = Date.now();
+    clearInterval(waiter);
+    waiter = setInterval(waitLine, 1000);
+  }
+
+  function stopWaiting() {
+    clearInterval(waiter);
+    waiter = null;
+    s.d.since = 0;
+  }
+
+  function waitBox() {
+    const box = el("div", { class: "hint voce-wait", id: "voce-wait", role: "status",
+                            "aria-live": "polite" },
+      el("span", { class: "voce-wait-clock", text: t("d.waited", { s: 0 }) }),
+      el("p", { class: "voce-first-model", hidden: true, text: t("d.first_model") }));
+    setTimeout(waitLine, 0);
+    return box;
+  }
+
   async function sendAndTranscribe() {
     const item = s.d.item;
     if (!item) return;
@@ -645,9 +682,10 @@ export function mount({ host } = {}) {
       const told = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(told.detail || `HTTP ${res.status}`);
       s.d.ref = told.ref;
-      s.d.phase = "transcribing"; paint();
+      s.d.phase = "transcribing"; startWaiting(); paint();
       const tr = await json(`/v1/diario/${encodeURIComponent(s.d.ref)}/trascrivi`,
-                            { language: language(), mock_text: s.d.mock || "" });
+                            { language: language(), mock_text: s.d.mock || "" })
+        .finally(stopWaiting);
       s.d.text = tr.text || ""; s.d.segments = tr.segments || [];
       s.d.version = tr.version || 1; s.d.engine = tr.engine || "";
       s.d.previous = s.d.text;
@@ -776,6 +814,7 @@ export function mount({ host } = {}) {
                               text: d.phase === "sending" ? t("d.sending")
                                 : d.phase === "transcribing" ? t("d.transcribing") : t("d.send"),
                               onclick: () => void sendAndTranscribe() }));
+      if (d.phase === "transcribing") out.push(waitBox());
     } else if (d.phase === "draft" || d.phase === "revised") {
       const card = el("div", { class: "voce-card", id: "voce-transcript" },
         el("div", { class: "voce-ready", text: t("d.ready") }),
@@ -850,10 +889,11 @@ export function mount({ host } = {}) {
       out.push(el("p", { class: "hint", text: t("d.no_offline") }));
       out.push(el("button", { type: "button", class: "primary voce-big", id: "voce-send",
                               text: t("d.send"), onclick: async () => {
-                                d.phase = "transcribing"; paint();
+                                d.phase = "transcribing"; startWaiting(); paint();
                                 try {
                                   const tr = await json(`/v1/diario/${encodeURIComponent(d.ref)}/trascrivi`,
-                                                        { language: language(), mock_text: d.mock || "" });
+                                                        { language: language(), mock_text: d.mock || "" })
+                                    .finally(stopWaiting);
                                   Object.assign(d, { text: tr.text, segments: tr.segments || [],
                                                      version: tr.version, engine: tr.engine,
                                                      previous: tr.text, phase: "draft" });
