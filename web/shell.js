@@ -92,6 +92,9 @@ const state = {
   loaded: new Set(),
   authored: {},
   validated: new Set(),
+  // il motivo scritto accanto al valore di una casella (MICRO-LOS1), come il
+  // nodo l'ha riletto: `{campo: [testo]}`
+  reasons: {},
   model: "",
   us: "",
   create: true,
@@ -594,6 +597,7 @@ async function openScheda(id, su = null, lang = null) {
       state.values = {};
       state.loaded = new Set();
       state.authored = {};
+      state.reasons = {};
       state.validated = new Set();
       state.us = "";
       state.model = "";
@@ -705,6 +709,7 @@ async function refill(def, us, lens = false, node = "", record = "") {
   state.unitInfo = null;
   state.values = {};
   state.authored = {};
+  state.reasons = {};
   state.validated = new Set();
   state.loaded = new Set();
   state.records = null;
@@ -740,6 +745,7 @@ async function refill(def, us, lens = false, node = "", record = "") {
     if (who === "ai") state.authored[key] = "ai";
   }
   for (const key of read.validated || []) state.validated.add(key);
+  state.reasons = read.reasons || {};
   state.unitId = read.node_id || "";
   if (state.byId) {
     // IL NOME si mostra, IL NUMERO resta il numero: vuoto se l'unità non ne
@@ -1589,6 +1595,7 @@ function clearScheda() {
   state.values = {};
   state.loaded = new Set();
   state.authored = {};
+  state.reasons = {};
   state.validated = new Set();
   state.step = 0;
   if (state.def) draw();

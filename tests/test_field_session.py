@@ -27,6 +27,7 @@ from app.intent import extract_us, understand                  # noqa: E402
 from app.speech import PassthroughSTT, WhisperSTT, stt_from_env  # noqa: E402
 from app.tools import build_registry                           # noqa: E402
 from app.writer import LocalWriter                             # noqa: E402
+from app.tools import act_of  # noqa: E402
 
 ORCID = "0000-0002-1825-0097"
 
@@ -140,7 +141,8 @@ def test_the_act_itself_is_recorded_as_a_DTC_process(node):
     process = result.delta.process
     assert process["node_type"] == "dtc_process"
     assert process["data"]["created_by"] == ORCID
-    assert process["data"]["tool"] == "create_su"
+    assert process["data"]["software"] == [{"name": "create_su"}]
+    assert "tool" not in process["data"]
     assert process["data"]["source"] == "stratigraph-chatbot"
     # …and it landed in the graph, not only in the answer
     assert writer.has_node(process["id"])
@@ -367,7 +369,7 @@ def test_the_enrichment_did_not_cost_the_attribution(node):
                      description="d", interpretation="i", extra={"x": "1"})
     assert result.delta.author == ORCID
     assert _unit(writer)["data"]["created_by"] == ORCID
-    assert result.delta.process["data"]["tool"] == "create_su"
+    assert act_of(result.delta.process["data"]) == "create_su"
 
 
 def test_the_new_slots_are_DECLARED_not_only_honoured(node):

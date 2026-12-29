@@ -437,6 +437,21 @@ export function writeValue(state, fieldId, value) {
  *  perché i widget lo chiedono e non devono conoscere il nome di quel campo. */
 export const unitNumber = (state) => String((state && state.us) || "").trim();
 
+/* ── il motivo accanto al valore (s3Dgraphy dev253, MICRO-LOS1) ──────────────
+ *
+ * Una proprietà scritta altrove può dire perché ha quel valore: «1400 — Data
+ * messa d'ufficio: da ricontrollare.». La casella mostra il valore; il motivo
+ * resta sotto, visibile, e salvare non lo toglie (il nodo lo riattacca al
+ * valore nuovo, `app/operazioni.py` `keep_reason`). `null` se non ce n'è. */
+export function reasonLine(field, state) {
+  const said = ((state && state.reasons) || {})[field.id];
+  if (!Array.isArray(said) || !said.length) return null;
+  const text = said.join(" · ");
+  return el("p", { class: "help reason", "data-reason": field.id,
+                   text: SG().t ? SG().t("scheda.reason", { text })
+                                : `Written beside the value: ${text}` });
+}
+
 /* ── una casella ───────────────────────────────────────────────────────────── */
 
 function boxFor(field, state) {
@@ -462,6 +477,8 @@ function boxFor(field, state) {
     host.sgRedraw = mountWidget(host, field, state, { big: state.mode === "phone" });
     box.append(host);
     if (field.help) box.append(el("p", { class: "help", text: field.help }));
+    const reasonS = reasonLine(field, state);
+    if (reasonS) box.append(reasonS);
     const strip = el("div", { class: "authored" });
     const said = el("span", {});
     const button = el("button", { class: "validate", type: "button",
@@ -514,6 +531,8 @@ function boxFor(field, state) {
   }
 
   if (field.help) box.append(el("p", { class: "help", text: field.help }));
+  const reason = reasonLine(field, state);
+  if (reason) box.append(reason);
   if (field.vocabulary) {
     box.append(el("p", { class: "help" },
       el("span", { class: "voc", text: field.vocabulary })));

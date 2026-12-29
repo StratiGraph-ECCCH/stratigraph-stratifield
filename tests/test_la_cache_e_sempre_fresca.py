@@ -143,11 +143,21 @@ def _until(page, predicate, arg=None, timeout=10.0):
     Non `wait_for_function`: misurato qui, con un predicato che restituisce una
     Promise tornava subito — la Promise è «vera» — e il test leggeva mentre la
     cache vecchia c'era ancora, cioè misurava la corsa e non il worker.
+
+    Una NAVIGAZIONE in corso non è un no (29 dic 2026): il giro della firma
+    passa dal realm e torna, e una valutazione caduta in mezzo («Execution
+    context was destroyed») si ripete invece di far cadere il test. Misurato:
+    nella suite intera contro la dev253 è caduta due volte su tre.
     """
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        if page.evaluate(predicate, arg):
-            return
+        try:
+            if page.evaluate(predicate, arg):
+                return
+        except Exception as exc:              # noqa: BLE001 — solo la navigazione
+            if "Execution context was destroyed" not in str(exc) \
+                    and "navigat" not in str(exc).lower():
+                raise
         time.sleep(0.05)
     raise AssertionError(f"mai vero in {timeout}s: {predicate[:60]}")
 

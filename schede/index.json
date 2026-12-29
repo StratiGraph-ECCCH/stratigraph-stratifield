@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.95",
-            "connections": "1.6.85",
-            "qualia": "1.6.38",
-            "em_ttl": "1.6.54",
-            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
           }
         }
       },
@@ -93,9 +93,26 @@
             "em_ttl": "1.6.54",
             "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
+        },
+        "1.0.2": {
+          "path": "em-campione-2026/1.0.2.json",
+          "digest": "sha256:cc79c7a2f27bf5af76951c30bacba542a40b49dce8aae9f6d564e8b8c6d1366f",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "CAMPIONE",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
+          }
         }
       },
-      "latest": "1.0.1"
+      "latest": "1.0.2"
     },
     "em-reperto-campo-2026": {
       "versions": {
@@ -149,9 +166,26 @@
             "em_ttl": "1.6.54",
             "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
+        },
+        "1.1.1": {
+          "path": "em-reperto-campo-2026/1.1.1.json",
+          "digest": "sha256:cfd359441851f5863ecb020c901d38b963c6d83d3313334138f477123b186152",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "RA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
+          }
         }
       },
-      "latest": "1.1.0"
+      "latest": "1.1.1"
     },
     "em-sacchetto-campo-2026": {
       "versions": {
@@ -222,9 +256,26 @@
             "em_ttl": "1.6.54",
             "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
+        },
+        "1.2.2": {
+          "path": "em-sacchetto-campo-2026/1.2.2.json",
+          "digest": "sha256:fda518319a9d8a0b4fc14103a7757f80f3aae8391d3ee23e1afad041450338c8",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "TMA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
+          }
         }
       },
-      "latest": "1.2.1"
+      "latest": "1.2.2"
     },
     "es-ue-demo-2026": {
       "versions": {
@@ -289,11 +340,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.95",
-            "connections": "1.6.85",
-            "qualia": "1.6.38",
-            "em_ttl": "1.6.54",
-            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
           }
         }
       },
@@ -311,11 +362,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.95",
-            "connections": "1.6.85",
-            "qualia": "1.6.38",
-            "em_ttl": "1.6.54",
-            "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
           }
         }
       },
@@ -547,9 +598,26 @@
             "em_ttl": "1.6.54",
             "digest": "sha256:f0d3352a5d8a67e19a8df7aeb2768528e53768a6b31c08b65c13ac59be7f087b"
           }
+        },
+        "6.0.2": {
+          "path": "iccd-us-2021/6.0.2.json",
+          "digest": "sha256:4c421d9b649f46aa1699e12c2777ccda17a4bb224d4ad655df441485b29b06a3",
+          "standard": {
+            "authority": "ICCD",
+            "code": "US",
+            "version": "2021",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.110",
+            "connections": "1.6.96",
+            "qualia": "1.6.42",
+            "em_ttl": "1.6.63",
+            "digest": "sha256:7aa7f28f47f547a02a5acdd926b623dd78964de6695ef47a35f8ed58c0e1a009"
+          }
         }
       },
-      "latest": "6.0.1"
+      "latest": "6.0.2"
     }
   }
 }

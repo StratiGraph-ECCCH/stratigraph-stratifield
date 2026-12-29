@@ -38,6 +38,7 @@ from app.intent import extract_relation, understand              # noqa: E402
 from app.tools import (RELATIONS, build_registry, edge_id_for,    # noqa: E402
                        make_create_su, make_relate_su, unit_id_for)
 from app.writer import LocalWriter                               # noqa: E402
+from app.tools import act_of  # noqa: E402
 
 ORCID = "0000-0002-1825-0097"
 
@@ -423,7 +424,7 @@ def test_the_act_records_what_was_said_and_not_only_what_was_written(writer):
 
     d7 = [n for n in graph_of(writer)["nodes"]
           if n.get("node_type") == "dtc_process"
-          and n["data"].get("tool") == "relate_su"]
+          and act_of(n["data"]) == "relate_su"]
     assert len(d7) == 1
     assert "coperta da" in d7[0]["description"]
     assert d7[0]["data"]["created_by"] == ORCID

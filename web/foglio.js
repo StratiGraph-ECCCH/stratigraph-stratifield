@@ -51,7 +51,7 @@
  * si interrogano con node, come `thumbbarPlan`.
  */
 
-import { authorshipOf, datamodelNotice, isFilled, nearWhileWriting, shown as asText,
+import { authorshipOf, datamodelNotice, isFilled, nearWhileWriting, reasonLine, shown as asText,
          writeValue } from "./scheda.js";
 import { isStructured, mountWidget, valueView } from "./widgets.js";
 import { openSection } from "./mappa.js";
@@ -613,6 +613,8 @@ function paintField(insp, field, ctx) {
   }
   if (tags.childElementCount) top.append(tags);
   if (field.help) top.append(el("p", { text: field.help }));
+  const reason = reasonLine(field, state);
+  if (reason) top.append(reason);
   insp.append(top);
 
   if (isStructured(field)) {

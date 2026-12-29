@@ -136,6 +136,46 @@ A room that `api.validate` calls contradictory (from dev252 a cycle in time make
 StratiField does not use the library's validation as a gate. The tests are
 [`tests/test_chiavi_ignote_e_gruppi_di_layout.py`](../tests/test_chiavi_ignote_e_gruppi_di_layout.py).
 
+### The 44 keys, read and written (s3Dgraphy dev253)
+
+s3Dgraphy dev253 (MICRO-PYA8, `s3Dgraphy/docs/data-to-nodes.md`) moves 44 keys
+out of `node.data` into nodes, edges or declared fields. What StratiField does
+about it (E.D., 29 December 2026, evening):
+
+- **it reads `api.load_emjson(doc)`**, which reads a document as it is and
+  converts nothing; it never calls `data_to_nodes.migrate`, nor opens a file
+  with the roads that convert (`load_emjson_file`, `load_container`,
+  `load_container_file`). A room may hold both forms until the server converts
+  it when it opens it (`stratigraph-server/app/room_form.py`);
+- **where it reads one of the 44 keys, it reads the new form first** and the old
+  one only when the new is missing: the program of a DTC step is `software`
+  (a list of `{name, version}`), then `tool` (`app/serie.py` `engine_of`); the
+  act of one of its own D7 is `software[0].name`, then `tool`
+  (`app/tools.py` `act_of`);
+- **what it writes of those keys, it writes only in the new form**: the D7 of
+  every act carries `software: [{"name": <act>}]` and no longer `tool`, the same
+  form `migrate` gives an older D7;
+- **the bag migration writes only the bags' operations**, never the
+  conversion — even if a reading converted, the plan would be the same
+  ([`tests/test_i_sacchetti_senza_la_conversione.py`](../tests/test_i_sacchetti_senza_la_conversione.py));
+- keys StratiField writes that the table does not place — `authorship.<field>`,
+  `scheda_links.<field>`, `written_in.<field>` on a unit, `serie`, `subjects`
+  and `gcps` on a photogrammetry series — stay as they are: no form is invented
+  here. They are questions for s3Dgraphy.
+
+**The value and its reason.** A property keeps its value in `data.value` and
+repeats it in `description`; when the description says why — «1400 — Set by the
+office: to be checked.» — that is the reason of the value, and it stays
+(MICRO-LOS1). The scheda reads its properties from the description and writes
+them back with an `add_node`: now the box shows the value, the reason comes
+back apart (`reasons` in the reread) and the page shows it under the box
+(`web/scheda.js` `reasonLine`), and writing a new value carries the reason
+along («1450 — Set by the office…», `app/operazioni.py` `keep_reason`). Only
+the form the library follows counts as a reason: the value first, a dash (—),
+the reason. A property that carries `data.value` (written by s3Dgraphy) gets
+its new value in both places, each as a field with its own clock
+([`tests/test_il_motivo_accanto_al_valore.py`](../tests/test_il_motivo_accanto_al_valore.py)).
+
 ## What is deliberately not here
 
 The partners' live integrations — ARC's ATRIUM voice sheets (the adapter that

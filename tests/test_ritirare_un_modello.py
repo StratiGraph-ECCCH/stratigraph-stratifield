@@ -32,6 +32,7 @@ from app.foto import MAY_ANY                  # noqa: E402
 from tests.test_field_signature import LOCALES   # noqa: E402
 from tests.test_la_serie_per_la_fotogrammetria import (   # noqa: E402,F401
     ORCID, _chiudi, _deposita, _jpeg, _sha, node)
+from app.tools import act_of                  # noqa: E402
 
 ALTRO = "0000-0001-5109-3700"
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -148,7 +149,7 @@ def test_UN_D7_DI_RITIRO_CITA_IL_D7_DI_RICOSTRUZIONE(node):
     esito = _ritira(registry, fatto.model_id)
     vivi, archi = _vivi(writer)
     d7 = vivi[esito.data["record"]]
-    assert d7["node_type"] == "dtc_process" and d7["data"]["tool"] == "retract_model"
+    assert d7["node_type"] == "dtc_process" and act_of(d7["data"]) == "retract_model"
     assert d7["data"]["created_by"] == ORCID
     fatto_detto = d7["data"]["retracted"]
     assert fatto_detto["model"] == fatto.model_id and fatto_detto["sha256"] == GLB

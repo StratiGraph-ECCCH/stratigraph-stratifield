@@ -29,7 +29,14 @@ dependencies = [
     # `app/scheda.py::measuring_qualia`). With dev22 the measures come out in the
     # card's language, not in the English fallback — measured, report
     # 2026-10-27-NIGHT-il-giro-di-chiusura.
-    "s3dgraphy>=1.6.0.dev247",
+    #
+    # dev253 (29 December 2026): the vendored schede are compiled against its
+    # datamodel (nodes 1.6.110, connections 1.6.96), the three datamodel guards
+    # of the suite compare them with the library that runs, and the 44 keys
+    # that leave `node.data` (MICRO-PYA8) are read in the new form first. The
+    # code still runs on dev247 (the reads fall back to the old form), which is
+    # what the dev stack carried that day; the floor says what is supported.
+    "s3dgraphy>=1.6.0.dev253",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
     # The room's WIRE. `uvicorn[standard]` already pulls this in, and relying on

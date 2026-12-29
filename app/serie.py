@@ -706,6 +706,23 @@ def _engine(tool: Any) -> str:
                     if str(tool.get(k) or "").strip())
 
 
+def engine_of(data: Dict[str, Any]) -> str:
+    """Il programma di un passo della DTC: la forma nuova, poi la vecchia.
+
+    s3Dgraphy dev253 (MICRO-PYA8, `docs/data-to-nodes.md`): il programma di
+    un'acquisizione o di un processo è il campo dichiarato `software`, una
+    lista di `{name, version…}`, e non più `tool`. Una stanza che il server o
+    EMStudio non hanno ancora convertito porta la forma vecchia: si legge
+    quella solo se la nuova manca. È la stessa scelta di
+    `data_to_nodes.software_name`, che però dà il nome senza la versione."""
+    listed = data.get("software")
+    for entry in listed if isinstance(listed, list) else [listed] if listed else []:
+        said = _engine(entry) if isinstance(entry, dict) else str(entry or "").strip()
+        if said:
+            return said
+    return _engine(data.get("tool"))
+
+
 def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """I modelli 3D vivi della sezione, per id, ciascuno con la sua etichetta."""
     from s3dgraphy.crdt import is_removed, live_edges
@@ -737,10 +754,10 @@ def models_of(section: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                 if (pdata.get("technique") == "lidar"
                         or pdata.get("dtc_kind") == "laserscanner"):
                     source = "lidar"
-                engine = engine or str(pdata.get("app") or "") or _engine(pdata.get("tool"))
+                engine = engine or str(pdata.get("app") or "") or engine_of(pdata)
                 units.extend(str(s) for s in pdata.get(SUBJECTS_KEY) or [])
                 continue
-            engine = engine or _engine(pdata.get("tool"))
+            engine = engine or engine_of(pdata)
             for f in edges:
                 acq = nodes.get(str(f.get("target")))
                 if (str(f.get("source")) == str(proc.get("id"))

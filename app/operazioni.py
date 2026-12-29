@@ -1359,6 +1359,29 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
                                   .get(described_by) or {}).get("fallback") or {}
                             _drop_fallback(ctx, drop, unit_id, described_by, fb)
                     node["data"] = {**data, MARK: mark}
+                    value_follows = description_follows = None
+                    if before_node and not described_by:
+                        said = node.get("description")
+                        if (before_node.get("node_type") == "property"
+                                and "value" not in data
+                                and not _is_empty(before_data.get("value"))
+                                and isinstance(said, str) and said.strip()):
+                            # IL VALORE IN DUE POSTI: la scheda lo scrive nella
+                            # descrizione; una proprietà scritta da s3Dgraphy
+                            # (EMStudio) lo tiene anche in `data.value`, e lì la
+                            # libreria lo legge. Riscriverne solo la descrizione
+                            # lascerebbe il valore di prima a chi legge `value`.
+                            node["data"]["value"] = said
+                            if said != before_data.get("value"):
+                                # un campo col suo orologio: un `add_node` che
+                                # fonde non vince su un `data.value` più recente
+                                value_follows = said
+                        # il motivo accanto al valore resta (MICRO-LOS1):
+                        # «1400 — perché» con 1450 diventa «1450 — perché»
+                        node["description"] = keep_reason(before_node, said)
+                        if ((value_follows is not None or reason_of(before_node)[1])
+                                and node["description"] != before_node.get("description")):
+                            description_follows = node["description"]
                     if concept_spec and before_node:
                         # la proprietà c'è già: si cambia CAMPO PER CAMPO, con
                         # l'orologio al millisecondo di `update_field` — un
@@ -1388,6 +1411,12 @@ def _expand(out: Plan, ctx: _Context, op, drop, scheda: Scheda, fid: str,
                         ctx.add_node(merged_node)
                         continue
                     op("add_node", id=minted, node=node)
+                    if value_follows is not None:
+                        op("update_field", node_id=minted, field="data.value",
+                           value=value_follows)
+                    if description_follows is not None:
+                        op("update_field", node_id=minted, field="description",
+                           value=description_follows)
                     if before_node and each and ftype_of(scheda, fid) == "term_list":
                         # il termine di una riga che c'era (7.5YR 4/3 → 5/4):
                         # un campo con il suo orologio, come per la definizione
@@ -1845,6 +1874,9 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
     entries = scheda.recipe.get("fields") or {}
     values: Dict[str, Any] = {}
     silent: Dict[str, str] = {}
+    #: il motivo scritto accanto al valore di una proprietà (MICRO-LOS1): la
+    #: casella mostra il valore, la pagina il motivo, e salvare non lo toglie
+    reasons: Dict[str, List[str]] = {}
 
     def number_of(node: Dict[str, Any]) -> str:
         return number_of_node(node) or str(node.get("name") or node.get("id"))
@@ -2012,6 +2044,11 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
                 data = node.get("data") or {}
                 said = node.get("description")
                 concept_spec = (entry.get("property") or {}).get("concept")
+                head, tail = reason_of(node)
+                if tail and not (entry.get("property") or {}).get("described_by"):
+                    reasons.setdefault(fid, []).append(said)
+                    if ftype not in ("term", "term_list"):
+                        said = head
                 if concept_spec:
                     # il VALORE della proprietà (la descrizione può essere
                     # l'interpretazione) e il termine che la classifica
@@ -2099,6 +2136,8 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
     out = {"unit_id": unit_id, "values": values, "authored_by": authored,
            "validated": validated, "silent": silent,
            "declared": _mark(chosen if chosen is not None else unit) or None}
+    if reasons:
+        out["reasons"] = reasons
     if record_box:
         out["records"] = records
         out["record"] = str(chosen["id"]) if chosen is not None else ""
@@ -2132,8 +2171,9 @@ def _row_of(entry: Dict[str, Any], node: Dict[str, Any]) -> Dict[str, Any]:
         row["qualia"] = data.get("property_type") or node.get("name")
     if mark.get("label"):
         row["label"] = mark["label"]
-    row["value"] = node.get("description") if node.get("description") not in (None, "") \
-        else data.get("value")
+    head, _ = reason_of(node)
+    row["value"] = head or (node.get("description") if node.get("description") not in (None, "")
+                            else data.get("value"))
     if data.get("units"):
         row["unit"] = data["units"]
     for path in row_element_paths(entry):
@@ -2146,6 +2186,62 @@ def _row_of(entry: Dict[str, Any], node: Dict[str, Any]) -> Dict[str, Any]:
 def _natural_key(text: str) -> Tuple[Any, ...]:
     return tuple((0, int(p)) if p.isdigit() else (1, p.casefold())
                  for p in re.split(r"(\d+)", text) if p)
+
+
+# ── la descrizione accanto a un valore (s3Dgraphy dev253, MICRO-LOS1) ───────
+#
+# Una proprietà tiene il valore in `data.value` e lo ripete in `description`.
+# Quando la descrizione dice anche PERCHÉ — «1400 — Data messa d'ufficio: da
+# ricontrollare.» — è il motivo del valore, e resta (`docs/data-to-nodes.md`,
+# «The value and its reason»): se il valore diventa 1450, la descrizione
+# diventa «1450 — Data messa d'ufficio…». La scheda legge le sue proprietà
+# dalla descrizione e le riscrive con un `add_node` che la porta: senza questo
+# la casella avrebbe mostrato il testo intero come valore, e salvare avrebbe
+# cancellato il motivo.
+#
+# Solo la forma che la libreria segue: il valore in testa, una lineetta (—), il
+# motivo. Una descrizione che dice il valore in un'altra grafia («145,30» per
+# 145.3) non è un motivo: è come la scheda l'ha sempre scritta, e resta sua.
+
+#: ciò che separa il valore dal suo motivo (`PropertyNode.REASON_MARK`)
+REASON_MARK = "—"
+
+
+def _value_text(value: Any) -> str:
+    if value is None or isinstance(value, (dict, list)):
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value).strip()
+
+
+def reason_of(node: Optional[Dict[str, Any]]) -> Tuple[str, str]:
+    """`(valore, coda)` di una proprietà la cui descrizione è «valore — motivo»;
+    `("", "")` altrimenti. La coda comincia con la lineetta (« — motivo»):
+    riattaccata a un valore nuovo, ridà la forma della libreria."""
+    node = node or {}
+    if node.get("node_type") not in (None, "property"):
+        return "", ""
+    value = _value_text((node.get("data") or {}).get("value"))
+    text = node.get("description")
+    if not value or not isinstance(text, str) or not text.startswith(value):
+        return "", ""
+    tail = text[len(value):]
+    if not tail.lstrip().startswith(REASON_MARK) or not tail.strip(f" {REASON_MARK}"):
+        return "", ""
+    return value, tail
+
+
+def keep_reason(before: Optional[Dict[str, Any]], description: Any) -> Any:
+    """La descrizione che la scheda scrive per il valore nuovo, col motivo che
+    la proprietà portava (`reason_of`). Senza motivo, o senza valore nuovo,
+    quella della scheda; se la porta già, com'è."""
+    _, tail = reason_of(before)
+    if not tail or not isinstance(description, str) or not description.strip():
+        return description
+    return description if description.endswith(tail) else description.rstrip() + tail
 
 
 def _typed(ftype: str, said: Any) -> Any:

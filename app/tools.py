@@ -382,14 +382,32 @@ def _process_node(kind: str, author: Optional[str], about: str,
         # PROVENANCE DATA written into every D7 in people's graphs and into the
         # room's oplog, not a label of this process. Changing it would split one
         # producer's history in two; it moves, if ever, with the namespace.
+        # L'ATTO NEL CAMPO DICHIARATO (s3Dgraphy dev253, MICRO-PYA8): quello che
+        # fino al 29 dicembre 2026 era `tool: <kind>` è `software`, una lista di
+        # `{name}`, come la tabella di `docs/data-to-nodes.md` dice per il
+        # processo della DTC. È la stessa forma che `data_to_nodes.migrate` dà a
+        # un D7 vecchio quando il server converte la stanza: un atto scritto
+        # oggi e uno convertito si leggono uguali (`act_of`).
         "data": {"created_by": author, "created_at": _now(),
-                 "tool": kind, "source": "stratigraph-chatbot",
+                 "software": [{"name": kind}], "source": "stratigraph-chatbot",
                  # s3Dgraphy dev28 (decision 12): the language a node is born in
                  # travels in the op, decided by its producer. This description is
                  # written by THIS code, in Italian: it is born `it`.
                  "lang": PROCESS_TEXT_LANG,
                  **_model_provenance()},
     }
+
+
+def act_of(data: Dict[str, Any]) -> str:
+    """Il nome dell'atto di un D7 di questo nodo: `software` (la forma della
+    dev253), poi il `tool` di un D7 scritto prima e non ancora convertito."""
+    listed = (data or {}).get("software")
+    for entry in listed if isinstance(listed, list) else []:
+        name = entry.get("name") if isinstance(entry, dict) else entry
+        if name:
+            return str(name)
+    tool = (data or {}).get("tool")
+    return str(tool.get("name") if isinstance(tool, dict) else tool or "")
 
 
 def _model_provenance() -> Dict[str, Any]:

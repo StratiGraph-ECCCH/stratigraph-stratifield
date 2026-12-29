@@ -24,6 +24,7 @@ from app.intent import understand                                # noqa: E402
 from app.tools import (build_registry, make_create_su,            # noqa: E402
                        make_update_su, make_validate_field, unit_id_for)
 from app.writer import LocalWriter                               # noqa: E402
+from app.tools import act_of  # noqa: E402
 
 ORCID = "0000-0002-1825-0097"
 ALTRO = "0000-0001-5109-3700"
@@ -335,6 +336,6 @@ def test_the_act_of_validating_is_recorded(writer):
 
     doc = json.loads(writer.path.read_text(encoding="utf-8"))
     section = next(iter(doc["graphs"].values()))
-    tools = {n["data"].get("tool") for n in section["nodes"]
+    tools = {act_of(n["data"]) for n in section["nodes"]
              if n.get("node_type") == "dtc_process"}
     assert "validate_field" in tools

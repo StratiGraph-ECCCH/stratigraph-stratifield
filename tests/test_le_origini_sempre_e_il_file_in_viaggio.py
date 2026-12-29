@@ -226,7 +226,11 @@ def test_NESSUN_ALTRA_VIA_SCRIVE_UNA_COLLOCAZIONE():
     src = (REPO / "app" / "scansione.py").read_text("utf-8")
     assert "without_origins(run.delta.nodes)" in src
     pin = (REPO / "pyproject.toml").read_text()
-    assert '"s3dgraphy>=1.6.0.dev247"' in pin
+    # la soglia porta ALMENO la dev247 (le funzioni chiamate qui); dal 29 dic
+    # 2026 è la dev253, e una stringa esatta qui sarebbe rossa a ogni rialzo
+    import re
+    floor = re.search(r'"s3dgraphy>=1\.6\.0\.dev(\d+)"', pin)
+    assert floor and int(floor.group(1)) >= 247, floor
 
 
 def test_MESSA_IN_PIANO_NELLE_PAROLE_ITALIANE():

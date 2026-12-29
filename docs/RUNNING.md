@@ -41,9 +41,13 @@ The tests:
 StratiField pins no exact s3Dgraphy of its own. There are three sources, and each
 answers a different question:
 
-- **the floor**, in `pyproject.toml` (`s3dgraphy>=1.6.0.dev247` today): the oldest
-  release this code works with. A laptop install with `-e ../s3Dgraphy` takes the
-  checkout beside this one instead, whatever its version;
+- **the floor**, in `pyproject.toml` (`s3dgraphy>=1.6.0.dev253` since 29 December
+  2026): the oldest release this code is supported on. The vendored schede are
+  compiled against its datamodel, and three guards of the suite compare them with
+  the library that runs. The code still runs on dev247 (it reads the 44 keys of
+  MICRO-PYA8 in the new form and falls back to the old), but on an older library
+  those three guards are red, and say so. A laptop install with `-e ../s3Dgraphy`
+  takes the checkout beside this one instead, whatever its version;
 - **the image's version**, which the `Dockerfile` refuses to guess
   (`S3DGRAPHY_VERSION` has no default): the dev stack passes the anchor
   `x-s3dgraphy-version` of `dev-stack/docker-compose.dev.yml` in

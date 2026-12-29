@@ -36,6 +36,7 @@ from app.contract import invoke                                  # noqa: E402
 from app.tools import (build_registry, make_create_su, make_update_su,  # noqa: E402
                        unit_id_for)
 from app.writer import FieldRefused, LocalWriter, addressable     # noqa: E402
+from app.tools import act_of  # noqa: E402
 
 ORCID = "0000-0002-1825-0097"
 ALTRO = "0000-0001-5109-3700"
@@ -313,12 +314,12 @@ def test_the_act_is_recorded_as_an_update_and_not_as_a_creation(writer):
 
     d7 = [n for n in nodes_of(writer).values()
           if n.get("node_type") == "dtc_process"]
-    tools = {n["data"]["tool"] for n in d7}
+    tools = {act_of(n["data"]) for n in d7}
     assert tools == {"create_su", "update_su"}
 
     # …e il delta del risultato non dichiara nodi, perché non ne ha creati
     assert result.delta.nodes == []
-    assert result.delta.process["data"]["tool"] == "update_su"
+    assert act_of(result.delta.process["data"]) == "update_su"
     assert result.delta.author == ORCID
 
 

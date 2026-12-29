@@ -72,8 +72,13 @@ ROWS = [{"qualia": "finds_count", "value": 12, "find_class": "pottery"},
 
 
 def test_LE_SCHEDE_SERVITE_SONO_QUELLE_DEL_SACCHETTO_NODO():
-    assert S.find(BAG).version == "1.2.1"
-    assert S.find(FIND).version == "1.1.0"
+    # la 1.2 del sacchetto e la 1.1 del reperto, o una loro PATCH: il 29 dic
+    # 2026 la 1.2.2 e la 1.1.1, ricompilate sul datamodel della dev253 con le
+    # stesse caselle e gli stessi valori
+    def minor(version):
+        return tuple(int(x) for x in version.split(".")[:2])
+    assert minor(S.find(BAG).version) == (1, 2) and S.find(BAG).version >= "1.2.1"
+    assert minor(S.find(FIND).version) == (1, 1)
 
 
 def test_IL_SACCHETTO_NASCE_DALL_UNITA_E_PORTA_I_SUOI_CONTEGGI():
