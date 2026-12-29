@@ -1,0 +1,755 @@
+{
+ "what": "The 38 Italian phrasebook commands of the real-voice run of 28 Dec 2026 (ARC rec mode, Apple Silicon CPU): the text as read aloud, the text ARC heard (arc.tidy), and the calls the rules give on the text as read. 36/38 heard texts give the same calls.",
+ "rows": [
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A01",
+   "said": "Crea una nuova unità stratigrafica, numero 2041, nell'Area B, Saggio 4.",
+   "heard": "Crea una nuova unità statigrafica numero 2041 nell'area B, saggio 4.",
+   "expected": [
+    {
+     "tool": "create_unit",
+     "arguments": {
+      "area": "B",
+      "kind": "US",
+      "number": 2041
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A02",
+   "said": "Apri la scheda dell'unità 2041 nell'Area B, Saggio 4.",
+   "heard": "apri la scheda dell'unità 2041 nell'area bisaggio 4",
+   "expected": [
+    {
+     "tool": "open_unit",
+     "arguments": {
+      "area": "B",
+      "unit": "2041"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A04",
+   "said": "Mostrami tutte le unità registrate nell'Area B, Saggio 4.",
+   "heard": "Mostrami tutte le unità registrate nell'area bisaggio 4.",
+   "expected": [
+    {
+     "tool": "query_units",
+     "arguments": {
+      "area": "B"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A06",
+   "said": "Rileggi la descrizione e i rapporti stratigrafici registrati per l'unità 2041.",
+   "heard": "Leggi la descrizione ai rapporti statigrafici registrati per l'Unità 2041.",
+   "expected": [
+    {
+     "tool": "open_unit",
+     "arguments": {
+      "unit": "2041"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A19",
+   "said": "L'unità 2301 copre l'unità 2302 ed è coperta dall'unità 2300.",
+   "heard": "L'unità 2301 copre l'unità 2302 ed è coperta dall'unità 2300.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2302",
+      "relation": "overlies",
+      "unit": "2301"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2300",
+      "relation": "is_overlain_by",
+      "unit": "2301"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A20",
+   "said": "Il taglio 2303 taglia le unità 2301 e 2302.",
+   "heard": "2303 taglia la unità 2301 e 2302.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2301",
+      "relation": "cuts",
+      "unit": "2303"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2302",
+      "relation": "cuts",
+      "unit": "2303"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A21",
+   "said": "L'unità 2304 riempie il taglio 2303 ed è coperta dall'unità 2305.",
+   "heard": "2304 riempie il taglio 2303 ed è coperta dall'unità 2305",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2303",
+      "relation": "fills",
+      "unit": "2304"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2305",
+      "relation": "is_overlain_by",
+      "unit": "2304"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A22",
+   "said": "Il muro 2310 si appoggia al muro 2311; i due muri non sono ammorsati.",
+   "heard": "Muro 2310, si appoggia al muro 2311. I due muri non sono ammorsati.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2311",
+      "relation": "abuts",
+      "unit": "2310"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A23",
+   "said": "Il pavimento 2312 si appoggia al muro 2310 ed è coperto dal deposito di crollo 2313.",
+   "heard": "Il pavimento 2312 si appoggia al muro 2310 ed è coperto dal deposito di crollo 2313.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2310",
+      "relation": "abuts",
+      "unit": "2312"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2313",
+      "relation": "is_overlain_by",
+      "unit": "2312"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A24",
+   "said": "L'unità 2314 potrebbe corrispondere allo stesso deposito dell'unità 2315, oltre il testimone stratigrafico; mantieni questa correlazione come non confermata.",
+   "heard": "L'unità 2314 potrebbe corrispondere allo stesso deposito dell'unità 2315, oltre il testimone statigrafico. Mantieni questa correlazione come non confermata.",
+   "expected": [
+    {
+     "tool": "describe_unit",
+     "arguments": {
+      "unit": "2314"
+     }
+    },
+    {
+     "tool": "describe_unit",
+     "arguments": {
+      "unit": "2315"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A25",
+   "said": "Per l'unità 2401, registra una lunghezza massima di 2,45 m, una larghezza di 1,30 m e uno spessore compreso tra 4 e 7 cm.",
+   "heard": "2401 registra una lunghezza massima di 2,45 metri una larghezza di 1,30 metri ed uno spessore compreso tra 4 e 7 centimetri",
+   "expected": [
+    {
+     "tool": "record_measurement",
+     "arguments": {
+      "quantity": "length",
+      "unit": "2401",
+      "units": "m",
+      "value": 2.45
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A26",
+   "said": "Per l'unità 2402, la quota superiore nel punto P12 è di 42,35 m sul livello del mare e la quota inferiore nello stesso punto è di 42,08 m.",
+   "heard": "mobilità 2402, la quota superiore nel punto P12 è di 42,35 metri sul livello del mare e la quota inferiore nello stesso punto è di 42,08 metri.",
+   "expected": [
+    {
+     "tool": "record_measurement",
+     "arguments": {
+      "quantity": "elevation",
+      "unit": "2402",
+      "units": "m a.s.l.",
+      "value": 42.35
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A29",
+   "said": "Imposta l'orientamento del muro 2405 nord-nord-est/sud-sud-ovest; la sua larghezza è di 0,48 m.",
+   "heard": "imposta l'orientamento del muro 2405 nord nord est sud sud ovest la sua lunghezza è di 0,48 metri",
+   "expected": [
+    {
+     "tool": "record_measurement",
+     "arguments": {
+      "quantity": "width",
+      "unit": "2405",
+      "units": "m",
+      "value": 0.48
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A57",
+   "said": "Elimina il rapporto stratigrafico registrato secondo cui l'unità 2903 copre l'unità 2904; è stato inserito per errore. Conserva entrambe le schede delle unità.",
+   "heard": "Elimina il rapporto stratigrafico registrato secondo cui l'unità 2903 copre l'unità 2904. È stato inserito per errore. Conserva entrambe le schede delle unità.",
+   "expected": [
+    {
+     "tool": "remove_relation",
+     "arguments": {
+      "other": "2904",
+      "relation": "overlies",
+      "unit": "2903"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A58",
+   "said": "Torna all'unità 2905 e annulla l'ultima modifica allo spessore; mantieni tutte le altre modifiche.",
+   "heard": "Torna all'unità 2905 e annulla l'ultima modifica allo spessore. Mantieni tutte le altre modifiche.",
+   "expected": [
+    {
+     "tool": "cancel_last_proposal",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "set": "kit60",
+   "speaker": "IT-A",
+   "id": "A60",
+   "said": "Quali campi obbligatori sono ancora vuoti nell'unità 2906 e sono presenti contraddizioni tra i rapporti stratigrafici registrati?",
+   "heard": "Quali campi obbligatori sono ancora vuoti nell'Unità 2906 e sono presenti contraddizioni tra i rapporti statigrafici registrati?",
+   "expected": [
+    {
+     "tool": "missing_fields",
+     "arguments": {
+      "unit": "2906"
+     }
+    }
+   ]
+  },
+  {
+   "set": "t73",
+   "speaker": "IT-B",
+   "id": "S1",
+   "said": "Crea una nuova unità stratigrafica, numero 1024, nell’Area 3",
+   "heard": "Crea una nuova unità stratigrafica numero 1024 nell'area 3.",
+   "expected": [
+    {
+     "tool": "create_unit",
+     "arguments": {
+      "area": "3",
+      "kind": "US",
+      "number": 1024
+     }
+    }
+   ]
+  },
+  {
+   "set": "t73",
+   "speaker": "IT-B",
+   "id": "S2",
+   "said": "L’US 1024 copre l’US 1031, riempie il taglio 1035 ed è tagliata dall’US 1017.",
+   "heard": "L'US 1024 copre l'US 1031, riempie il taglio 1035 ed è tagliata dall'US 1017.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1031",
+      "relation": "overlies",
+      "unit": "1024"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1035",
+      "relation": "fills",
+      "unit": "1024"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1017",
+      "relation": "is_cut_by",
+      "unit": "1024"
+     }
+    }
+   ]
+  },
+  {
+   "set": "t73",
+   "speaker": "IT-C",
+   "id": "S1A",
+   "said": "Crea una nuova US, numero 1024, nell’Area 3.",
+   "heard": "Crea una nuova US numero 1024 nell'area 3.",
+   "expected": [
+    {
+     "tool": "create_unit",
+     "arguments": {
+      "area": "3",
+      "kind": "US",
+      "number": 1024
+     }
+    }
+   ]
+  },
+  {
+   "set": "t73",
+   "speaker": "IT-C",
+   "id": "S1B",
+   "said": "Crea una nuova US, numero 1024, nell’Area 3.",
+   "heard": "Crea una nuova US numero 1024 nell'area 3.",
+   "expected": [
+    {
+     "tool": "create_unit",
+     "arguments": {
+      "area": "3",
+      "kind": "US",
+      "number": 1024
+     }
+    }
+   ]
+  },
+  {
+   "set": "t73",
+   "speaker": "IT-C",
+   "id": "S2A",
+   "said": "L’Unità 1024 copre 1031, riempie il taglio 1035 ed è tagliata da 1017.",
+   "heard": "L'unità 1024 copre 1031, riempie il taglio 1035 ed è tagliata da 1017.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1031",
+      "relation": "overlies",
+      "unit": "1024"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1035",
+      "relation": "fills",
+      "unit": "1024"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1017",
+      "relation": "is_cut_by",
+      "unit": "1024"
+     }
+    }
+   ]
+  },
+  {
+   "set": "t73",
+   "speaker": "IT-C",
+   "id": "S2B",
+   "said": "L’Unità 1024 copre 1031, riempie il taglio 1035 ed è tagliata da 1017.",
+   "heard": "L'unità 1024 copre 1031, riempie il taglio 1035 ed è tagliata da 1017.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1031",
+      "relation": "overlies",
+      "unit": "1024"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1035",
+      "relation": "fills",
+      "unit": "1024"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "1017",
+      "relation": "is_cut_by",
+      "unit": "1024"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D01",
+   "said": "Crea una nuova unità stratigrafica, numero 2041, nell'Area B, Saggio 4.",
+   "heard": "Crea una nuova unità stratigrafica numero 2041 nell'area B saggio 4.",
+   "expected": [
+    {
+     "tool": "create_unit",
+     "arguments": {
+      "area": "B",
+      "kind": "US",
+      "number": 2041
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D02",
+   "said": "Apri la scheda dell'unità 2041 nell'Area B, Saggio 4.",
+   "heard": "Apri la scheda dell'Unità Stratigrafica 2041 nell'area B, saggio 4.",
+   "expected": [
+    {
+     "tool": "open_unit",
+     "arguments": {
+      "area": "B",
+      "unit": "2041"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D04",
+   "said": "Mostrami tutte le unità registrate nell'Area B, Saggio 4.",
+   "heard": "Mostrami tutte le unità stratigrafiche registrate nell'area B saggio 4.",
+   "expected": [
+    {
+     "tool": "query_units",
+     "arguments": {
+      "area": "B"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D06",
+   "said": "Rileggi la descrizione e i rapporti stratigrafici registrati per l'unità 2041.",
+   "heard": "Rileggi la descrizione e i rapporti stratigrafici registrati per l'unità stratigrafica 2041.",
+   "expected": [
+    {
+     "tool": "open_unit",
+     "arguments": {
+      "unit": "2041"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D20",
+   "said": "L'unità 2301 copre l'unità 2302 ed è coperta dall'unità 2300.",
+   "heard": "L'US 2301 copre l'unità stratigrafica 2302 e a sua volta è coperta dall'unità 2300.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2302",
+      "relation": "overlies",
+      "unit": "2301"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2300",
+      "relation": "is_overlain_by",
+      "unit": "2301"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D21",
+   "said": "Il taglio 2303 taglia le unità 2301 e 2302.",
+   "heard": "L'unità stratigrafica 2303 taglia le unità stratigrafiche 2301 e 2302.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2301",
+      "relation": "cuts",
+      "unit": "2303"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2302",
+      "relation": "cuts",
+      "unit": "2303"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D22",
+   "said": "L'unità 2304 riempie il taglio 2303 ed è coperta dall'unità 2305.",
+   "heard": "L'US 2304 riempie il taglio US 2303 ed è coperta dall'unità stratigrafica 2305.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2303",
+      "relation": "fills",
+      "unit": "2304"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2305",
+      "relation": "is_overlain_by",
+      "unit": "2304"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D23",
+   "said": "Il muro 2310 si appoggia al muro 2311; i due muri non sono ammorsati.",
+   "heard": "L'USM 2310 si appoggia al muro 2311. Le due murature non sono ammorsate tra loro.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2311",
+      "relation": "abuts",
+      "unit": "2310"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D24",
+   "said": "Il pavimento 2312 si appoggia al muro 2310 ed è coperto dal deposito di crollo 2313.",
+   "heard": "Lo strato pavimentale 2312 si appoggia al muro 2310 ed è coperto dal deposito di crollo 2313.",
+   "expected": [
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2310",
+      "relation": "abuts",
+      "unit": "2312"
+     }
+    },
+    {
+     "tool": "add_relation",
+     "arguments": {
+      "other": "2313",
+      "relation": "is_overlain_by",
+      "unit": "2312"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D25",
+   "said": "L'unità 2314 potrebbe corrispondere allo stesso deposito dell'unità 2315, oltre il testimone stratigrafico; mantieni questa correlazione come non confermata.",
+   "heard": "L'unità stratigrafica 2314 potrebbe rappresentare lo stesso deposito dell'unità stratigrafica 2315 oltre il testimone. Mantieni questa correlazione non confermata.",
+   "expected": [
+    {
+     "tool": "describe_unit",
+     "arguments": {
+      "unit": "2314"
+     }
+    },
+    {
+     "tool": "describe_unit",
+     "arguments": {
+      "unit": "2315"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D26",
+   "said": "Per l'unità 2401, registra una lunghezza massima di 2,45 m, una larghezza di 1,30 m e uno spessore compreso tra 4 e 7 cm.",
+   "heard": "Per l'unità stratigrafica 2401 registra una lunghezza massima di 2,45 metri, una larghezza di 1,30 metri e uno spessore compreso tra i 4 e i 7 centimetri.",
+   "expected": [
+    {
+     "tool": "record_measurement",
+     "arguments": {
+      "quantity": "length",
+      "unit": "2401",
+      "units": "m",
+      "value": 2.45
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D27",
+   "said": "Per l'unità 2402, la quota superiore nel punto P12 è di 42,35 m sul livello del mare e la quota inferiore nello stesso punto è di 42,08 m.",
+   "heard": "Per l'US2402 la quota superiore al punto P12 è di 42,35 metri sul livello del mare e la quota di base allo stesso punto è di 42,08 metri.",
+   "expected": [
+    {
+     "tool": "record_measurement",
+     "arguments": {
+      "quantity": "elevation",
+      "unit": "2402",
+      "units": "m a.s.l.",
+      "value": 42.35
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D30",
+   "said": "Imposta l'orientamento del muro 2405 nord-nord-est/sud-sud-ovest; la sua larghezza è di 0,48 m.",
+   "heard": "Imposta l'orientamento del muro 2405 da nord -nordest verso sud -sud -ovest. La sua larghezza è di 0,48 metri.",
+   "expected": [
+    {
+     "tool": "record_measurement",
+     "arguments": {
+      "quantity": "width",
+      "unit": "2405",
+      "units": "m",
+      "value": 0.48
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D58",
+   "said": "Elimina il rapporto stratigrafico registrato secondo cui l'unità 2903 copre l'unità 2904; è stato inserito per errore. Conserva entrambe le schede delle unità.",
+   "heard": "Rimuovi la relazione stratigrafica registrata secondo cui l'unità stratigrafica 2903 copre l'unità stratigrafica 2904. È stata inserita per errore. Mantieni entrambe le US.",
+   "expected": [
+    {
+     "tool": "remove_relation",
+     "arguments": {
+      "other": "2904",
+      "relation": "overlies",
+      "unit": "2903"
+     }
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D59",
+   "said": "Torna all'unità 2905 e annulla l'ultima modifica allo spessore; mantieni tutte le altre modifiche.",
+   "heard": "Torna all'US2905 e annulla l'ultima modifica allo spessore. Mantieni tutte le altre modifiche.",
+   "expected": [
+    {
+     "tool": "cancel_last_proposal",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "set": "kit60-free",
+   "speaker": "IT-D",
+   "id": "D61",
+   "said": "Quali campi obbligatori sono ancora vuoti nell'unità 2906 e sono presenti contraddizioni tra i rapporti stratigrafici registrati?",
+   "heard": "Quali campi obbligatori sono ancora vuoti nell'US 2906 e c'è qualche relazione stratigrafica contraddittoria tra quelle che abbiamo registrato?",
+   "expected": [
+    {
+     "tool": "missing_fields",
+     "arguments": {
+      "unit": "2906"
+     }
+    }
+   ]
+  }
+ ]
+}

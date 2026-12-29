@@ -170,6 +170,86 @@ def _json_in(answer: str) -> Optional[Dict[str, Any]]:
     return found if isinstance(found, dict) else None
 
 
+# ── «understand this command»: here, or on the node ─────────────────────────
+#
+# E.D., 29 December 2026: the step moves to the node (the AI chat builds it
+# there, `POST /v1/phrasebook/understand`, docs/VOICE-ARCHIVE-CONTRACT.md §3).
+# While it moves, two roads with ONE shape: `understand_here` is what the node
+# is asked to answer, and `propose` reads either the same way, so the page
+# does not change.
+
+def understand_here(text: str, *, language: str = "", active: str = "",
+                    area: str = "",
+                    reading: Optional[frasario.Reading] = None) -> Dict[str, Any]:
+    """The rules of `app/frasario.py`, and the switchboard when they stop, in
+    the shape of the node's «understand this command». A model that does not
+    answer leaves `failed` with its sentence (the node would answer an HTTP
+    error)."""
+    reading = reading or frasario.read(text, language=language, active=active,
+                                       area=area)
+    said_by = (reading.phrase or {}).get("tool") or []
+    told: Dict[str, Any] = {
+        "text": text, "language": language, "path": reading.path,
+        "phrase": reading.phrase_id, "score": round(reading.score, 3),
+        "family": reading.family, "why": reading.why, "held": reading.held,
+        "dropped": [], "answered_by": {}, "call_ref": ""}
+    calls = list(reading.calls)
+    if reading.path == "llm":
+        try:
+            asked = model_calls(text, reading, language=language, active=active,
+                                area=area)
+        except nodo.NodeError as exc:
+            told.update(calls=[], failed=str(exc))
+            return told
+        calls = asked["calls"]
+        told.update(answered_by=asked["answered_by"], call_ref=asked["call_ref"],
+                    dropped=asked["dropped"])
+    # UNA FRASE SI CITA SOLO SE HA FATTO IL LAVORO: la frase più vicina entra in
+    # `source.phrase` quando il suo strumento è quello della chiamata. Un
+    # rapporto letto dalle parole del rapporto, o una nota incerta, non devono
+    # il loro strumento a quella frase.
+    told["calls"] = [{"tool": c["tool"], "arguments": dict(c.get("arguments") or {}),
+                      "by_phrase": c["tool"] in said_by,
+                      "uncertain": bool(c.get("uncertain")),
+                      "from_active": bool(c.get("from_active"))} for c in calls]
+    return told
+
+
+#: the path of the step when the card does not name it but the tests force it
+UNDERSTAND_PATH = "/v1/phrasebook/understand"
+
+
+def understand(text: str, *, language: str = "", active: str = "",
+               area: str = "") -> Dict[str, Any]:
+    """The road `EM_STRATIFIELD_INTERPRETER` says. `auto`: the node when its
+    card announces the step, and here when it does not or when the step fails
+    (said in the log); `node`: the node only, no fallback; `local`: here."""
+    from . import carta
+
+    road = carta.interpreter_road()
+    if road != "local":
+        try:
+            server, _bearer, _room = nodo.where()
+        except nodo.NodeError:
+            if road == "node":
+                raise
+            server = ""
+        path = ((carta.voice(server).understand if server else "")
+                or (UNDERSTAND_PATH if road == "node" else ""))
+        if path:
+            try:
+                told = nodo.understand(path, text, language=language,
+                                       active=active, area=area)
+                return {**told, "interpreter": "node"}
+            except nodo.NodeError as exc:
+                if road == "node":
+                    raise
+                log.warning("the node's «understand» failed (%s): the command "
+                            "is read here", exc)
+    return {**understand_here(text, language=language, active=active, area=area),
+            "interpreter": "local"}
+
+
 # ── the proposal ─────────────────────────────────────────────────────────────
 
 def propose(text: str, *, language: str = "", active: str = "", area: str = "",
@@ -177,9 +257,9 @@ def propose(text: str, *, language: str = "", active: str = "", area: str = "",
             reading: Optional[frasario.Reading] = None) -> Dict[str, Any]:
     """A CONFIRMED text → proposals on the node, each with its readback.
 
-    `{text, path, phrase, why, proposals: [{id, tool, readback, risk,
-    uncertain, arguments}], answers: [...], refused: [...], held: [...],
-    answered_by, call_ref}`. Never writes.
+    `{text, path, phrase, why, interpreter, proposals: [{id, tool, readback,
+    risk, uncertain, arguments}], answers: [...], refused: [...], held: [...],
+    answered_by, call_ref}`. Never writes. `reading` (the diary) reads here.
     """
     text = (text or "").strip()
     out: Dict[str, Any] = {"text": text, "language": language, "proposals": [],
@@ -188,66 +268,67 @@ def propose(text: str, *, language: str = "", active: str = "", area: str = "",
     if not text:
         out["why"] = "empty"
         return out
-    reading = reading or frasario.read(text, language=language, active=active,
-                                       area=area)
-    out.update(path=reading.path, phrase=reading.phrase_id, why=reading.why,
-               family=reading.family, held=reading.held)
-    calls = list(reading.calls)
-    if reading.path == "llm":
-        try:
-            asked = model_calls(text, reading, language=language, active=active,
-                                area=area)
-        except nodo.NodeError as exc:
-            out["refused"].append({"tool": "", "message": str(exc)})
-            return out
-        calls = asked["calls"]
-        out.update(answered_by=asked["answered_by"], call_ref=asked["call_ref"])
-        if asked["dropped"]:
-            out["refused"].append({"tool": ", ".join(asked["dropped"]),
-                                   "message": "outside the closed list of tools"})
+    if reading is not None:
+        told = {**understand_here(text, language=language, active=active,
+                                  area=area, reading=reading),
+                "interpreter": "local"}
+    else:
+        told = understand(text, language=language, active=active, area=area)
+    path = str(told.get("path") or "rules")
+    phrase = str(told.get("phrase") or "")
+    out.update(path=path, phrase=phrase, why=str(told.get("why") or ""),
+               family=str(told.get("family") or ""),
+               held=list(told.get("held") or []),
+               interpreter=told.get("interpreter", "local"))
+    if told.get("failed"):
+        out["refused"].append({"tool": "", "message": str(told["failed"])})
+        return out
+    out.update(answered_by=dict(told.get("answered_by") or {}),
+               call_ref=str(told.get("call_ref") or ""))
+    if told.get("dropped"):
+        out["refused"].append({"tool": ", ".join(map(str, told["dropped"])),
+                               "message": "outside the closed list of tools"})
     room = nodo.room()
     tools = frasario.tools()
-    for call in calls:
-        name = call["tool"]
-        args = dict(call["arguments"])
+    for call in told.get("calls") or []:
+        if not isinstance(call, dict) or not call.get("tool"):
+            continue
+        name = str(call["tool"])
+        given = dict(call.get("arguments") or {})
+        args = dict(given)
         args["room"] = room
         if language:
             args["lang"] = language.split("-")[0]
         risk = (tools.get(name) or {}).get("risk", "normal")
         if risk != "read":
-            # UNA FRASE SI CITA SOLO SE HA FATTO IL LAVORO: la frase più vicina
-            # entra in `source.phrase` quando il suo strumento è quello della
-            # chiamata. Un rapporto letto dalle parole del rapporto, o una nota
-            # incerta, non devono il loro strumento a quella frase.
-            said_by = (reading.phrase or {}).get("tool") or []
-            src = source_of(source, path=reading.path,
-                            phrase=reading.phrase_id if name in said_by else "")
+            src = source_of(source, path=path,
+                            phrase=phrase if call.get("by_phrase") else "")
             if src:
                 args["source"] = src
-            if reading.path == "llm" and out["answered_by"].get("id"):
+            if path == "llm" and out["answered_by"].get("id"):
                 args["model"] = str(out["answered_by"]["id"])
             if call.get("uncertain"):
                 args["note"] = "uncertain: kept as a note, not as a relation"
         try:
-            told = nodo.mcp_tool(name, args)
+            node_told = nodo.mcp_tool(name, args)
         except nodo.NodeError as exc:
-            out["refused"].append({"tool": name, "arguments": call["arguments"],
+            out["refused"].append({"tool": name, "arguments": given,
                                    "message": str(exc)})
             continue
-        if told.get("proposed"):
+        if node_told.get("proposed"):
             out["proposals"].append({
-                "id": str(told["proposed"]), "tool": name,
-                "readback": _readback(told, language),
-                "risk": str(told.get("risk") or risk),
+                "id": str(node_told["proposed"]), "tool": name,
+                "readback": _readback(node_told, language),
+                "risk": str(node_told.get("risk") or risk),
                 "uncertain": bool(call.get("uncertain")),
                 "from_active": bool(call.get("from_active")),
-                "arguments": call["arguments"],
-                **({"overwrites": told["overwrites"]} if told.get("overwrites") else {}),
-                **({"before": told["before"]} if told.get("before") else {})})
+                "arguments": given,
+                **({"overwrites": node_told["overwrites"]} if node_told.get("overwrites") else {}),
+                **({"before": node_told["before"]} if node_told.get("before") else {})})
         else:
-            out["answers"].append({"tool": name, "arguments": call["arguments"],
-                                   "readback": _readback(told, language),
-                                   "data": told})
+            out["answers"].append({"tool": name, "arguments": given,
+                                   "readback": _readback(node_told, language),
+                                   "data": node_told})
     return out
 
 

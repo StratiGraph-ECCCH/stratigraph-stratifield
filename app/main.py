@@ -63,7 +63,7 @@ from .intent import (accept_external as _accept_external, asking_as,
                      intent_model_from_env, last_call)
 from .speech import describe as stt_describe
 from .speech import stt_from_env, voice_from_env, describe_voice
-from . import frasario, nodo, voce
+from . import carta, frasario, nodo, voce
 from .tools import build_registry, is_recording, make_deposit_dictation
 from .scrivani import NotTrusted, Scrivani
 from .writer import AccessRefused, LocalWriter, RoomRefused, RoomWriter
@@ -219,6 +219,9 @@ STT = stt_from_env()
 #: I DUE MOTORI DI ARC (18 dicembre 2026): `None` dove il nodo non li nomina.
 #: Mai un sostituto silenzioso: senza streaming la pagina offre di scrivere.
 STREAMING, OFFLINE = voice_from_env()
+#: who reads a confirmed command (`EM_STRATIFIELD_INTERPRETER`): a wrong value
+#: stops the start, as a wrong command mode does
+INTERPRETER = carta.interpreter_road()
 
 #: LO STORE CHE I TOOL VEDONO. Se questo nodo ha una dispensa è quella, e non
 #: il bucket S3: `Spool` implementa lo stesso `AssetStore`, quindi nessun tool sa la
@@ -1722,16 +1725,40 @@ async def voce_ascolto(socket: WebSocket) -> None:
     server = (first.get("server") or _node_server() or "").rstrip("/")
     room = str(first.get("room") or "")
     bearer = str(first.get("token") or "")
+    # LA CARTA DEL NODO (29 dicembre 2026): il modo `auto` legge la classe, e
+    # l'archivio annunciato decide se l'audio del comando si trattiene. Letta
+    # solo quando serve, fuori dal ciclo dell'evento: è un giro di rete.
+    mode = ""
+    held = None
+    wants_keep = bool(first.get("keep")) and bool(room)
+    if server and (getattr(STREAMING, "mode", "") == "auto" or wants_keep):
+        told = await loop.run_in_executor(None, carta.voice, server)
+        if getattr(STREAMING, "mode", "") == "auto":
+            mode = carta.mode_for(told)
+        if wants_keep and told.keeps:
+            # TRATTENUTO IN MEMORIA, mai su disco: va all'archivio del nodo con
+            # l'esito (`POST /v1/voce/archivio`), o sparisce dopo 15 minuti
+            ref, held = carta.hold(
+                who=who or "", server=server, room=room,
+                rate=16000 if not STREAMING.mock else rate,
+                channels=1 if not STREAMING.mock else channels,
+                language=language)
+            await socket.send_json({"type": "keeping", "ref": ref})
 
     def run() -> None:
         try:
             audio = iter(chunks.get, None)
             if not STREAMING.mock:
                 audio = to_target(audio, rate, channels)
-            for heard in STREAMING.listen(language, audio, mock_text=mock_text):
+            if held is not None:
+                audio = _kept_as_heard(audio, held)
+            for heard in STREAMING.listen(language, audio, mock_text=mock_text,
+                                          **({"mode": mode} if mode else {})):
                 asyncio.run_coroutine_threadsafe(
                     socket.send_json(heard.as_dict()), loop).result(10)
                 if heard.final:
+                    if held is not None:
+                        held.engine = heard.engine or getattr(STREAMING, "engine", "")
                     break
         except Exception as exc:                   # noqa: BLE001
             asyncio.run_coroutine_threadsafe(socket.send_json(
@@ -1777,6 +1804,121 @@ async def voce_ascolto(socket: WebSocket) -> None:
             await socket.close()
         except Exception:                          # noqa: BLE001
             pass
+
+
+def _kept_as_heard(audio, held: "carta.Held"):
+    """The audio the engine hears, copied into `held` as it passes."""
+    for piece in audio:
+        if piece:
+            held.pcm.append(bytes(piece))
+            held.seconds += len(piece) / float(2 * held.channels * held.rate)
+        yield piece
+
+
+# ── LA CARTA DELLA VOCE, IL CONSENSO, L'ARCHIVIO (29 dicembre 2026) ─────────
+#
+# `docs/VOICE-ARCHIVE-CONTRACT.md`. La carta del nodo dice la classe, se c'è
+# «capisci questo comando», e se l'archivio degli audio è acceso; il consenso
+# di ciascuno sta sul nodo; l'audio di un comando ci va con il suo esito.
+
+
+def _voice_card(request: Request) -> Tuple["Scope", "carta.Voice"]:
+    scope = _scope(request)
+    if not scope.server:
+        raise HTTPException(status_code=409, detail=(
+            "La voce legge la carta di un nodo: scegli prima una stanza."))
+    return scope, carta.voice(str(scope.server))
+
+
+@v1.get("/voce/nodo", tags=["voce"])
+def voce_nodo(request: Request, language: str = "") -> Dict[str, Any]:
+    """Quello che la carta del nodo dice alla voce: classe, modo dei comandi,
+    chi capisce i comandi, l'archivio (col disclaimer del nodo, nella lingua
+    chiesta) e il consenso di chi chiede. Una carta senza `voice` è un nodo di
+    ieri: `archive: null`, e la voce resta com'era."""
+    scope, v = _voice_card(request)
+    road = carta.interpreter_road()
+    out: Dict[str, Any] = {
+        **v.as_dict(),
+        "mode": (carta.mode_for(v) if getattr(STREAMING, "mode", "") == "auto"
+                 else getattr(STREAMING, "mode", "")),
+        "interpreter": ("local" if road == "local" else
+                        "node" if (road == "node" or v.understand) else "local"),
+        "consent": None}
+    if v.keeps:
+        a = v.archive
+        d = a.get("disclaimer") if isinstance(a.get("disclaimer"), dict) else {}
+        out["archive"] = {
+            "on": True, "until": str(a.get("until") or ""),
+            "retention_days": a.get("retention_days"),
+            "disclaimer": {"version": str(d.get("version") or ""),
+                           "text": carta.disclaimer_text(a, language or COMMAND_LANGUAGE),
+                           "url": str(d.get("url") or "")}}
+        try:
+            out["consent"] = carta.consent(v)
+        except nodo.NodeError as exc:
+            # senza il consenso letto non si trattiene niente: la pagina lo sa
+            out["consent"] = {"consent": False, "unknown": True,
+                              "changeable": False, "why": str(exc)}
+    return out
+
+
+class VoceConsenso(BaseModel):
+    consent: bool
+
+
+@v1.put("/voce/consenso", tags=["voce"])
+def voce_consenso(request: Request, body: VoceConsenso = Body(...)) -> Dict[str, Any]:
+    """Dare o togliere il consenso alla conservazione dei propri audio, sul
+    nodo (`/v1/me/voice-consent`, o la rotta che la carta nomina)."""
+    _scope_, v = _voice_card(request)
+    if not v.keeps:
+        raise HTTPException(status_code=409, detail=(
+            "Questo nodo non conserva gli audio: non c'è consenso da dare."))
+    try:
+        return carta.set_consent(v, body.consent)
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
+
+
+class VoceArchivio(BaseModel):
+    """L'esito di un comando, per l'archivio degli audio del nodo."""
+    ref: str
+    outcome: str
+    #: quello che il motore ha sentito, e il testo che la persona ha confermato
+    heard: str = ""
+    text: str = ""
+    phrase: str = ""
+    path: str = ""
+    interpreter: str = ""
+    proposals: List[str] = Field(default_factory=list)
+
+
+@v1.post("/voce/archivio", tags=["voce"])
+def voce_archivio(request: Request, body: VoceArchivio = Body(...)) -> Dict[str, Any]:
+    """L'AUDIO DI UN COMANDO ALL'ARCHIVIO DEL NODO, con il suo esito
+    (confermato, corretto, annullato). Solo un audio trattenuto da
+    `WS /v1/voce/ascolto` per questa persona, una volta sola; il nodo
+    ricontrolla il consenso. Niente pantry, niente grafo, niente disco."""
+    scope = _voice_scope(request)
+    outcome = (body.outcome or "").strip().lower()
+    if outcome not in carta.OUTCOMES:
+        raise HTTPException(status_code=400, detail=(
+            "outcome: " + " | ".join(carta.OUTCOMES)))
+    held = carta.take(body.ref, scope.who or "")
+    if held is None:
+        return {"ok": True, "kept": False, "why": "nothing held under this ref"}
+    v = carta.voice(held.server)
+    if not v.keeps:
+        return {"ok": True, "kept": False, "why": "the node's archive is off"}
+    meta = {"heard": body.heard, "text": body.text or body.heard,
+            "phrase": body.phrase, "path": body.path, "outcome": outcome,
+            "proposals": [str(p) for p in body.proposals][:32],
+            **({"interpreter": body.interpreter} if body.interpreter else {})}
+    try:
+        return carta.file_command(held, v, meta)
+    except nodo.NodeError as exc:
+        raise _node_refused(exc) from None
 
 
 @v1.post("/voce/registrazione", tags=["voce"])

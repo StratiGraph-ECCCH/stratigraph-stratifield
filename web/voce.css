@@ -176,3 +176,16 @@ body[data-voce="on"] #work > #hint,
 body[data-voce="on"] #work > #commands-in,
 body[data-voce="on"] #work > #said,
 body[data-voce="on"] #work > #examples { display: none; }
+
+/* L'archivio degli audio del nodo (29 dicembre 2026): un segno discreto, le
+ * impostazioni della voce, e il disclaimer del nodo al primo uso. */
+.voce-kept {
+  margin: 0; font-size: var(--sg-text-sm); color: var(--sg-text-muted, inherit);
+  opacity: .8;
+}
+.voce-kept::before { content: "● "; color: var(--sg-accent); }
+.voce-settings { font-size: var(--sg-text-sm); }
+.voce-settings summary { cursor: pointer; }
+.voce-settings label { display: flex; gap: var(--sg-space-2); align-items: flex-start;
+  margin: var(--sg-space-2) 0; }
+.voce-disclaimer-text { white-space: pre-wrap; max-height: 50vh; overflow: auto; }

@@ -2,10 +2,10 @@
 (MICRO, 29 dicembre 2026, T7.3).
 
 1. The command mode depends on the node's class: `rec` on a CPU (class A),
-   `both` on a GPU (class C). Written in the guide with the measures. No
-   `auto`: ARC does not say anywhere whether its engine runs on a CPU or a GPU
-   (the streaming `/health` answers only "ok"; the offline backend has no
-   `/health`), and the node does not guess from timings.
+   `both` on a GPU (class C). Written in the guide with the measures. ARC
+   does not say anywhere whether its engine runs on a CPU or a GPU, and the
+   node does not guess from timings; `auto` came in the afternoon, from the
+   StratiGraph node's card.
 2. The first diary on a new node makes ARC download ~3.5 GB of models before
    it transcribes. The node waits long enough for that (15 minutes, not 2),
    and the page says why it may take minutes instead of looking stuck.
@@ -33,12 +33,15 @@ HTML = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
 
 # ── 1 · the mode by the node's class ───────────────────────────────────────
 
-def test_no_auto_mode_because_arc_does_not_say_cpu_or_gpu():
-    assert arc.COMMAND_MODES == ("rec", "stream", "both")
+def test_auto_came_later_from_the_nodes_card_and_a_wrong_mode_is_still_refused():
+    # 29 Dec 2026, afternoon: ARC still does not say CPU or GPU, but the
+    # StratiGraph node's card does (`voice.class`, `voice.gpu`): `auto` reads it
+    # (tests/test_consenso_e_interprete.py). A mode not on the list is refused.
+    assert arc.COMMAND_MODES == ("rec", "stream", "both", "auto")
     assert arc.DEFAULT_COMMAND_MODE == "rec"
-    with pytest.raises(ValueError, match="not one of rec, stream, both"):
+    with pytest.raises(ValueError, match="not one of rec, stream, both, auto"):
         arc.streaming_from_env({"EM_STRATIFIELD_ARC_STREAM_URL": "ws://arc:8020/ws",
-                                "EM_STRATIFIELD_ARC_COMMAND_MODE": "auto"})
+                                "EM_STRATIFIELD_ARC_COMMAND_MODE": "gpu"})
 
 
 @pytest.mark.parametrize("doc", ["VOICE.md", "RUNNING.md"])

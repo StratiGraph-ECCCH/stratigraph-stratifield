@@ -40,6 +40,8 @@ const t = (k, v) => (SG().t ? SG().t(k, v) : k);
 const AREA_KEY = "stratifield:voce.area.v1";
 const MODE_KEY = "stratifield:voce.mode.v1";
 const ACTIVE_KEY = "stratifield:voce.active.v1";
+//: il disclaimer del nodo già mostrato, per nodo e per versione del testo
+const NOTICE_KEY = "stratifield:voce.notice.v1";
 const DB_NAME = "stratifield:voce";
 const DB_STORE = "diari";
 
@@ -62,6 +64,7 @@ function read(key, fallback = "") {
 function keep(key, value) {
   try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* */ }
 }
+const keep_ = keep;
 
 /** mm:ss — il tempo di una registrazione, come nella tavola 3/4. Pura. */
 export function clock(seconds) {
@@ -163,6 +166,12 @@ export function mount({ host } = {}) {
     error: "",
     mockText: "",
     feedback: null,
+    // LA CARTA DELLA VOCE (29 dicembre 2026): classe, interprete, archivio del
+    // nodo e il consenso di chi parla (`GET /v1/voce/nodo`)
+    vc: null,
+    keepRef: "",
+    heard: "",
+    back: "idle",
     // il diario
     d: { phase: "idle", started: 0, seconds: 0, blob: null, url: "", local: null,
          ref: "", version: 0, engine: "", text: "", segments: [], previous: "",
@@ -203,11 +212,111 @@ export function mount({ host } = {}) {
       const res = await fetch(`${SG().node || "."}/health`);
       s.health = await res.json();
     } catch { s.health = s.health || null; }
+    await readCard();
     try {
       const res = await SG().request("/v1/room/places", {});
       if (res.ok) s.places = ((await res.json()).places || []);
     } catch { /* senza rete: l'area si scrive */ }
     paint();
+  }
+
+  // ── l'archivio degli audio del nodo (29 dicembre 2026) ──────────────────
+  // Il disclaimer è il TESTO DEL NODO, mai uno di StratiField; il consenso sta
+  // sul nodo, per persona; l'audio di un comando ci va con il suo esito, e
+  // solo se la carta annuncia l'archivio. Senza archivio: copie volanti.
+
+  async function readCard() {
+    if (!room()) { s.vc = null; return; }
+    try { s.vc = await json(`/v1/voce/nodo?language=${encodeURIComponent(language())}`,
+                            undefined, "GET"); }
+    catch { s.vc = null; }
+  }
+
+  const archive = () => (s.vc && s.vc.archive) || null;
+  const noticeKey = () => `${NOTICE_KEY}:${((SG().where && SG().where()) || {}).server || ""}`;
+  /** Si trattiene solo con l'archivio annunciato e il consenso letto e dato. */
+  const keeps = () => Boolean(archive() && s.vc.consent && s.vc.consent.consent);
+  const noticeSeen = () => {
+    const a = archive();
+    return !a || read(noticeKey(), "") === (a.disclaimer.version || "seen");
+  };
+
+  async function setConsent(given) {
+    try {
+      s.vc.consent = await json("/v1/voce/consenso", { consent: given }, "PUT");
+    } catch (e) { s.error = String(e.message || e); }
+    paint();
+  }
+
+  function showNotice(back) {
+    s.back = back || "idle";
+    s.phase = "notice";
+    paint();
+  }
+
+  async function noticeDone(keep) {
+    const a = archive();
+    keep_(noticeKey(), (a && a.disclaimer.version) || "seen");
+    if (!keep && s.vc.consent && s.vc.consent.consent) await setConsent(false);
+    s.phase = s.back;
+    if (s.back === "listen") { s.phase = "idle"; void startListening(); return; }
+    paint();
+  }
+
+  function noticeView() {
+    const a = archive() || { disclaimer: {} };
+    const d = a.disclaimer || {};
+    const box = el("div", { class: "voce-card voce-disclaimer", id: "voce-disclaimer",
+                            role: "dialog", "aria-labelledby": "voce-disclaimer-title" },
+      el("h3", { id: "voce-disclaimer-title", text: t("v.disclaimer_title") }));
+    if (d.text) box.append(el("div", { class: "voce-disclaimer-text", text: d.text }));
+    if (d.url) box.append(el("p", {}, el("a", { href: d.url, target: "_blank", rel: "noopener",
+                                                 text: t("v.disclaimer_link") })));
+    const changeable = s.vc && s.vc.consent && s.vc.consent.changeable;
+    box.append(el("button", { type: "button", class: "primary voce-big", id: "voce-notice-ok",
+                              text: s.back === "listen" ? t("v.disclaimer_ok") : t("v.disclaimer_back"),
+                              onclick: () => void noticeDone(true) }));
+    if (changeable && s.vc.consent.consent) {
+      box.append(el("button", { type: "button", class: "linkish", id: "voce-notice-no",
+                                text: t("v.disclaimer_no"), onclick: () => void noticeDone(false) }));
+    }
+    return box;
+  }
+
+  function settingsLine() {
+    if (!archive() || s.mode !== "command") return null;
+    const c = (s.vc && s.vc.consent) || {};
+    const box = el("details", { class: "voce-settings", id: "voce-settings" },
+      el("summary", { text: t("v.settings") }));
+    if (c.unknown) box.append(el("p", { class: "hint", text: t("v.consent_unknown") }));
+    else if (!c.changeable) box.append(el("p", { class: "hint", text: t("v.consent_fixed") }));
+    else {
+      box.append(el("label", {},
+        el("input", { type: "checkbox", id: "voce-consent", checked: Boolean(c.consent),
+                      onchange: (e) => void setConsent(e.target.checked) }),
+        el("span", { text: t("v.consent") })));
+    }
+    box.append(el("button", { type: "button", class: "linkish", id: "voce-notice",
+                              text: t("v.notice"), onclick: () => showNotice(s.phase) }));
+    return box;
+  }
+
+  function keptSign() {
+    return s.keepRef ? el("p", { class: "voce-kept", id: "voce-kept", text: t("v.kept") }) : null;
+  }
+
+  /** L'esito di un comando all'archivio del nodo, una volta sola. Un errore
+   *  non tocca il comando: l'audio, se non va, sparisce. */
+  function fileCommand(outcome, proposals = []) {
+    const ref = s.keepRef;
+    if (!ref) return;
+    s.keepRef = "";
+    const told = s.told || {};
+    json("/v1/voce/archivio", { ref, outcome, heard: s.heard, text: s.text,
+                                phrase: told.phrase || "", path: told.path || "",
+                                interpreter: told.interpreter || "",
+                                proposals: proposals.map((p) => p.id) })
+      .catch(() => { /* il comando resta com'era */ });
   }
 
   // ── l'intestazione: stanza, area, Command | Diary ─────────────────────────
@@ -281,6 +390,11 @@ export function mount({ host } = {}) {
 
   async function startListening() {
     if (!room()) { s.error = t("v.no_room"); paint(); return; }
+    fileCommand("cancelled");
+    await readCard();            // the node's card, believed a minute by the node
+    // AL PRIMO USO, IL DISCLAIMER DEL NODO (se la carta annuncia l'archivio)
+    if (!noticeSeen()) { showNotice("listen"); return; }
+    s.heard = "";
     s.error = ""; s.partial = ""; s.final = null; s.told = null; s.outcome = null;
     s.feedback = null; s.source = {};
     s.phase = "listening";
@@ -310,6 +424,7 @@ export function mount({ host } = {}) {
       socket.send(JSON.stringify({ token: SG().token || "", language: language(),
                                    mock_text: s.mockText || "", room: where.room || "",
                                    server: where.server || "",
+                                   keep: keeps(),
                                    audio: pcm ? { encoding: "pcm16", rate: pcm.rate, channels: 1 }
                                               : undefined }));
       while (waiting.length) socket.send(waiting.shift());
@@ -318,7 +433,8 @@ export function mount({ host } = {}) {
     socket.onmessage = (e) => {
       let m = {};
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === "partial") { s.partial = m.text || ""; paintLive(); }
+      if (m.type === "keeping") { s.keepRef = m.ref || ""; paint(); }
+      else if (m.type === "partial") { s.partial = m.text || ""; paintLive(); }
       else if (m.type === "final") {
         s.final = m;
         s.partial = m.text || "";
@@ -388,6 +504,7 @@ export function mount({ host } = {}) {
   function toText() {
     if (s.phase !== "stopping") return;
     s.text = (s.final && s.final.text) || s.partial || "";
+    s.heard = s.text;
     s.source = { transcript_version: "final",
                  engine: (s.final && s.final.engine) || stream().engine || "" };
     s.phase = "text";
@@ -431,6 +548,10 @@ export function mount({ host } = {}) {
     } catch (e) {
       s.outcome = { ok: false, done, error: String(e.message || e) };
     }
+    // L'ESITO: confermato com'era sentito, confermato dopo una correzione, o
+    // niente confermato
+    fileCommand(!done.length ? "cancelled"
+      : (s.text.trim() !== String(s.heard || "").trim() ? "corrected" : "confirmed"), done);
     s.phase = "done";
     s.feedback = { phrase: s.told.phrase || "", path: s.told.path || "", text: s.text,
                    sent: false };
@@ -490,7 +611,8 @@ export function mount({ host } = {}) {
       if (!st.available) out.push(el("p", { class: "hint", text: t("v.no_stream") }));
       out.push(el("button", { type: "button", class: "linkish", id: "voce-write",
                               text: t("v.write"),
-                              onclick: () => { s.text = ""; s.source = {}; s.phase = "text"; paint(); } }));
+                              onclick: () => { fileCommand("cancelled"); s.text = ""; s.heard = "";
+                                               s.source = {}; s.phase = "text"; paint(); } }));
     } else if (s.phase === "listening" || s.phase === "stopping") {
       out.push(el("div", { class: "voce-listening" },
         el("span", { class: "voce-wave", "aria-hidden": "true" },
@@ -498,6 +620,7 @@ export function mount({ host } = {}) {
         el("span", { text: s.phase === "stopping" ? t("v.transcribing") : t("v.listening") })));
       out.push(el("div", { class: "voce-live", id: "voce-live", text: s.partial || "…" }));
       out.push(el("p", { class: "hint voce-provisional", text: t("v.provisional") }));
+      out.push(keptSign());
       out.push(el("button", { type: "button", class: "voce-big voce-stop", id: "voce-stop",
                               disabled: s.phase === "stopping", text: t("v.stop"),
                               onclick: () => stopListening() }));
@@ -512,13 +635,17 @@ export function mount({ host } = {}) {
                               disabled: s.phase === "proposing",
                               text: s.phase === "proposing" ? t("v.proposing") : t("v.confirm_text"),
                               onclick: () => void confirmText() }));
-      out.push(el("button", { type: "button", class: "linkish", text: t("v.again"),
-                              onclick: () => { s.phase = "idle"; paint(); } }));
+      out.push(keptSign());
+      out.push(el("button", { type: "button", class: "linkish", id: "voce-again", text: t("v.again"),
+                              onclick: () => { fileCommand("cancelled"); s.phase = "idle"; paint(); } }));
       out.push(feedbackRow());
     } else if (s.phase === "proposal" || s.phase === "confirming") {
       out.push(proposalView());
+      out.push(keptSign());
     } else if (s.phase === "done") {
       out.push(outcomeView());
+    } else if (s.phase === "notice") {
+      out.push(noticeView());
     }
     return out;
   }
@@ -942,7 +1069,7 @@ export function mount({ host } = {}) {
   function paint() {
     if (!root.isConnected) return;
     const body = s.mode === "diary" ? diaryView() : commandView();
-    const parts = [header(), fakeLine(), activeLine()].filter(Boolean);
+    const parts = [header(), fakeLine(), settingsLine(), activeLine()].filter(Boolean);
     if (s.error && s.mode === "command") parts.push(el("p", { class: "hint voce-refused", text: s.error }));
     root.replaceChildren(...parts, el("div", { class: "voce-body" }, ...body));
     document.body.dataset.voce = "on";

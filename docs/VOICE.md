@@ -82,6 +82,29 @@ by the node (`GET /v1/rooms/{room}/recordings`).
   «read from an address» option has been asked of ARC (draft issue); when it
   comes, the bytes stop passing through StratiField at all.
 
+### The collection phase: the node's voice archive (29 December 2026)
+
+*E.D., 29 December 2026.* For the project's collection phase (about 18 months,
+to mid-2028) a command's audio is kept too, with the transcript, the phrase
+recognised and the outcome (confirmed, corrected, cancelled). **The node
+keeps it** — its bucket, pseudonymised, for a set period, with a switch of its
+own — and announces it in its card. StratiField adapts
+([VOICE-ARCHIVE-CONTRACT.md](VOICE-ARCHIVE-CONTRACT.md)):
+
+- **archive announced** (`GET /v1/node` → `voice.archive.on`, with a
+  disclaimer and a deposit route): at the first use of the voice the page shows
+  the node's disclaimer — the node's text, never one of StratiField's; «Voice
+  settings» on the voice page gives or takes the consent (on by default, kept
+  on the node, per person); «Recording kept» shows while a command is heard to
+  be kept. The audio the engine heard (WAV, 16 kHz mono) is held **in
+  StratiField's memory**, never on disk, and after the confirmation, the
+  correction or the cancellation it goes to the node with the heard text, the
+  confirmed text, the phrase, the road and the outcome. Not filed within
+  15 minutes, it is dropped;
+- **archive not announced, switched off, or consent taken back**: the two lives
+  above, unchanged. `POST /v1/voce/registrazione` still refuses `mode=command`:
+  a command never enters the room's pantry or graph, only the node's archive.
+
 ## Hearing a command: the target is three seconds
 
 A command is heard in `rec`: the text starts when the person stops speaking,
@@ -130,7 +153,11 @@ scripts and recordings on both machines.*
 The node does **not** choose the mode by itself: ARC does not say anywhere
 whether its engine runs on a CPU or a GPU (the streaming engine's `/health`
 answers only `ok`, and the offline backend has no `/health`), and the node does
-not guess it from timings. Whoever installs the node sets it, by its class.
+not guess it from timings. Whoever installs the node sets it, by its class —
+or sets `auto`, and StratiField reads the class from the StratiGraph node's
+card (`GET /v1/node` → `voice.gpu`, else `voice.class`), at every command:
+a GPU → `both`, anything else, or a card that does not say → `rec`
+([VOICE-ARCHIVE-CONTRACT.md](VOICE-ARCHIVE-CONTRACT.md)).
 
 ### The first diary on a new node
 
@@ -186,6 +213,18 @@ the rules stop, and the text goes to the node's switchboard (`POST /v1/ask`) wit
 that family's tools as a closed choice. Both roads end in the same proposal,
 with `source.path` saying which (`rules` or `llm`) and `source.phrase` the
 phrase that did the work.
+
+**The step moves to the node** (E.D., 29 December 2026): «understand this
+command» — the closest phrase, the rules, the switchboard — becomes one route
+of the StratiGraph node (`POST /v1/phrasebook/understand`), built by the AI
+part of the server. StratiField keeps the interface (listening, «I heard: …»,
+the readback, the confirmation) and calls it when the node's card announces it
+(`voice.understand`); otherwise it reads the command here, as before.
+`EM_STRATIFIELD_INTERPRETER=node|local` forces one road for the tests. Both
+roads answer in the same shape (`voce.understand_here`), so the page does not
+change; the 38 Italian commands read aloud on 28 December
+(`tests/dati/voci_vere_38_it.json`) are the proof: 36 right out of 38 on either
+road. The diary still reads its sentences here.
 
 `scripts/misura_frasario.py` measures the rules on the 276 phrases of the
 phrasebook v0.1, each compared without itself, and counts by language and by

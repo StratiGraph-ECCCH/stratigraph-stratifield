@@ -203,6 +203,77 @@ def usage(engine: str, seconds: float) -> None:
         log.info("the transcription count did not reach the node: %s", exc)
 
 
+# ── the voice archive and «understand this command» ─────────────────────────
+# `docs/VOICE-ARCHIVE-CONTRACT.md`: proposed by StratiField, adopted (or
+# corrected) by the node.
+
+def _multipart(url: str, filename: str, data: bytes, media_type: str,
+               meta: Dict[str, Any], bearer: str,
+               timeout: float = 30.0) -> Tuple[int, Any]:
+    import secrets
+    import urllib.error
+    import urllib.request
+
+    edge = "sg" + secrets.token_hex(12)
+    parts = [
+        (f"--{edge}\r\nContent-Disposition: form-data; name=\"meta\"\r\n"
+         "Content-Type: application/json\r\n\r\n").encode("utf-8")
+        + json.dumps(meta, ensure_ascii=False).encode("utf-8") + b"\r\n",
+        (f"--{edge}\r\nContent-Disposition: form-data; name=\"audio\"; "
+         f"filename=\"{filename}\"\r\nContent-Type: {media_type}\r\n\r\n"
+         ).encode("utf-8") + data + b"\r\n",
+        f"--{edge}--\r\n".encode("utf-8")]
+    headers = {"Accept": "application/json",
+               "Content-Type": f"multipart/form-data; boundary={edge}"}
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
+    request = urllib.request.Request(url, data=b"".join(parts), headers=headers,
+                                     method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
+            raw = answer.read()
+            return answer.status, (json.loads(raw) if raw else {})
+    except urllib.error.HTTPError as refused:
+        try:
+            said = json.loads(refused.read() or b"{}")
+        except ValueError:
+            said = {}
+        return refused.code, said
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise NodeError(f"the node does not answer ({type(exc).__name__})") from None
+
+
+#: `(url, filename, data, media_type, meta, bearer) → (status, payload)`
+UPLOAD: Callable[..., Tuple[int, Any]] = _multipart
+
+
+def upload(path: str, filename: str, data: bytes, media_type: str,
+           meta: Dict[str, Any]) -> Any:
+    """One file and its metadata (`meta`, a JSON part) to the node."""
+    server, bearer, _room = where()
+    status, payload = UPLOAD(f"{server}{path}", filename, data, media_type,
+                             meta, bearer)
+    if status >= 400:
+        raise NodeError(_detail(payload) or f"the node answered HTTP {status}",
+                        status=status, body=payload)
+    return payload
+
+
+def understand(path: str, text: str, *, language: str = "", active: str = "",
+               area: str = "") -> Dict[str, Any]:
+    """«Understand this command» on the node: the confirmed text in, the calls
+    to the family tools out, in the shape `voce.understand_here` gives."""
+    _server, _bearer, here = where()
+    body: Dict[str, Any] = {"text": text, "language": language,
+                            "active": active, "area": area}
+    if here:
+        body["room"] = here
+    told = call("POST", path, body)
+    if not isinstance(told, dict) or not isinstance(told.get("calls"), list):
+        raise NodeError("the node's «understand» answered without calls")
+    return told
+
+
 # ── feedback ─────────────────────────────────────────────────────────────────
 
 def feedback(phrase_id: str, worked: bool, *, note: str = "", text: str = "") -> Any:

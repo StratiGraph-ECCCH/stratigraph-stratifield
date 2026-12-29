@@ -52,11 +52,15 @@ Configuration (all optional, none on by default — a node with no engine says s
     EM_STRATIFIELD_ARC_TOKEN          the streaming engine's token (its
                                       SERVER_TOKEN). A secret of the node: it
                                       never reaches the phone.
-    EM_STRATIFIELD_ARC_COMMAND_MODE   rec (default) | stream | both. By the
-                                      node's class: `rec` on a CPU (class A),
-                                      `both` on a GPU (class C). Not chosen by
-                                      the node itself: ARC does not say whether
-                                      its engine runs on a CPU or a GPU.
+    EM_STRATIFIELD_ARC_COMMAND_MODE   rec (default) | stream | both | auto.
+                                      By the node's class: `rec` on a CPU
+                                      (class A), `both` on a GPU (class C).
+                                      ARC does not say whether its engine runs
+                                      on a CPU or a GPU; the StratiGraph node's
+                                      card does (`GET /v1/node` → `voice.class`,
+                                      `voice.gpu`, 29 Dec 2026): `auto` reads it
+                                      at every command (`app/carta.py`), and is
+                                      `rec` when the card does not say.
     EM_STRATIFIELD_ARC_OFFLINE_URL    http://…:5011        the offline engine
                                       (the fake: http://…/transcribe)
     EM_STRATIFIELD_ARC_OFFLINE_TIMEOUT seconds the node waits for one diary's
@@ -102,7 +106,7 @@ log = logging.getLogger("stratifield.arc")
 DEFAULT_LANGUAGE = "it"
 
 #: How a command is heard (see the module's docstring for the measures).
-COMMAND_MODES = ("rec", "stream", "both")
+COMMAND_MODES = ("rec", "stream", "both", "auto")
 DEFAULT_COMMAND_MODE = "rec"
 
 #: How long the node waits for one diary's offline job. Not 2 minutes: the
@@ -394,14 +398,19 @@ class ArcStreaming:
                            f"answer ({type(exc).__name__})") from None
 
     def listen(self, language: str, chunks: Iterable[bytes] = (), *,
-               mock_text: str = "") -> Iterator[Heard]:
+               mock_text: str = "", mode: str = "") -> Iterator[Heard]:
+        """`mode` is the mode `auto` resolved to for this command (from the
+        node's card); `auto` left unresolved is `rec`."""
         language = language or DEFAULT_LANGUAGE
+        mode = (mode or self.mode).strip().lower()
+        if mode not in ("stream", "both"):
+            mode = "rec"
         if self.mock:
             yield from self._listen_fake(language, chunks, mock_text)
-        elif self.mode == "rec":
+        elif mode == "rec":
             yield self._rec(language, b"".join(c for c in chunks if c))
         else:
-            yield from self._stream(language, chunks)
+            yield from self._stream(language, chunks, both=mode == "both")
 
     # -- the real engine ------------------------------------------------------
 
@@ -425,12 +434,13 @@ class ArcStreaming:
         finally:
             _close(socket)
 
-    def _stream(self, language: str, chunks: Iterable[bytes]) -> Iterator[Heard]:
+    def _stream(self, language: str, chunks: Iterable[bytes], *,
+                both: Optional[bool] = None) -> Iterator[Heard]:
         """`stream`: partials, then the engine's final after the stop.
         `both`: the partials are the caption, and at the stop the stream is
         DROPPED (on a CPU it would keep the engine busy) and the whole audio
         goes in as a recording, whose answer is the final."""
-        both = self.mode == "both"
+        both = self.mode == "both" if both is None else both
         kept: List[bytes] = []
         stopped = threading.Event()
         socket = self._open()
