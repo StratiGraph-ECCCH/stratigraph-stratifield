@@ -95,7 +95,17 @@ def test_LA_CARTA_ARRIVA_ALLA_PORTA_tipo_figlio_di_e_chi_gestisce(client):
     client.answers[("GET", "/v1/node")] = (200, CARD)
     told = client.get("/v1/entrance").json()
     assert told == {"kind": "field", "parent": "CNR-ISPC", "managed_by": "Ufficio campo",
-                    "name": "Campo Gallese", "field_sign_in": True, "min_length": 8}
+                    "name": "Campo Gallese", "field_sign_in": True, "min_length": 8,
+                    "choose_password_url": ""}
+
+
+@pytest.mark.parametrize("url, kept", [
+    ("https://nodo.example/scegli", "https://nodo.example/scegli"),
+    ("javascript:alert(1)", ""), ("//nodo.example/x", ""), ("", ""), (None, "")])
+def test_LA_PAGINA_DOVE_SCEGLIERE_LA_PASSWORD_passa_solo_se_e_un_indirizzo_web(client, url, kept):
+    sign = dict(CARD["sign_in"], choose_password_url=url)
+    client.answers[("GET", "/v1/node")] = (200, dict(CARD, sign_in=sign))
+    assert client.get("/v1/entrance").json()["choose_password_url"] == kept
 
 
 def test_UN_NODO_DI_IERI_non_offre_la_porta_col_cognome(client):
@@ -196,7 +206,7 @@ console.log(JSON.stringify(out));
 
 # ═══ 3 · in Chrome: le quattro strade, IT ed EN, e il telefono ═══════════════
 
-def _door(p, base, *, lang, answer, phone=False):
+def _door(p, base, *, lang, answer, phone=False, extra=None):
     """La pagina vera davanti a un nodo da campo finto: carta e ingresso sono
     instradati, il realm dice `enforcing` come sul campo."""
     browser = _chrome(p)
@@ -212,7 +222,8 @@ def _door(p, base, *, lang, answer, phone=False):
     page.route("**/v1/entrance", lambda r: r.fulfill(
         status=200, content_type="application/json", body=json.dumps({
             "kind": "field", "parent": "CNR-ISPC", "managed_by": "Ufficio campo",
-            "name": "Campo Gallese", "field_sign_in": True, "min_length": 8})))
+            "name": "Campo Gallese", "field_sign_in": True, "min_length": 8,
+            **(extra or {})})))
     sent = []
 
     def sign(route):
@@ -304,6 +315,69 @@ def test_NEL_BROWSER_l_attesa_dice_i_secondi_e_ferma_il_bottone(served):
         assert len(sent) == 1, "durante l'attesa il nodo non viene disturbato"
         _until(page, "() => !document.getElementById('field-go').disabled", timeout=8.0)
         assert page.inner_text("#field-go") == "Accedi"
+        browser.close()
+
+
+def test_NEL_BROWSER_DOVE_SI_ENTRA_COL_NOME_il_bottone_del_realm_non_c_e(served):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser, page, _sent = _door(p, served, lang="it", answer=lambda n: (401, WRONG))
+        page.goto(served)
+        _until(page, "() => !document.getElementById('field-door').hidden")
+        assert page.is_hidden("#signin"), "una sola strada per chi è sul campo"
+        browser.close()
+
+
+def test_NEL_BROWSER_UN_NODO_SENZA_PORTA_COL_NOME_tiene_il_bottone_del_realm(served):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser, page, _sent = _door(p, served, lang="it", answer=lambda n: (401, WRONG))
+        page.route("**/v1/entrance", lambda r: r.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps({"kind": "institutional", "field_sign_in": False})))
+        page.goto(served)
+        _until(page, "() => document.getElementById('signin') && !document.getElementById('signin').hidden")
+        assert page.is_hidden("#field-door")
+        browser.close()
+
+
+@pytest.mark.parametrize("lang, label", [("it", "Scegli la tua password"),
+                                         ("en", "Choose your password")])
+def test_NEL_BROWSER_PRIMA_VOLTA_col_campo_nella_carta_c_e_il_bottone_che_apre_la_pagina(served, lang, label):
+    from playwright.sync_api import sync_playwright
+
+    url = "https://nodo.example/scegli?k=1"
+    with sync_playwright() as p:
+        browser, page, _sent = _door(p, served, lang=lang, answer=lambda n: (401, FIRST),
+                                     extra={"choose_password_url": url})
+        page.goto(served)
+        _until(page, "() => !document.getElementById('field-door').hidden")
+        assert page.is_hidden("#field-choose"), "non prima della frase"
+        _type(page)
+        _until(page, "() => !document.getElementById('field-said').hidden")
+        assert page.is_visible("#field-choose")
+        assert page.inner_text("#field-choose") == label
+        assert page.get_attribute("#field-choose", "href") == url
+        assert page.get_attribute("#field-choose", "target") == "_blank"
+        assert "noopener" in page.get_attribute("#field-choose", "rel")
+        browser.close()
+
+
+@pytest.mark.parametrize("extra, body", [({}, FIRST), ({"choose_password_url": "https://n.example/s"}, WRONG),
+                                         ({"choose_password_url": "https://n.example/s"}, TEMPORARY)])
+def test_NEL_BROWSER_IL_BOTTONE_DELLA_PASSWORD_non_c_e_senza_campo_o_fuori_dalla_prima_volta(served, extra, body):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser, page, _sent = _door(p, served, lang="it", answer=lambda n: (401 if body is not TEMPORARY else 409, body),
+                                     extra=extra)
+        page.goto(served)
+        _until(page, "() => !document.getElementById('field-door').hidden")
+        _type(page)
+        _until(page, "() => !document.getElementById('field-said').hidden")
+        assert page.is_hidden("#field-choose")
         browser.close()
 
 

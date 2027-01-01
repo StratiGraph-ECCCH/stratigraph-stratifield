@@ -31,6 +31,14 @@ log = logging.getLogger("stratifield.ingresso")
 KINDS = ("field", "institutional", "personal")
 
 
+def _page(url: Any) -> str:
+    """The address of the node's page that lets a person choose a password
+    (`sign_in.choose_password_url`, agreed with the server, 1 Jan 2027). Only an
+    http(s) address passes: the button opens it, so anything else is no button."""
+    text = str(url or "").strip()
+    return text if text.lower().startswith(("https://", "http://")) else ""
+
+
 def entrance(server: str) -> Dict[str, Any]:
     """Ciò che la porta deve sapere del nodo. Una carta che manca, o che non
     dice niente di tutto questo, è un nodo di ieri: `field_sign_in` falso e la
@@ -45,6 +53,7 @@ def entrance(server: str) -> Dict[str, Any]:
         "name": str(found.get("name") or "").strip(),
         "field_sign_in": bool(sign.get("by_name")) and sign.get("regime") == "field",
         "min_length": sign.get("min_length") if isinstance(sign.get("min_length"), int) else None,
+        "choose_password_url": _page(sign.get("choose_password_url")),
     }
 
 

@@ -165,6 +165,11 @@
   .field-door #field-title { font-size: var(--sg-text-base, 1rem); font-weight: 600;
                              color: var(--sg-text); margin-bottom: 0; }
   .field-door button.primary { min-height: 48px; margin-bottom: 0; }
+  .field-door #field-choose { display: flex; align-items: center; justify-content: center;
+                              min-height: 48px; margin: 0 0 var(--sg-space-3);
+                              border: 1px solid var(--sg-border, currentColor);
+                              border-radius: var(--sg-radius, 8px); color: var(--sg-text);
+                              text-decoration: none; }
 
   .hint { font-size: var(--sg-text-sm); color: var(--sg-muted); margin: 0 0 var(--sg-space-2); }
 

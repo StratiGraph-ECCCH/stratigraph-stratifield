@@ -234,6 +234,10 @@
         </div>
         <p class="answer" id="field-said" role="status" aria-live="polite" hidden></p>
         <p class="hint" id="field-managed" hidden></p>
+        <!-- «prima volta»: la pagina del nodo che fa scegliere la password. Solo se
+             la carta porta `sign_in.choose_password_url`; se manca, niente bottone. -->
+        <a class="button" id="field-choose" target="_blank" rel="noopener noreferrer"
+           hidden data-t="gate.field.choose">Choose your password</a>
         <button class="primary" id="field-go" type="submit">Log in</button>
       </form>
       <button class="primary" id="signin" hidden>✍️ Sign in to begin</button>
@@ -467,6 +471,7 @@ const STRINGS = {
     "gate.field.password": "Password",
     "gate.field.newPassword": "Your new password",
     "gate.field.min": "At least {n} characters.",
+    "gate.field.choose": "Choose your password",
     "gate.field.go": "Log in",
     "gate.field.wait": "Log in ({seconds} s)",
     "gate.field.managedBy": "Managed by: {who}",
@@ -1278,6 +1283,7 @@ const STRINGS = {
     "gate.field.password": "Password",
     "gate.field.newPassword": "La tua nuova password",
     "gate.field.min": "Almeno {n} caratteri.",
+    "gate.field.choose": "Scegli la tua password",
     "gate.field.go": "Accedi",
     "gate.field.wait": "Accedi ({seconds} s)",
     "gate.field.managedBy": "Lo gestisce: {who}",
@@ -2072,6 +2078,22 @@ const STRINGS = {
     "action.signout": "התנתק",
     "action.signin": "✍️ התחבר כדי להתחיל",
     "gate.why.canSign": "התחבר בזהותך: מה שתכתיב נכנס לגרף בשמך.",
+    "gate.field.title": "התחבר אל {node}",
+    "gate.field.kind.field": "צומת שטח",
+    "gate.field.kind.institutional": "צומת מוסדי",
+    "gate.field.kind.personal": "צומת אישי",
+    "gate.field.childOf": "בן של {parent}",
+    "gate.field.surname": "שם משפחה (או iD)",
+    "gate.field.password": "סיסמה",
+    "gate.field.newPassword": "הסיסמה החדשה שלך",
+    "gate.field.min": "לפחות {n} תווים.",
+    "gate.field.choose": "בחר את הסיסמה שלך",
+    "gate.field.go": "התחברות",
+    "gate.field.wait": "התחברות ({seconds} s)",
+    "gate.field.managedBy": "מנוהל על ידי: {who}",
+    "gate.field.empty": "כתוב את שם המשפחה שלך (או iD) ואת הסיסמה.",
+    "gate.field.noAnswer": "הצומת אינו עונה. נסה שוב בעוד רגע.",
+    "gate.field.other": "הצומת לא הכניס אותך (HTTP {status}). נסה שוב, או שאל את מי שמנהל את הצומת.",
     "gate.why.noAuth": "הצומת הזה אינו מבקש התחברות, ולכן אינו יכול לייחס לאיש את מה שתאמר: ההכתבות יידחו.",
     "gate.why.missing": "חסר: {what}.",
     "gate.why.unreachable": "איני יכול לשאול את הצומת איך מתחברים. בלי התחברות איני יכול לקבל הכתבות, כי לאיש לא יהיה מחבר.",
@@ -2395,6 +2417,22 @@ const STRINGS = {
     "action.signout": "Abmelden",
     "action.signin": "✍️ Zum Start anmelden",
     "gate.why.canSign": "Melde dich mit deiner Identität an: was du diktierst, kommt unter deinem Namen in den Graphen.",
+    "gate.field.title": "Melde dich bei {node} an",
+    "gate.field.kind.field": "Feldknoten",
+    "gate.field.kind.institutional": "institutioneller Knoten",
+    "gate.field.kind.personal": "persönlicher Knoten",
+    "gate.field.childOf": "Kind von {parent}",
+    "gate.field.surname": "Nachname (oder iD)",
+    "gate.field.password": "Passwort",
+    "gate.field.newPassword": "Dein neues Passwort",
+    "gate.field.min": "Mindestens {n} Zeichen.",
+    "gate.field.choose": "Wähle dein Passwort",
+    "gate.field.go": "Anmelden",
+    "gate.field.wait": "Anmelden ({seconds} s)",
+    "gate.field.managedBy": "Verwaltet von: {who}",
+    "gate.field.empty": "Schreibe deinen Nachnamen (oder iD) und das Passwort.",
+    "gate.field.noAnswer": "Der Knoten antwortet nicht. Versuche es gleich noch einmal.",
+    "gate.field.other": "Der Knoten hat dich nicht hineingelassen (HTTP {status}). Versuche es noch einmal oder frage die Person, die den Knoten verwaltet.",
     "gate.why.noAuth": "Dieser Knoten verlangt keine Anmeldung, kann also niemandem zuordnen, was du sagst: Diktate würden abgelehnt.",
     "gate.why.missing": "Es fehlt: {what}.",
     "gate.why.unreachable": "Ich kann den Knoten nicht fragen, wie man sich anmeldet. Ohne Anmeldung kann ich kein Diktat annehmen, weil niemand sein Autor sein könnte.",
@@ -2718,6 +2756,22 @@ const STRINGS = {
     "action.signout": "Ieșire",
     "action.signin": "✍️ Autentificați-vă pentru a începe",
     "gate.why.canSign": "Autentificați-vă cu identitatea dumneavoastră: ce dictați intră în graf pe numele dumneavoastră.",
+    "gate.field.title": "Autentificați-vă la {node}",
+    "gate.field.kind.field": "nod de teren",
+    "gate.field.kind.institutional": "nod instituțional",
+    "gate.field.kind.personal": "nod personal",
+    "gate.field.childOf": "fiu al {parent}",
+    "gate.field.surname": "Nume de familie (sau iD)",
+    "gate.field.password": "Parolă",
+    "gate.field.newPassword": "Noua dumneavoastră parolă",
+    "gate.field.min": "Cel puțin {n} caractere.",
+    "gate.field.choose": "Alegeți-vă parola",
+    "gate.field.go": "Autentificare",
+    "gate.field.wait": "Autentificare ({seconds} s)",
+    "gate.field.managedBy": "Gestionat de: {who}",
+    "gate.field.empty": "Scrieți numele de familie (sau iD) și parola.",
+    "gate.field.noAnswer": "Nodul nu răspunde. Încercați din nou peste puțin timp.",
+    "gate.field.other": "Nodul nu v-a lăsat să intrați (HTTP {status}). Încercați din nou sau întrebați persoana care gestionează nodul.",
     "gate.why.noAuth": "Acest nod nu cere autentificare, deci nu poate atribui nimănui ce ați spune: dictările ar fi refuzate.",
     "gate.why.missing": "Lipsește: {what}.",
     "gate.why.unreachable": "Nu pot întreba nodul cum se face autentificarea. Fără autentificare nu pot accepta dictări, pentru că nimeni nu le-ar putea fi autor.",
@@ -3041,6 +3095,22 @@ const STRINGS = {
     "action.signout": "Αποσύνδεση",
     "action.signin": "✍️ Συνδεθείτε για να ξεκινήσετε",
     "gate.why.canSign": "Συνδεθείτε με την ταυτότητά σας: ό,τι υπαγορεύετε μπαίνει στον γράφο με το όνομά σας.",
+    "gate.field.title": "Σύνδεση στο {node}",
+    "gate.field.kind.field": "κόμβος πεδίου",
+    "gate.field.kind.institutional": "θεσμικός κόμβος",
+    "gate.field.kind.personal": "προσωπικός κόμβος",
+    "gate.field.childOf": "θυγατρικός του {parent}",
+    "gate.field.surname": "Επώνυμο (ή iD)",
+    "gate.field.password": "Κωδικός πρόσβασης",
+    "gate.field.newPassword": "Ο νέος κωδικός σας",
+    "gate.field.min": "Τουλάχιστον {n} χαρακτήρες.",
+    "gate.field.choose": "Επιλέξτε τον κωδικό σας",
+    "gate.field.go": "Σύνδεση",
+    "gate.field.wait": "Σύνδεση ({seconds} s)",
+    "gate.field.managedBy": "Διαχειρίζεται: {who}",
+    "gate.field.empty": "Γράψτε το επώνυμό σας (ή iD) και τον κωδικό πρόσβασης.",
+    "gate.field.noAnswer": "Ο κόμβος δεν απαντά. Δοκιμάστε ξανά σε λίγο.",
+    "gate.field.other": "Ο κόμβος δεν σας άφησε να μπείτε (HTTP {status}). Δοκιμάστε ξανά ή ρωτήστε όποιον διαχειρίζεται τον κόμβο.",
     "gate.why.noAuth": "Αυτός ο κόμβος δεν ζητά σύνδεση, άρα δεν μπορεί να αποδώσει σε κανέναν ό,τι θα λέγατε: οι υπαγορεύσεις θα απορρίπτονταν.",
     "gate.why.missing": "Λείπει: {what}.",
     "gate.why.unreachable": "Δεν μπορώ να ρωτήσω τον κόμβο πώς γίνεται η σύνδεση. Χωρίς σύνδεση δεν μπορώ να δεχτώ υπαγορεύσεις, γιατί κανείς δεν θα ήταν ο συντάκτης τους.",
@@ -3364,6 +3434,22 @@ const STRINGS = {
     "action.signout": "Cerrar sesión",
     "action.signin": "✍️ Inicia sesión para empezar",
     "gate.why.canSign": "Inicia sesión con tu identidad: lo que dictes entra en el grafo a tu nombre.",
+    "gate.field.title": "Inicia sesión en {node}",
+    "gate.field.kind.field": "nodo de campo",
+    "gate.field.kind.institutional": "nodo institucional",
+    "gate.field.kind.personal": "nodo personal",
+    "gate.field.childOf": "hijo de {parent}",
+    "gate.field.surname": "Apellido (o iD)",
+    "gate.field.password": "Contraseña",
+    "gate.field.newPassword": "Tu nueva contraseña",
+    "gate.field.min": "Al menos {n} caracteres.",
+    "gate.field.choose": "Elige tu contraseña",
+    "gate.field.go": "Iniciar sesión",
+    "gate.field.wait": "Iniciar sesión ({seconds} s)",
+    "gate.field.managedBy": "Gestionado por: {who}",
+    "gate.field.empty": "Escribe tu apellido (o iD) y la contraseña.",
+    "gate.field.noAnswer": "El nodo no responde. Vuelve a intentarlo en un momento.",
+    "gate.field.other": "El nodo no te ha dejado entrar (HTTP {status}). Vuelve a intentarlo o pregunta a quien gestiona el nodo.",
     "gate.why.noAuth": "Este nodo no pide iniciar sesión, así que no puede atribuir a nadie lo que digas: los dictados serían rechazados.",
     "gate.why.missing": "Falta: {what}.",
     "gate.why.unreachable": "No puedo preguntar al nodo cómo se inicia sesión. Sin sesión no puedo aceptar dictados, porque nadie podría ser su autor.",
@@ -3687,6 +3773,22 @@ const STRINGS = {
     "action.signout": "Wyloguj",
     "action.signin": "✍️ Zaloguj się, aby zacząć",
     "gate.why.canSign": "Zaloguj się swoją tożsamością: to, co dyktujesz, trafia do grafu pod twoim nazwiskiem.",
+    "gate.field.title": "Zaloguj się do {node}",
+    "gate.field.kind.field": "węzeł terenowy",
+    "gate.field.kind.institutional": "węzeł instytucjonalny",
+    "gate.field.kind.personal": "węzeł osobisty",
+    "gate.field.childOf": "podrzędny wobec {parent}",
+    "gate.field.surname": "Nazwisko (lub iD)",
+    "gate.field.password": "Hasło",
+    "gate.field.newPassword": "Twoje nowe hasło",
+    "gate.field.min": "Co najmniej {n} znaków.",
+    "gate.field.choose": "Wybierz swoje hasło",
+    "gate.field.go": "Zaloguj się",
+    "gate.field.wait": "Zaloguj się ({seconds} s)",
+    "gate.field.managedBy": "Zarządza: {who}",
+    "gate.field.empty": "Wpisz nazwisko (lub iD) i hasło.",
+    "gate.field.noAnswer": "Węzeł nie odpowiada. Spróbuj ponownie za chwilę.",
+    "gate.field.other": "Węzeł cię nie wpuścił (HTTP {status}). Spróbuj ponownie albo zapytaj osobę, która zarządza węzłem.",
     "gate.why.noAuth": "Ten węzeł nie wymaga logowania, więc nie może nikomu przypisać tego, co powiesz: dyktowanie zostałoby odrzucone.",
     "gate.why.missing": "Brakuje: {what}.",
     "gate.why.unreachable": "Nie mogę zapytać węzła, jak się zalogować. Bez logowania nie przyjmę dyktowania, bo nikt nie mógłby być jego autorem.",
@@ -4960,6 +5062,9 @@ function paintFieldDoor() {
   if (!door) return;
   const on = Boolean(ENTRANCE && ENTRANCE.field_sign_in);
   door.hidden = !on;
+  // dove la carta dice che si entra col nome (regime field) la porta è questa,
+  // e il bottone del realm non c'è: due strade confondono chi è sul campo
+  $("signin").hidden = !canSign() || on;
   if (!on) return;
   const kind = ENTRANCE.kind ? t("gate.field.kind." + ENTRANCE.kind) : "";
   $("field-title").textContent = t("gate.field.title", { node: ENTRANCE.name || kind });
@@ -4987,6 +5092,15 @@ function fieldManaged(sentence) {
   const show = Boolean(who && sentence && !sentence.includes(who));
   line.hidden = !show;
   line.textContent = show ? t("gate.field.managedBy", { who }) : "";
+}
+
+/** «Prima volta»: il bottone che apre la pagina del nodo per scegliere la
+ *  password, solo se la carta ne dà l'indirizzo. */
+function fieldChoose(show) {
+  const link = $("field-choose");
+  const url = ENTRANCE && ENTRANCE.choose_password_url;
+  link.hidden = !(show && url);
+  if (url) link.href = url; else link.removeAttribute("href");
 }
 
 /** L'attesa che cresce: il bottone dice i secondi che mancano, e torna da sé. */
@@ -5039,6 +5153,7 @@ async function fieldSignIn(event) {
       $("field-new-wrap").hidden = true;
       fieldSay("", "info");
       fieldManaged("");
+      fieldChoose(false);
       ID_TOKEN = "";
       adopt(body.access_token, body.refresh_token || "", "node");
       touched(true);
@@ -5050,6 +5165,7 @@ async function fieldSignIn(event) {
            { status: answer.status });
     fieldSay(sentence, out.sentence ? out.tone : "warn");
     fieldManaged(out.reason === "must_choose" ? "" : sentence);
+    fieldChoose(out.reason === "first_time");
     $("field-new-wrap").hidden = !out.choose;
     if (out.choose) {
       $("field-min").textContent = out.minLength ? t("gate.field.min", { n: out.minLength }) : "";
