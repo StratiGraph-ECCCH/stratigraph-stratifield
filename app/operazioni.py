@@ -999,6 +999,17 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
             continue
         if value is not _EMPTY and isinstance(value, list) and not value:
             value = _EMPTY
+        # ── REGOLA 9 (E.D., 30 dicembre 2026, SF253b) ───────────────────────
+        # Un rapporto stratigrafico proposto da un modello non si scrive
+        # finché una persona non lo conferma, e lo scrive chi conferma: l'arco
+        # porta `attributes.created_by` dell'operazione, cioè di chi firma. Una
+        # casella di rapporto dichiarata `ai` non diventa un arco: resta da
+        # confermare, e la persona la manda di nuovo a suo nome.
+        if (verdict == "edge" and value is not _EMPTY
+                and str((authored_by or {}).get(fid) or "") == authorship.AI):
+            out.refused[fid] = ("un rapporto proposto da un modello aspetta una "
+                                "persona: lo scrive chi lo conferma")
+            continue
         before = len(out.ops)
         current["field"] = fid
         try:
@@ -2126,7 +2137,11 @@ def values_from_graph(scheda: Scheda, section: Optional[Dict[str, Any]],
     authored = {}
     validated = []
     for fid in values:
-        said = authorship.read(chosen if chosen is not None else unit, fid)
+        # la forma nuova sta sul nodo che la casella ha scritto: le sue
+        # proprietà (`data.scheda.of`/`field`), oltre all'unità
+        wrote = [n for n in ctx.nodes.values()
+                 if _mark(n).get("of") == unit_id and _mark(n).get("field") == fid]
+        said = authorship.read(chosen if chosen is not None else unit, fid, wrote)
         if said["declared"]:
             authored[fid] = said["by"] if not said["validated"] else "human"
             if said["validated"]:

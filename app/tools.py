@@ -389,7 +389,10 @@ def _process_node(kind: str, author: Optional[str], about: str,
         # un D7 vecchio quando il server converte la stanza: un atto scritto
         # oggi e uno convertito si leggono uguali (`act_of`).
         "data": {"created_by": author, "created_at": _now(),
-                 "software": [{"name": kind}], "source": "stratigraph-chatbot",
+                 "act_name": kind,
+                 "software": [{"name": "stratigraph-chatbot",
+                               **({"version": _app_version()} if _app_version() else {})}],
+                 "source": "stratigraph-chatbot",
                  # s3Dgraphy dev28 (decision 12): the language a node is born in
                  # travels in the op, decided by its producer. This description is
                  # written by THIS code, in Italian: it is born `it`.
@@ -398,9 +401,23 @@ def _process_node(kind: str, author: Optional[str], about: str,
     }
 
 
+def _app_version() -> str:
+    """La versione di StratiField, per il `software` del D7."""
+    try:
+        from importlib.metadata import version
+
+        return version("stratifield")
+    except Exception:  # noqa: BLE001 — una versione che non si legge non ferma un atto
+        return ""
+
+
 def act_of(data: Dict[str, Any]) -> str:
-    """Il nome dell'atto di un D7 di questo nodo: `software` (la forma della
-    dev253), poi il `tool` di un D7 scritto prima e non ancora convertito."""
+    """Il nome dell'atto di un D7 di questo nodo: `act_name` (SF253, 30 dicembre
+    2026), poi `software` (l'atto scritto il 29 dicembre, prima che il
+    programma ci andasse), poi il `tool` di un D7 più vecchio."""
+    named = (data or {}).get("act_name")
+    if named:
+        return str(named)
     listed = (data or {}).get("software")
     for entry in listed if isinstance(listed, list) else []:
         name = entry.get("name") if isinstance(entry, dict) else entry
@@ -669,6 +686,21 @@ def _through_the_recipe(graph_writer, scheda, values: Dict[str, Any], *,
         else:
             already.append(fid)
     return made, process, outcomes, landed, already, held
+
+
+def _nodes_of_field(graph_writer, unit_id: str, field: str) -> List[Dict[str, Any]]:
+    """I nodi che la casella `field` dell'unità ha scritto (`data.scheda.of` e
+    `field`): dove la forma nuova dell'autore (MICRO-SF253b) tiene `ai_assisted`."""
+    from .operazioni import MARK
+
+    found = []
+    for node in (graph_writer.section().get("nodes") or []):
+        data = node.get("data") if isinstance(node.get("data"), dict) else {}
+        mark = data.get(MARK)
+        if isinstance(mark, dict) and mark.get("of") == unit_id \
+                and mark.get("field") == field:
+            found.append(node)
+    return found
 
 
 def _is_find_type(node_type: str) -> bool:
@@ -1471,7 +1503,7 @@ def make_validate_field(graph_writer) -> ToolDescriptor:
         marks: Dict[str, Any] = {}
         skipped: List[str] = []
         for field in wanted:
-            said = authorship.read(before, field)
+            said = authorship.read(before, field, _nodes_of_field(graph_writer, unit_id, field))
             if said["by"] != authorship.AI or said["validated"]:
                 # Un campo che nessun modello ha composto non ha bisogno di
                 # essere validato, e dirgli di sì sarebbe mettere una spunta

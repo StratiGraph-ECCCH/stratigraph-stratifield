@@ -486,14 +486,15 @@ AVVIATO = {"job_id": "job-123456789", "room_id": "stanza-1", "status": "staging"
            "mode": "local", "created_at": 1.0, "image_count": 1}
 
 
-def test_RICOSTRUISCI_MANDA_L_ACQUISIZIONE_E_LA_PRIMA_US(tmp_path):
+def test_RICOSTRUISCI_MANDA_L_ACQUISIZIONE_E_TUTTE_LE_US(tmp_path):
     stanza, registry, acq = _serie_nella_stanza(tmp_path, AVVIATO)
     esito = invoke(registry.get("reconstruct_series"), {"acquisition": acq}, ORCID)
     assert esito.ok, esito.message
     assert stanza.chiamate == [("/v1/photogrammetry", {
-        "room_id": "stanza-1", "cluster": acq, "mode": "local", "subject": "US10"})]
-    #: le altre US restano nell'acquisizione: il server ne accetta una sola
-    assert esito.data["subjects_left"] == ["US11"]
+        "room_id": "stanza-1", "cluster": acq, "mode": "local", "subject": ["US10", "US11"]})]
+    #: la lista intera va al server (SF253b): nessuna US resta indietro
+    assert esito.data["subjects_left"] == []
+    assert esito.data["subjects"] == ["US10", "US11"]
     assert esito.data["job_id"] == "job-123456789"
     assert "in coordinate locali: la serie non ha marker" in esito.message
     from app.serie import JOBS

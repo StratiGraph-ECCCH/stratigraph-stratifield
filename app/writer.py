@@ -345,6 +345,7 @@ def units_of(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     tocca, più ciò che un'unità vecchia porta ancora in `data`.
     """
     from .conversazione import is_message
+    from .autori import Autori, ai_boxes
     from .unita import origin_of, to_refine, words
 
     fuori: List[Dict[str, Any]] = []
@@ -361,6 +362,20 @@ def units_of(document: Dict[str, Any]) -> List[Dict[str, Any]]:
         #: (`tools.area_of_unit`)
         nodi = {str(n.get("id")): n for n in section.get("nodes") or []}
         archi = list(section.get("edges") or [])
+        #: chi ha scritto, nelle due forme (`app/autori.py`): la forma nuova è
+        #: `has_author` sul nodo, la vecchia `authorship.<casella>` nei dati
+        autori = Autori(section)
+        #: le caselle che le proprietà di ogni unità dicono scritte
+        #: (`data.scheda.field`): dove la forma nuova non ha più
+        #: `authorship.<casella>`, le caselle si contano da qui
+        caselle: Dict[str, set] = {}
+        for e in archi:
+            if e.get("edge_type") == "has_property":
+                mark = (nodi.get(str(e.get("target"))) or {}).get("data") or {}
+                field = (mark.get("scheda") or {}).get("field") \
+                    if isinstance(mark.get("scheda"), dict) else None
+                if field:
+                    caselle.setdefault(str(e.get("source")), set()).add(str(field))
         luoghi: Dict[str, List[str]] = {}
         for e in section.get("edges") or []:
             if e.get("edge_type") == "is_in_location":
@@ -385,12 +400,14 @@ def units_of(document: Dict[str, Any]) -> List[Dict[str, Any]]:
                               if k not in _META and not k.startswith("_")
                               and not k.startswith("scheda_links.")
                               and not k.startswith("written_in.")
-                              and k not in ("scheda", "source_fields")})
+                              and k not in ("scheda", "source_fields")}
+                             | caselle.get(str(node.get("id")), set()))
             #: `description` sta sul NODO e non in `data` (misurato in
             #: `create_su`): contarlo lì e non qui direbbe che un'unità
             #: dettata in tre parole è vuota, che è il contrario di vero.
             if (str(node.get("description") or "").strip()
-                    and not any(k.startswith("authorship.") for k in data)):
+                    and not any(k.startswith("authorship.") for k in data)
+                    and "description" not in scritti):
                 scritti.append("description")
                 scritti.sort()
             compilata = data.get("scheda") if isinstance(data.get("scheda"), dict) else {}
@@ -450,9 +467,16 @@ def units_of(document: Dict[str, Any]) -> List[Dict[str, Any]]:
                 #: (12 novembre): l'id, perché due luoghi possono chiamarsi «1»
                 "places": luoghi.get(str(node.get("id")), []),
                 #: quante caselle un MODELLO ha proposto e nessuno ha validato
-                "ai": sum(1 for k, v in data.items()
-                          if k.startswith("authorship.") and isinstance(v, dict)
-                          and v.get("by") == "ai" and not v.get("validated_by")),
+                #: (le due forme: `authorship.*` con `by: ai`, e `ai_assisted`
+                #: senza `validated_by` sull'unità o sulle sue proprietà)
+                "ai": ai_boxes(node) + sum(
+                    ai_boxes(nodi[str(e.get("target"))]) for e in archi
+                    if e.get("edge_type") == "has_property"
+                    and str(e.get("source")) == str(node.get("id"))
+                    and str(e.get("target")) in nodi),
+                #: DI CHI È, e a parte chi l'ha modificata: l'autore ereditato
+                #: dal grafo o scritto sull'unità, e i revisori
+                "who": autori.who(str(node.get("id"))),
                 # ── DOVE È STATA SCRITTA, e quanto (14 novembre, CHNT) ──────
                 #: `trench`, `desk`, `both`, o None se non si sa
                 #: (`app/unita.py`: la fonte e quanto è affidabile)

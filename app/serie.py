@@ -466,10 +466,9 @@ def make_read_survey(graph_writer, asset_store) -> ToolDescriptor:
 #
 # * `cluster` = l'acquisizione della serie: il server legge i membri
 #   (`dtc_had_output`) e preleva i byte dal suo store (`stage_cluster`);
-# * `subject` = la PRIMA US della serie. Il server oggi ne accetta una sola
-#   (`subject: Optional[str]`) e il modello si lega a quella; le altre restano
-#   in `data.subjects` dell'acquisizione, che il modello ha come ingresso. La
-#   lista è lavoro del server: nel referto;
+# * `subject` = le US della serie, tutte: una stringa se è una sola, la lista
+#   se sono più (il server accetta `str | list[str]`, `subjects_of`) e il modello
+#   si lega a ciascuna;
 # * `mode` = `absolute` solo se i marker bastano davvero a registrare: un CRS e
 #   almeno tre punti con coordinate E segnati sulle foto (`gcp_set(...)
 #   .solvable`, la regola di s3Dgraphy). Altrimenti `local`, e lo si dice.
@@ -554,7 +553,11 @@ def make_reconstruct_series(graph_writer, asset_store) -> ToolDescriptor:
         payload: Dict[str, Any] = {"room_id": room, "cluster": acq_id,
                                    "mode": "absolute" if gcps else "local"}
         if subjects:
-            payload["subject"] = subjects[0]
+            # la lista intera (30 dicembre 2026, SF253b): il server accetta
+            # `subject: str | list[str]` (`PhotogrammetryRequest`, main.py:4305)
+            # e lega il modello a tutte le US. Una sola US resta una stringa,
+            # com'è sempre stata, per un nodo di ieri.
+            payload["subject"] = subjects if len(subjects) > 1 else subjects[0]
         if gcps:
             payload["gcps"] = gcps
         answer = caller("/v1/photogrammetry", payload)
@@ -570,7 +573,8 @@ def make_reconstruct_series(graph_writer, asset_store) -> ToolDescriptor:
                               data={"acquisition": acq_id, "reason": "refused",
                                     "status": answer.get("status"), "detail": detail})
         job = {"job_id": str(answer["job_id"]), "room": room, "mode": payload["mode"],
-               "subject": payload.get("subject", ""), "at": answer.get("created_at"),
+               "subject": subjects[0] if subjects else "", "subjects": subjects,
+               "at": answer.get("created_at"),
                "image_count": int(answer.get("image_count") or 0),
                "status": answer.get("status") or "queued"}
         JOBS[acq_id] = job
@@ -581,7 +585,7 @@ def make_reconstruct_series(graph_writer, asset_store) -> ToolDescriptor:
             message=(f"Ricostruzione avviata da "
                      f"{job['image_count'] or data.get('member_count') or '?'} "
                      f"scatti, {where}."),
-            data={"acquisition": acq_id, **job, "subjects_left": subjects[1:],
+            data={"acquisition": acq_id, **job, "subjects_left": [],
                   "why_local": why})
 
     return ToolDescriptor(

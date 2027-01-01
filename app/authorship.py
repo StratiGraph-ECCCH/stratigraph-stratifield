@@ -137,8 +137,38 @@ def marks_for(fields: Iterable[str], authored_by: Optional[Dict[str, Any]],
     return out
 
 
-def read(node: Dict[str, Any], field: str) -> Dict[str, Any]:
-    """Che cosa il grafo dice dell'autorialità di un campo.
+def _read_new(nodes: Iterable[Dict[str, Any]], field: str) -> Optional[Dict[str, Any]]:
+    """La forma nuova (MICRO-SF253b): niente sulla casella, ma `ai_assisted` sul
+    NODO che la casella ha scritto (la proprietà, o l'unità con `fields`), e
+    `validated_by`/`validated_at` accanto. Senza `fields` il nodo è tutto di
+    un modello; con `fields`, solo quei campi (`description`, `data.<chiave>`)."""
+    for node in nodes:
+        data = (node or {}).get("data") or {}
+        said = data.get("ai_assisted")
+        if not isinstance(said, dict):
+            continue
+        covered = said.get("fields")
+        if covered is not None and field not in covered \
+                and f"data.{field}" not in covered:
+            continue
+        return {"by": AI, "model": said.get("model"),
+                "validated": bool(data.get("validated_by")),
+                "validated_by": data.get("validated_by"),
+                "validated_at": data.get("validated_at"),
+                "declared": True}
+    return None
+
+
+def read(node: Dict[str, Any], field: str,
+         nodes: Iterable[Dict[str, Any]] = ()) -> Dict[str, Any]:
+    """Che cosa il grafo dice dell'autorialità di un campo, nelle DUE forme.
+
+    La forma vecchia è `data.authorship.<casella>`. La forma nuova (che il
+    server scrive convertendo una stanza) non ha niente sulla casella: la
+    scrive il nodo che la casella ha scritto, e `nodes` sono quei nodi (le
+    proprietà della casella) oltre all'unità. Se i due ci sono, vale la forma
+    vecchia: è quella che una persona ha scritto per ultima (una validazione di
+    StratiField scrive ancora `authorship.<casella>`, fino alla fase B).
 
     Un campo senza marcatore torna come `human` **non validato**: è il caso di
     ogni campo scritto prima che questo meccanismo esistesse, e leggerlo come
@@ -147,6 +177,9 @@ def read(node: Dict[str, Any], field: str) -> Dict[str, Any]:
     data = node.get("data") or {}
     found = data.get(field_key(field))
     if not isinstance(found, dict):
+        new = _read_new([node, *nodes], field)
+        if new is not None:
+            return new
         return {"by": HUMAN, "validated": False, "declared": False}
     return {"by": str(found.get("by") or HUMAN),
             "model": found.get("model"),
