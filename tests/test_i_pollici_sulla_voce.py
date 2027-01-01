@@ -241,6 +241,11 @@ def test_the_strings_are_in_both_languages_and_say_pseudonym_not_anonymous():
         assert HTML.count(f'"{key}":') == 2, key
     assert "pseudonym" in _string("en", "v.fb_privacy")
     assert "pseudonimo" in _string("it", "v.fb_privacy")
+    # the feedback may be linked to the voice recording, same pseudonym, only with consent
+    assert "linked to it under the same pseudonym" in _string("en", "v.fb_privacy")
+    assert "registrazione della voce" in _string("it", "v.fb_privacy")
+    assert "stesso pseudonimo" in _string("it", "v.fb_privacy")
+    assert "anonym" not in _string("en", "v.fb_privacy").replace("not anonymous", "")
 
 
 # ── 4 · la pagina ───────────────────────────────────────────────────────────
