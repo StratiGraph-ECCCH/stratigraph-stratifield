@@ -125,6 +125,90 @@ def voice(server: str) -> Voice:
     return voice_of(card(server))
 
 
+# ── the thumbs: `ai_feedback` in the card (docs/AI-FEEDBACK.md of the server) ──
+
+#: what StratiField can judge: the words heard and the action understood
+FEEDBACK_MECHANISMS = ("voice.transcription", "voice.understand")
+FEEDBACK_VERDICTS = ("up", "down")
+#: the node's ceiling for a comment, when the card does not say
+COMMENT_MAX = 2000
+
+
+@dataclass
+class Feedback:
+    """The `ai_feedback` block of a card, read once. A card without it, or
+    with `on: false`, or without our mechanisms, shows no thumbs."""
+
+    mechanisms: Tuple[str, ...] = ()
+    submit: str = ""
+    comment_max: int = COMMENT_MAX
+    comment_required: bool = False
+
+    @property
+    def on(self) -> bool:
+        return bool(self.mechanisms and self.submit)
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {"mechanisms": list(self.mechanisms),
+                "comment_max": self.comment_max,
+                "comment_required": self.comment_required}
+
+
+def feedback_of(found: Dict[str, Any]) -> Feedback:
+    raw = (found or {}).get("ai_feedback")
+    if not isinstance(raw, dict) or not raw.get("on"):
+        return Feedback()
+    listed = raw.get("mechanisms")
+    ours = tuple(m for m in FEEDBACK_MECHANISMS
+                 if isinstance(listed, list) and m in listed)
+    submit = str(raw.get("submit") or "").strip()
+    try:
+        cmax = int(raw.get("comment_max") or COMMENT_MAX)
+    except (TypeError, ValueError):
+        cmax = COMMENT_MAX
+    return Feedback(mechanisms=ours if submit else (), submit=submit,
+                    comment_max=max(1, cmax),
+                    comment_required=bool(raw.get("comment_required")))
+
+
+def feedback(server: str) -> Feedback:
+    return feedback_of(card(server))
+
+
+def feedback_body(fb: Feedback, *, mechanism: str, verdict: str, comment: str,
+                  ref: Dict[str, Any], language: str, room: str,
+                  engine: str, client: str) -> Dict[str, Any]:
+    """The body of `POST /v1/ai-feedback`, with only what the page knows and
+    the contract takes. Raises ValueError for a shape the node would refuse."""
+    if mechanism not in FEEDBACK_MECHANISMS:
+        raise ValueError(f"mechanism: {' | '.join(FEEDBACK_MECHANISMS)}")
+    verdict = {"true": "up", "false": "down"}.get(str(verdict).lower(), verdict)
+    if verdict not in FEEDBACK_VERDICTS:
+        raise ValueError("verdict: up | down")
+    comment = (comment or "").strip()[:fb.comment_max]
+    if fb.comment_required and not comment:
+        raise ValueError("this node asks for a comment")
+    clean: Dict[str, Any] = {}
+    ref = ref or {}
+    for key in ("archive", "call", "phrase", "recording", "transcript_version"):
+        if ref.get(key):
+            clean[key] = str(ref[key])
+    if ref.get("path") in ("rules", "llm"):
+        clean["path"] = ref["path"]
+    if ref.get("proposals"):
+        clean["proposals"] = [str(p) for p in ref["proposals"]][:50]
+    if ref.get("text"):
+        clean["text"] = str(ref["text"])[:1000]
+    body: Dict[str, Any] = {"mechanism": mechanism, "verdict": verdict,
+                            "ref": clean, "client": client}
+    if comment:
+        body["comment"] = comment
+    for key, value in (("language", language), ("room", room), ("engine", engine)):
+        if value:
+            body[key] = value
+    return body
+
+
 def mode_for(v: Voice) -> str:
     """`auto` → the command mode: `both` on a GPU, `rec` otherwise. Without
     `gpu`, class C is the GPU class; nothing said is `rec`."""

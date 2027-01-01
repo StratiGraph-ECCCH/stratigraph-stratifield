@@ -1844,7 +1844,11 @@ def voce_nodo(request: Request, language: str = "") -> Dict[str, Any]:
                  else getattr(STREAMING, "mode", "")),
         "interpreter": ("local" if road == "local" else
                         "node" if (road == "node" or v.understand) else "local"),
-        "consent": None}
+        "consent": None,
+        "ai_feedback": None}
+    fb = carta.feedback_of(carta.card(str(scope.server)))
+    if fb.on:
+        out["ai_feedback"] = fb.as_dict()
     if v.keeps:
         a = v.archive
         d = a.get("disclaimer") if isinstance(a.get("disclaimer"), dict) else {}
@@ -1919,6 +1923,98 @@ def voce_archivio(request: Request, body: VoceArchivio = Body(...)) -> Dict[str,
         return carta.file_command(held, v, meta)
     except nodo.NodeError as exc:
         raise _node_refused(exc) from None
+
+
+class VoceRiscontroAI(BaseModel):
+    """Un pollice su ciò che StratiField ha sentito (`voice.transcription`) o
+    capito (`voice.understand`), per il nodo (`POST /v1/ai-feedback`)."""
+    mechanism: str
+    verdict: str
+    comment: str = ""
+    #: `archive`, `proposals`, `call`, `phrase`, `path`, `text`
+    ref: Dict[str, Any] = Field(default_factory=dict)
+    language: str = ""
+    engine: str = ""
+
+
+@v1.post("/voce/riscontro-ai", tags=["voce"])
+def voce_riscontro_ai(request: Request,
+                      body: VoceRiscontroAI = Body(...)) -> Dict[str, Any]:
+    """IL POLLICE, AL NODO CHE LO RACCOGLIE. Solo se la carta del nodo lo
+    annuncia per quel meccanismo; altrimenti 409 e la pagina nasconde i
+    pollici. Non blocca niente e non sostituisce la conferma. Un errore di
+    rete è 502: la pagina tiene il riscontro in coda e riprova."""
+    scope = _voice_scope(request)
+    fb = carta.feedback(str(scope.server))
+    if body.mechanism not in fb.mechanisms:
+        raise HTTPException(status_code=409, detail=(
+            "Questo nodo non raccoglie riscontri su questo meccanismo."))
+    # il consenso alla voce: senza, il pollice resta ma non porta le parole
+    # sentite né il legame con l'audio (che senza consenso non c'è)
+    ref = dict(body.ref or {})
+    v = carta.voice(str(scope.server))
+    if v.keeps:
+        try:
+            if not carta.consent(v).get("consent"):
+                ref.pop("text", None)
+                ref.pop("archive", None)
+        except nodo.NodeError:
+            ref.pop("text", None)
+            ref.pop("archive", None)
+    try:
+        sent = carta.feedback_body(fb, mechanism=body.mechanism, verdict=body.verdict,
+                                   comment=body.comment, ref=ref,
+                                   language=body.language, room=scope.room or "",
+                                   engine=body.engine,
+                                   client=f"stratifield/{__version__}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    try:
+        told = nodo.call("POST", fb.submit, sent)
+    except nodo.NodeError as exc:
+        if exc.status == 409:
+            carta.forget()          # leggi di nuovo la carta: i pollici spariscono
+        raise _node_refused(exc) from None
+    told = told if isinstance(told, dict) else {}
+    return {"ok": True, "id": str(told.get("id") or ""),
+            "replaced": bool(told.get("replaced"))}
+
+
+class VoceRiscontroAIModifica(BaseModel):
+    verdict: Optional[str] = None
+    comment: Optional[str] = None
+
+
+@v1.patch("/voce/riscontro-ai/{feedback_id}", tags=["voce"])
+def voce_riscontro_ai_modifica(request: Request, feedback_id: str,
+                               body: VoceRiscontroAIModifica = Body(...)) -> Dict[str, Any]:
+    """Il commento (o il pollice cambiato) di un riscontro già dato:
+    `PATCH /v1/ai-feedback/{id}` del nodo, che lo consente a chi l'ha dato."""
+    import re as _re
+
+    scope = _voice_scope(request)
+    if not _re.fullmatch(r"fb-[A-Za-z0-9_-]{1,80}", feedback_id or ""):
+        raise HTTPException(status_code=400, detail="id: fb-…")
+    fb = carta.feedback(str(scope.server))
+    if not fb.on:
+        raise HTTPException(status_code=409, detail=(
+            "Questo nodo non raccoglie riscontri."))
+    sent: Dict[str, Any] = {}
+    if body.verdict is not None:
+        if body.verdict not in carta.FEEDBACK_VERDICTS:
+            raise HTTPException(status_code=400, detail="verdict: up | down")
+        sent["verdict"] = body.verdict
+    if body.comment is not None:
+        sent["comment"] = body.comment.strip()[:fb.comment_max]
+    if not sent:
+        raise HTTPException(status_code=400, detail="verdict o comment")
+    try:
+        nodo.call("PATCH", f"{fb.submit.rstrip('/')}/{feedback_id}", sent)
+    except nodo.NodeError as exc:
+        if exc.status == 409:
+            carta.forget()
+        raise _node_refused(exc) from None
+    return {"ok": True, "id": feedback_id}
 
 
 @v1.post("/voce/registrazione", tags=["voce"])

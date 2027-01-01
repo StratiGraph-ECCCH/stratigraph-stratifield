@@ -114,6 +114,10 @@
   border: 1px solid var(--sg-line); background: var(--sg-surface); cursor: pointer;
 }
 .voce-feedback input { flex: 1 1 8rem; width: auto; min-height: 44px; }
+.voce-ai-all { display: flex; flex-direction: column; gap: var(--sg-space-2); }
+.voce-thumb[aria-pressed="true"] { border-color: var(--sg-ok); background: var(--sg-surface-sunk); }
+.voce-feedback .voce-fb-privacy, .voce-feedback .voce-thanks { flex: 1 0 100%; margin: 0; }
+.voce-comment-send { width: auto; min-height: 44px; }
 .voce-mock {
   padding: var(--sg-space-2) var(--sg-space-3); border-radius: var(--sg-radius);
   border: 1px dashed var(--sg-warn); background: var(--sg-surface-sunk);

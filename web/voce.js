@@ -42,6 +42,9 @@ const MODE_KEY = "stratifield:voce.mode.v1";
 const ACTIVE_KEY = "stratifield:voce.active.v1";
 //: il disclaimer del nodo già mostrato, per nodo e per versione del testo
 const NOTICE_KEY = "stratifield:voce.notice.v1";
+//: i pollici che aspettano il nodo (localStorage, come la coda del campo)
+const FB_QUEUE_KEY = "stratifield:voce.riscontri.v1";
+const FB_RETRY_MS = 20000;
 const DB_NAME = "stratifield:voce";
 const DB_STORE = "diari";
 
@@ -171,6 +174,12 @@ export function mount({ host } = {}) {
     vc: null,
     keepRef: "",
     heard: "",
+    // I POLLICI (T7.3): ref dell'audio del comando in corso, archivio che lo
+    // ha accolto, e il giudizio dato per meccanismo
+    cmdRef: "",
+    filing: new Set(),
+    archived: {},
+    fbs: {},
     back: "idle",
     // il diario
     d: { phase: "idle", started: 0, seconds: 0, blob: null, url: "", local: null,
@@ -311,12 +320,15 @@ export function mount({ host } = {}) {
     const ref = s.keepRef;
     if (!ref) return;
     s.keepRef = "";
+    s.filing.add(ref);
     const told = s.told || {};
     json("/v1/voce/archivio", { ref, outcome, heard: s.heard, text: s.text,
                                 phrase: told.phrase || "", path: told.path || "",
                                 interpreter: told.interpreter || "",
                                 proposals: proposals.map((p) => p.id) })
-      .catch(() => { /* il comando resta com'era */ });
+      .then((r) => { if (r && r.kept && r.id) s.archived[ref] = r.id; })
+      .catch(() => { /* il comando resta com'era */ })
+      .finally(() => { s.filing.delete(ref); settleFeedback(ref); });
   }
 
   // ── l'intestazione: stanza, area, Command | Diary ─────────────────────────
@@ -392,11 +404,13 @@ export function mount({ host } = {}) {
     if (!room()) { s.error = t("v.no_room"); paint(); return; }
     fileCommand("cancelled");
     await readCard();            // the node's card, believed a minute by the node
+    void drainFeedback();
     // AL PRIMO USO, IL DISCLAIMER DEL NODO (se la carta annuncia l'archivio)
     if (!noticeSeen()) { showNotice("listen"); return; }
     s.heard = "";
     s.error = ""; s.partial = ""; s.final = null; s.told = null; s.outcome = null;
     s.feedback = null; s.source = {};
+    s.fbs = {}; s.cmdRef = "";
     s.phase = "listening";
     paint();
     const base = String(SG().node || location.href.replace(/[^/]*$/, ""))
@@ -433,7 +447,7 @@ export function mount({ host } = {}) {
     socket.onmessage = (e) => {
       let m = {};
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === "keeping") { s.keepRef = m.ref || ""; paint(); }
+      if (m.type === "keeping") { s.keepRef = m.ref || ""; s.cmdRef = s.keepRef; paint(); }
       else if (m.type === "partial") { s.partial = m.text || ""; paintLive(); }
       else if (m.type === "final") {
         s.final = m;
@@ -595,6 +609,175 @@ export function mount({ host } = {}) {
       el("input", { type: "text", id: "voce-note", placeholder: t("v.note") }));
   }
 
+  // ── I POLLICI (T7.3, docs/AI-FEEDBACK.md del server) ─────────────────────
+  // Due giudizi distinti: sulle parole sentite (`voice.transcription`) e
+  // sull'azione capita (`voice.understand`). Un tocco, senza fermare il
+  // flusso: non sostituiscono né bloccano la conferma. Compaiono solo se la
+  // carta del nodo elenca il meccanismo. Senza rete il riscontro aspetta in
+  // coda (localStorage) e parte quando il nodo risponde.
+
+  const fbCard = () => (s.vc && s.vc.ai_feedback) || null;
+  const fbOn = (mech) => Boolean(fbCard() && (fbCard().mechanisms || []).includes(mech));
+
+  function qLoad() {
+    try { const q = JSON.parse(read(FB_QUEUE_KEY, "[]")); return Array.isArray(q) ? q : []; }
+    catch { return []; }
+  }
+  function qSave(q) { keep(FB_QUEUE_KEY, q.length ? JSON.stringify(q) : ""); }
+
+  let draining = false;
+  let retry = null;
+  const sentIds = {};
+
+  function armRetry() {
+    const more = qLoad().length > 0;
+    if (more && !retry) retry = setInterval(() => void drainFeedback(), FB_RETRY_MS);
+    if (!more && retry) { clearInterval(retry); retry = null; }
+  }
+
+  /** Lo manda, una alla volta, in ordine. 502/rete: si ferma e riprova. 409:
+   *  il nodo non raccoglie più (i pollici spariscono). Altro 4xx: non
+   *  partirà mai, si lascia cadere. */
+  async function drainFeedback() {
+    if (draining) return;
+    draining = true;
+    try {
+      for (;;) {
+        const q = qLoad();
+        const at = q.findIndex((it) => !(it.after && s.filing.has(it.after))
+                                      && (!it.room || it.room === room()));
+        if (at < 0) break;
+        const it = q[at];
+        const rev = it.rev || 0;
+        let status = 0; let told = {};
+        try {
+          const post = it.op !== "patch";
+          const init = { method: post ? "POST" : "PATCH",
+                         headers: { "Content-Type": "application/json" },
+                         body: JSON.stringify(post
+                           ? { mechanism: it.mechanism, verdict: it.verdict, comment: it.comment || "",
+                               ref: it.ref || {}, language: it.language || "", engine: it.engine || "" }
+                           : { verdict: it.verdict, comment: it.comment }) };
+          const res = await SG().request(post ? "/v1/voce/riscontro-ai"
+                                              : `/v1/voce/riscontro-ai/${encodeURIComponent(it.id)}`, init);
+          status = res.status;
+          try { told = await res.json(); } catch { /* */ }
+        } catch { status = 0; }
+        if (status === 0 || status >= 500) break;               // riprova più tardi
+        const now = qLoad();
+        const here = now.findIndex((x) => x.key === it.key && x.op === it.op);
+        if (here < 0) continue;
+        if (status === 409) {
+          now.splice(0, now.length, ...now.filter((x) => x.mechanism !== it.mechanism));
+          qSave(now);
+          if (s.vc) s.vc.ai_feedback = null;
+          paint();
+          continue;
+        }
+        if (status >= 400) { now.splice(here, 1); qSave(now); continue; }
+        if (it.op !== "patch") {
+          sentIds[it.key] = (told && told.id) || "";
+          if ((now[here].rev || 0) !== rev && sentIds[it.key]) {
+            now[here] = { key: it.key, op: "patch", id: sentIds[it.key], mechanism: it.mechanism,
+                          verdict: now[here].verdict, comment: now[here].comment || "" };
+          } else now.splice(here, 1);
+        } else now.splice(here, 1);
+        qSave(now);
+      }
+    } finally { draining = false; armRetry(); }
+  }
+
+  function queueFeedback(mech, patch) {
+    const f = s.fbs[mech] || (s.fbs[mech] = { key: `fb${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+                                             verdict: "", comment: "", open: false });
+    Object.assign(f, patch);
+    const q = qLoad();
+    const at = q.findIndex((x) => x.key === f.key);
+    if (at >= 0) {
+      q[at] = { ...q[at], verdict: f.verdict, comment: f.comment, rev: (q[at].rev || 0) + 1 };
+    } else if (sentIds[f.key]) {
+      q.push({ key: f.key, op: "patch", id: sentIds[f.key], mechanism: mech,
+               verdict: f.verdict, comment: f.comment });
+    } else {
+      const told = s.told || {};
+      const ref = { text: mech === "voice.transcription" ? s.heard : s.text };
+      if (mech === "voice.understand") {
+        if (told.proposals && told.proposals.length) ref.proposals = told.proposals.map((p) => p.id);
+        if (told.phrase) ref.phrase = told.phrase;
+        if (told.path) ref.path = told.path;
+        if (told.path === "llm" && told.call_ref) ref.call = told.call_ref;
+      }
+      const cmd = s.cmdRef;
+      if (cmd && s.archived[cmd]) ref.archive = s.archived[cmd];
+      q.push({ key: f.key, op: "post", mechanism: mech, verdict: f.verdict, comment: f.comment,
+               ref, language: language(), engine: (s.source && s.source.engine) || "",
+               room: room(), rev: 0,
+               ...(cmd && !s.archived[cmd] && (cmd === s.keepRef || s.filing.has(cmd)) ? { after: cmd } : {}) });
+    }
+    qSave(q);
+    armRetry();
+    paint();
+    void drainFeedback();
+  }
+
+  /** L'audio è stato archiviato (o no): i pollici che lo aspettavano ora
+   *  portano il suo id, e partono. */
+  function settleFeedback(ref) {
+    const q = qLoad();
+    for (const it of q) {
+      if (it.after !== ref) continue;
+      delete it.after;
+      if (s.archived[ref] && it.ref) it.ref.archive = s.archived[ref];
+    }
+    qSave(q);
+    void drainFeedback();
+  }
+
+  /** Un giudizio: 👍 / 👎 in un tocco, e un commento solo se la persona lo
+   *  vuole. */
+  function thumbs(mech) {
+    if (!fbOn(mech)) return null;
+    // le parole sentite si giudicano solo se ci sono: un testo scritto a mano no
+    if (mech === "voice.transcription" && !s.heard) return null;
+    const f = s.fbs[mech] || { verdict: "", comment: "", open: false };
+    const max = (fbCard() && fbCard().comment_max) || 2000;
+    const box = el("div", { class: "voce-feedback voce-ai", "data-mech": mech,
+                            "data-verdict": f.verdict || "" },
+      el("span", { text: t(mech === "voice.transcription" ? "v.fb_heard" : "v.fb_understood") }),
+      ...["up", "down"].map((v) => el("button", {
+        type: "button", class: "voce-thumb", "data-thumb": v, "aria-pressed": String(f.verdict === v),
+        "aria-label": t(v === "up" ? "v.fb_up" : "v.fb_down"), text: v === "up" ? "👍" : "👎",
+        onclick: () => queueFeedback(mech, { verdict: v, open: f.open || false }) })));
+    if (f.verdict) {
+      if (!f.open) {
+        box.append(el("button", { type: "button", class: "linkish voce-comment-open",
+                                  text: f.comment ? t("v.fb_comment_edit") : t("v.fb_comment"),
+                                  onclick: () => { s.fbs[mech].open = true; paint(); } }));
+      } else {
+        const field = el("input", { type: "text", class: "voce-comment", maxlength: String(max),
+                                    placeholder: t("v.fb_comment_ph"), lang: language(),
+                                    enterkeyhint: "send", value: f.comment || "" });
+        const send = () => queueFeedback(mech, { comment: field.value.trim(), open: false });
+        field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+        box.append(field, el("button", { type: "button", class: "voce-comment-send",
+                                         text: t("v.fb_comment_send"), onclick: send }),
+                   el("p", { class: "hint voce-fb-privacy", text: t("v.fb_privacy") }));
+      }
+      const waiting = qLoad().some((x) => x.key === f.key);
+      box.append(el("p", { class: "hint voce-thanks",
+                           text: t(waiting ? "v.fb_waiting" : "v.fb_thanks") }));
+    }
+    return box;
+  }
+
+  /** Dove il nodo raccoglie i pollici, i due giudizi; dove no, il riscontro di
+   *  un tocco al frasario di prima. */
+  function commandFeedback(which) {
+    const mine = which.filter((m) => fbOn(m)).map((m) => thumbs(m));
+    if (mine.length) return el("div", { class: "voce-ai-all" }, ...mine);
+    return which.includes("voice.understand") ? feedbackRow() : null;
+  }
+
   function paintLive() {
     const live = $("voce-live");
     if (live) live.textContent = s.partial || "…";
@@ -636,9 +819,9 @@ export function mount({ host } = {}) {
                               text: s.phase === "proposing" ? t("v.proposing") : t("v.confirm_text"),
                               onclick: () => void confirmText() }));
       out.push(keptSign());
+      out.push(commandFeedback(["voice.transcription"]) || feedbackRow());
       out.push(el("button", { type: "button", class: "linkish", id: "voce-again", text: t("v.again"),
                               onclick: () => { fileCommand("cancelled"); s.phase = "idle"; paint(); } }));
-      out.push(feedbackRow());
     } else if (s.phase === "proposal" || s.phase === "confirming") {
       out.push(proposalView());
       out.push(keptSign());
@@ -683,6 +866,7 @@ export function mount({ host } = {}) {
     }
     card.append(el("button", { type: "button", class: "voce-big voce-edit", id: "voce-edit",
                                text: t("v.edit"), onclick: () => void editAction() }));
+    card.append(thumbs("voice.understand"));
     return card;
   }
 
@@ -696,7 +880,7 @@ export function mount({ host } = {}) {
       if (p.tool !== "create_unit") box.append(el("div", { class: "voce-readback", text: p.readback }));
     }
     if (o.error) box.append(el("p", { class: "hint voce-refused", text: t("v.refused", { why: o.error }) }));
-    box.append(feedbackRow());
+    box.append(commandFeedback(["voice.transcription", "voice.understand"]));
     box.append(el("button", { type: "button", class: "primary voce-big", id: "voce-next",
                               text: t("v.next"),
                               onclick: () => { s.phase = "idle"; s.feedback = null; paint(); } }));
@@ -1068,6 +1252,9 @@ export function mount({ host } = {}) {
 
   function paint() {
     if (!root.isConnected) return;
+    // un ridisegno (un pollice, un commento) non si mangia il testo che si sta correggendo
+    const typing = $("voce-text");
+    if (typing && s.phase === "text") s.text = typing.value;
     const body = s.mode === "diary" ? diaryView() : commandView();
     const parts = [header(), fakeLine(), settingsLine(), activeLine()].filter(Boolean);
     if (s.error && s.mode === "command") parts.push(el("p", { class: "hint voce-refused", text: s.error }));
@@ -1075,8 +1262,10 @@ export function mount({ host } = {}) {
     document.body.dataset.voce = "on";
   }
 
+  window.addEventListener("online", () => void drainFeedback());
+  armRetry();
   void warm();
-  return { paint, warm, state: s };
+  return { paint, warm, state: s, drainFeedback };
 }
 
 /** Un WAV di silenzio di `seconds` secondi, 8 kHz mono — solo per i banchi senza

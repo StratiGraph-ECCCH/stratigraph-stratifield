@@ -202,3 +202,35 @@ proposals out of 38, on the node as here.
   `app/frasario.py`).
 - The diary still reads its sentences here (`voce.propose_diary`): moving it is
   the next step, once «understand» is on the node.
+
+## Thumbs and comments (1 January 2027, T7.3)
+
+The node's contract is `stratigraph-server/docs/AI-FEEDBACK.md`. StratiField
+judges two mechanisms, apart, because one errs in two different ways:
+
+| mechanism | where | what it carries (`ref`) |
+|---|---|---|
+| `voice.transcription` | under «I heard: …» (only when something was heard: a typed text has no transcription) | `text` = heard; `archive` when the recording was kept |
+| `voice.understand` | on the proposal, before Confirm | `proposals`, `phrase`, `path`, `call` (`call_ref`, when the path is `llm`), `text`, `archive` |
+
+- **Lit by the card**: `GET /v1/node` → `ai_feedback` (`on`, `mechanisms`,
+  `submit`, `comment_max`). No block, `on: false` or the mechanism not listed:
+  no thumbs, and the old one-tap phrasebook row stays for the node of yesterday.
+  `GET /v1/voce/nodo` says it as `ai_feedback` (or `null`).
+- **One tap, never in the way.** A thumb does not replace or block Confirm /
+  Edit. The comment opens only when the person asks, is one line, and the page
+  says it is kept under a pseudonym, not anonymously, and is free text. The
+  comment field is a normal text input: the keyboard's own dictation works
+  there; the page has no speech engine of its own.
+- **Routes**: `POST /v1/voce/riscontro-ai` → `POST {submit}`; `PATCH
+  /v1/voce/riscontro-ai/{fb-…}` → `PATCH /v1/ai-feedback/{id}` (the comment
+  added afterwards, or the thumb changed). A `409` from the node forgets the
+  card and the page hides the thumbs; `502` means the node did not answer.
+- **Without the network** the thumb waits in the phone's `localStorage`
+  (`stratifield:voce.riscontri.v1`) and goes, in order, on the `online` event,
+  every 20 s, and at the next command. A comment given meanwhile joins the
+  queued thumb. A thumb waiting for the recording's id (the audio is filed at
+  the outcome) waits for it, so the node can tie the two.
+- **Consent.** The thumb itself is a deliberate gesture and needs no switch
+  (the node's decision 5). If the person's voice consent is off, the thumb goes
+  without `ref.text` and `ref.archive`.
