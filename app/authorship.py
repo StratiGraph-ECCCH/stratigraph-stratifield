@@ -181,12 +181,23 @@ def read(node: Dict[str, Any], field: str,
         if new is not None:
             return new
         return {"by": HUMAN, "validated": False, "declared": False}
-    return {"by": str(found.get("by") or HUMAN),
-            "model": found.get("model"),
-            "validated": bool(found.get("validated_by")),
-            "validated_by": found.get("validated_by"),
-            "validated_at": found.get("validated_at"),
-            "declared": True}
+    out = {"by": str(found.get("by") or HUMAN),
+           "model": found.get("model"),
+           "validated": bool(found.get("validated_by")),
+           "validated_by": found.get("validated_by"),
+           "validated_at": found.get("validated_at"),
+           "declared": True}
+    if out["by"] == AI and not out["validated"]:
+        # una casella nella forma vecchia, controllata DOPO: la persona ha
+        # firmato il nodo che la casella ha scritto (`validated_by`, forma
+        # nuova, fase B) e non riscrive più `authorship.<casella>`
+        for holder in [node, *nodes]:
+            signed = (holder.get("data") or {}).get("validated_by")
+            if signed:
+                out.update(validated=True, validated_by=signed,
+                           validated_at=holder["data"].get("validated_at"))
+                break
+    return out
 
 
 def needs_validation(node: Dict[str, Any],

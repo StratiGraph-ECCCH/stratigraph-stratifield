@@ -395,7 +395,8 @@ S2 = "L'US 1024 copre l'US 1031, riempie il taglio 1035 ed è tagliata dall'US 1
 
 def _edges(writer):
     return sorted((e["source"], e["edge_type"], e["target"])
-                  for e in writer.section()["edges"])
+                  for e in writer.section()["edges"]
+                  if e["edge_type"] != "has_author")
 
 
 def test_the_proposal_writes_nothing_until_it_is_confirmed(client):

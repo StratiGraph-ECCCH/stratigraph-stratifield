@@ -36,7 +36,12 @@ dependencies = [
     # that leave `node.data` (MICRO-PYA8) are read in the new form first. The
     # code still runs on dev247 (the reads fall back to the old form), which is
     # what the dev stack carried that day; the floor says what is supported.
-    "s3dgraphy>=1.6.0.dev253",
+    #
+    # dev254 (30 December 2026): `authors_of`, `sign_new`, `add_reviser`,
+    # `set_author` and the datamodel nodes 1.6.111 / connections 1.6.98. The
+    # author of a node is written with them (`app/firma.py`) and no longer as
+    # `authorship.<box>`, which is still read.
+    "s3dgraphy>=1.6.0.dev254",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
     # The room's WIRE. `uvicorn[standard]` already pulls this in, and relying on

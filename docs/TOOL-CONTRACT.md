@@ -136,6 +136,31 @@ A room that `api.validate` calls contradictory (from dev252 a cycle in time make
 StratiField does not use the library's validation as a gate. The tests are
 [`tests/test_chiavi_ignote_e_gruppi_di_layout.py`](../tests/test_chiavi_ignote_e_gruppi_di_layout.py).
 
+### Who wrote a node (s3Dgraphy dev254, SF253b)
+
+The author is tied to nodes, never to boxes (E.D., 30 December 2026). The room
+may hold either form until the server converts it, so StratiField **reads both**
+(`app/autori.py`, a reader that follows `authors_of` to the letter: the role — a
+reviser is not the author —, inheritance graph → unit → property, replacement by
+the explicit author, revisers added) and **writes only the new one**
+(`app/firma.py`, calling s3Dgraphy on a copy of the room after the plan and
+sending only the `has_author` edges, the author nodes and `ai_assisted` that
+those functions wrote):
+
+- `sign_new` for each node a plan creates — `has_author` only when the person is
+  not the inherited author, a model always;
+- `add_reviser` for the content (name, description, value) of a node that was
+  there: the author, or who created it, is never a reviser;
+- `ai_assisted` (`by`, `model`, `fields`) on the node a box of a model wrote: the
+  box's property, or the unit with `fields`; a new text of a model clears the
+  check of the old one;
+- `validated_by`/`validated_at` on that node for the check of a person. The
+  signature is on the node, so on the unit it closes all the boxes the unit
+  holds; who checks does not become the author (an open question for E.D.);
+- `authorship.<box>` is no longer written. A relation a model proposes is not
+  written until a person confirms it, and the edge carries `created_by` of who
+  signs the operation (rule 9).
+
 ### The 44 keys, read and written (s3Dgraphy dev253)
 
 s3Dgraphy dev253 (MICRO-PYA8, `s3Dgraphy/docs/data-to-nodes.md`) moves 44 keys
@@ -153,13 +178,15 @@ about it (E.D., 29 December 2026, evening):
   act of one of its own D7 is `software[0].name`, then `tool`
   (`app/tools.py` `act_of`);
 - **what it writes of those keys, it writes only in the new form**: the D7 of
-  every act carries `software: [{"name": <act>}]` and no longer `tool`, the same
-  form `migrate` gives an older D7;
+  every act carries `act_name: <act>` and `software: [{"name":
+  "stratigraph-chatbot", "version"}]` (SF253, 30 December 2026; on 29 December
+  the act was in `software`), never `tool`. `act_of` reads `act_name`, then
+  `software`, then `tool`. Acts already written in the old forms are counted and
+  proposed, never converted;
 - **the bag migration writes only the bags' operations**, never the
   conversion — even if a reading converted, the plan would be the same
   ([`tests/test_i_sacchetti_senza_la_conversione.py`](../tests/test_i_sacchetti_senza_la_conversione.py));
-- keys StratiField writes that the table does not place — `authorship.<field>`,
-  `scheda_links.<field>`, `written_in.<field>` on a unit, `serie`, `subjects`
+- keys StratiField writes that the table does not place — `scheda_links.<field>`, `written_in.<field>` on a unit, `serie`, `subjects`
   and `gcps` on a photogrammetry series — stay as they are: no form is invented
   here. They are questions for s3Dgraphy.
 

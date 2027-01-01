@@ -621,7 +621,8 @@ def test_E5_the_voice_says_copre_and_writes_overlies(tmp_path):
                     registry=registry)
     assert result.ok, result.message
     edges = [(e["source"], e["edge_type"], e["target"])
-             for e in writer.section()["edges"]]
+             for e in writer.section()["edges"]
+                 if e["edge_type"] != "has_author"]      # chi ha scritto: SF253b
     assert edges == [("US12", "overlies", "US14")], edges
     assert result.data["field"] == "copre"
 

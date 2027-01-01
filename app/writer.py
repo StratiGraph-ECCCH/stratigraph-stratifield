@@ -185,6 +185,20 @@ def _now() -> str:
     return now_iso()
 
 
+def section_after(section: Dict[str, Any], ops: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Una COPIA della sezione con le operazioni applicate, per leggere come
+    sarebbe (`app/firma.py`): il CRDT si invoca da qui e da nessun altro posto,
+    e le operazioni non si toccano (la libreria stampa i nodi che riceve)."""
+    import copy
+
+    from s3dgraphy.crdt import apply_op_to_section
+
+    after = copy.deepcopy(section)
+    for op in ops:
+        apply_op_to_section(after, copy.deepcopy(op))
+    return after
+
+
 def _op_now() -> str:
     """L'orologio di un'OPERAZIONE, al millisecondo (s3Dgraphy, E.D. 12 ottobre
     2026): due mani nello stesso secondo — una parola e poi il suo concetto,

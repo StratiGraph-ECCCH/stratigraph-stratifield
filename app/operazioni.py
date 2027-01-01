@@ -1062,13 +1062,11 @@ def plan(scheda: Scheda, values: Dict[str, Any], *, number: str,
 
     out.noop = {i for i, o in enumerate(out.ops) if _is_noop(ctx, o)}
 
-    # ── 3 · chi ha composto ogni valore, accanto al valore ─────────────────
-    current["field"] = "~authorship"
-    marks = authorship.marks_for([f for f in out.written if f not in said_relations],
-                                 authored_by, model=model)
-    record_id = ctx.field_nodes.get(record_box, unit_id) if record_box else unit_id
-    for key, mark in marks.items():
-        op("update_field", node_id=record_id, field=f"data.{key}", value=mark)
+    # ── 3 · chi ha composto ogni valore ─────────────────────────────────────
+    # Non si scrive più `data.authorship.<casella>` (30 dicembre 2026, SF253b):
+    # l'autore si collega ai nodi, e lo fa `app/firma.py` con le funzioni di
+    # s3Dgraphy, dopo il piano, perché conosce chi firma. `authored_by` e
+    # `model` sono ancora qui solo per la regola 9 (sopra).
 
     # ── 4 · DOVE È STATA SCRITTA LA DESCRIZIONE (14 novembre, CHNT) ─────────
     # Accanto al valore, nella stessa lista, come l'autorialità: l'insieme

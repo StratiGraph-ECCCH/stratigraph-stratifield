@@ -46,6 +46,20 @@ def node(writer):
     return writer.node("US12")
 
 
+def reads(writer, field):
+    """Che cosa dice il grafo di una casella, nelle due forme: l'unità e i
+    nodi che la casella ha scritto (la forma nuova sta sul nodo)."""
+    from app.tools import _nodes_of_field
+
+    return authorship.read(node(writer), field, _nodes_of_field(writer, "US12", field))
+
+
+def orcid_of(writer, author_id):
+    """L'ORCID iD dell'`AuthorNode` che una firma nomina."""
+    found = writer.node(author_id) or {}
+    return (found.get("data") or {}).get("orcid")
+
+
 # ── 0 · il datamodel, misurato ──────────────────────────────────────────────
 
 def test_an_ai_author_is_a_type_the_datamodel_already_declares():
@@ -144,7 +158,7 @@ def test_a_field_the_model_composed_carries_the_ai_author(writer):
          "model": "llama-3.2-3b"}, ORCID)
     assert result.ok, result.message
 
-    said = authorship.read(node(writer), "interpretazione")
+    said = reads(writer, "interpretazione")
     assert said["by"] == authorship.AI
     assert said["model"] == "llama-3.2-3b"
     assert said["validated"] is False
@@ -163,7 +177,7 @@ def test_a_verbatim_field_does_NOT_change_author(writer):
         ORCID)
     assert result.ok, result.message
 
-    said = authorship.read(node(writer), "descrizione")
+    said = reads(writer, "descrizione")
     assert said["by"] == authorship.HUMAN
     assert said["validated"] is False
     assert "model" not in said or said["model"] is None
@@ -203,7 +217,7 @@ def test_a_field_written_before_this_mechanism_existed_reads_as_human(writer):
     """Nessuna riscrittura della storia: le schede già compilate non
     diventano AI perché il marcatore non c'era."""
     writer.update("US12", {"colore": "bruno"}, author=ORCID)
-    said = authorship.read(node(writer), "colore")
+    said = reads(writer, "colore")
     assert said["by"] == authorship.HUMAN
     assert said["declared"] is False, (
         "un campo senza marcatore non deve sembrare uno marcato `human`: "
@@ -238,7 +252,7 @@ def test_validating_transfers_the_authorship_to_the_person(writer):
          "authored_by": {"interpretazione": "ai"},
          "model": "llama-3.2-3b"}, ORCID)
 
-    prima = authorship.read(node(writer), "interpretazione")
+    prima = reads(writer, "interpretazione")
     assert prima["by"] == authorship.AI and not prima["validated"]
 
     result = make_validate_field(writer).handler(
@@ -246,11 +260,14 @@ def test_validating_transfers_the_authorship_to_the_person(writer):
     assert result.ok, result.message
     assert result.data["validated"] == ["interpretazione"]
 
-    dopo = authorship.read(node(writer), "interpretazione")
-    assert dopo["by"] == authorship.HUMAN, "l'autorialità non è passata"
+    # MICRO-SF253b fase B: la firma è `validated_by`/`validated_at` sul nodo che
+    # la casella ha scritto; chi controlla NON diventa l'autore (domanda aperta
+    # per E.D.), e il modello resta scritto com'era
+    dopo = reads(writer, "interpretazione")
     assert dopo["validated"] is True
-    assert dopo["validated_by"] == ALTRO
+    assert orcid_of(writer, dopo["validated_by"]) == ALTRO
     assert dopo["validated_at"]
+    assert dopo["by"] == authorship.AI
 
 
 def test_validation_keeps_the_memory_of_how_the_value_arrived(writer):
@@ -264,9 +281,10 @@ def test_validation_keeps_the_memory_of_how_the_value_arrived(writer):
     make_validate_field(writer).handler(
         {"us": "12", "fields": ["interpretazione"]}, ALTRO)
 
-    stored = node(writer)["data"][authorship.field_key("interpretazione")]
-    assert stored["composed_by"] == authorship.AI
+    stored = reads(writer, "interpretazione")
+    assert stored["by"] == authorship.AI
     assert stored["model"] == "llama-3.2-3b"
+    assert stored["validated"] is True
 
 
 def test_validation_does_not_touch_the_value(writer):
@@ -301,7 +319,7 @@ def test_validating_a_field_nobody_composed_is_not_a_tick(writer):
     assert result.data["skipped"] == ["descrizione"]
     assert "niente da validare" in result.message
 
-    said = authorship.read(node(writer), "descrizione")
+    said = reads(writer, "descrizione")
     assert said["validated"] is False
     assert said["by"] == authorship.HUMAN
 
@@ -316,8 +334,7 @@ def test_validating_twice_is_not_a_second_validation(writer):
     assert first.data["validated"] == ["interpretazione"]
     assert second.data["validated"] == []
     # …e il primo validatore resta quello
-    assert authorship.read(node(writer),
-                           "interpretazione")["validated_by"] == ALTRO
+    assert orcid_of(writer, reads(writer, "interpretazione")["validated_by"]) == ALTRO
 
 
 def test_validating_on_a_unit_that_is_not_there_is_refused(writer):

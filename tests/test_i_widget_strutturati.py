@@ -199,10 +199,14 @@ def test_the_units_of_a_room_carry_definition_area_and_what_ai_proposed(client):
     assert units["3005"]["ai"] == 0
     assert units["3020"]["area"] == ["Area 1000"]
     assert units["3020"]["ai"] == 2
-    # validarne una la toglie dal conto
-    assert c.post("/v1/validate", json={"us": "3020", "fields": ["descrizione"]}).json()["ok"]
+    # validarne una la toglie dal conto. Nella forma nuova (SF253b) la firma sta
+    # sul NODO: le due caselle stanno sul nodo dell'unità, quindi il controllo
+    # le chiude tutte e due, e la risposta lo dice
+    done = c.post("/v1/validate", json={"us": "3020", "fields": ["descrizione"]}).json()
+    assert done["ok"]
+    assert sorted(done["data"]["validated"]) == ["descrizione", "interpretazione"]
     units = {u["number"]: u for u in c.get("/v1/room/units").json()["units"]}
-    assert units["3020"]["ai"] == 1
+    assert units["3020"]["ai"] == 0
 
 
 def test_the_choices_of_a_room_are_its_periods_activities_and_photos(client):

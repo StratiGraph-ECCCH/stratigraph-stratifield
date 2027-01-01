@@ -205,6 +205,11 @@ CONVERTONO = re.compile(r"\b(load_emjson_file|load_container_file|load_container
                         r"import\s+data_to_nodes")
 
 
+#: gli atti di autore di `data_to_nodes`, e solo quelli (SF253b, fase B)
+ALLA_FIRMA = re.compile(r"from\s+s3dgraphy\.data_to_nodes\s+import\s+\(?\s*"
+                        r"(CONTENT_FIELDS|add_reviser|authors_of|ensure_ai_author|sign_new)\b")
+
+
 def test_NESSUNO_IN_APP_CONVERTE():
     """`api.load_emjson` sì (legge com'è); le strade che convertono no. La
     migrazione dei sacchetti di s3Dgraphy si chiama `migrate_bags`, e non è
@@ -213,6 +218,10 @@ def test_NESSUNO_IN_APP_CONVERTE():
     for py in APP.rglob("*.py"):
         for n, line in enumerate(py.read_text(encoding="utf-8").splitlines(), 1):
             code = line.split("#", 1)[0]
+            # `app/firma.py` chiama gli atti che FIRMANO (`sign_new`,
+            # `add_reviser`…), non quelli che convertono: si nominano uno per uno
+            if py.name in ("firma.py", "autori.py") and ALLA_FIRMA.search(code):
+                continue
             if CONVERTONO.search(code):
                 found.append(f"{py.name}:{n}: {line.strip()}")
     assert not found, found

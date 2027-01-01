@@ -64,7 +64,9 @@ def graph_of(writer):
 
 
 def edges_of(writer):
-    return graph_of(writer).get("edges") or []
+    #: i rapporti; `has_author` è chi ha scritto (forma nuova, SF253b), non un rapporto
+    return [e for e in graph_of(writer).get("edges") or []
+            if e.get("edge_type") != "has_author"]
 
 
 # ── 1 · IL DATAMODEL, misurato — la ragione per cui esiste lo scambio ───────

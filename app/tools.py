@@ -668,8 +668,13 @@ def _through_the_recipe(graph_writer, scheda, values: Dict[str, Any], *,
             f"{_quanti(said['counts_moved'], 'conteggio', 'conteggi')}; "
             f"atto {migrated['record']})")
     process = _process_node(kind, author, made.unit_id, detail)
-    ops = list(made.ops) + list(extra_ops or [])
-    fields_of = list(made.op_fields) + [""] * len(extra_ops or [])
+    # CHI HA SCRITTO, nella forma nuova (SF253b): `has_author`, `ai_assisted`,
+    # scritti da s3Dgraphy; mai più `authorship.<casella>`
+    from .firma import author_ops
+    signed = author_ops(graph_writer.section(), made, author=author,
+                        authored_by=authored_by, model=model, ts=stamp)
+    ops = list(made.ops) + signed + list(extra_ops or [])
+    fields_of = list(made.op_fields) + [""] * len(signed) + [""] * len(extra_ops or [])
     ops.append(api.make_op("add_node", id=process["id"], node=process, ts=stamp))
     fields_of.append("")
     outcomes = graph_writer.send(ops, author=author)
@@ -1496,24 +1501,42 @@ def make_validate_field(graph_writer) -> ToolDescriptor:
                 ok=False,
                 message=f"Non trovo la US {number} in questo grafo.")
 
-        # Lo STATO DI PRIMA, letto dal grafo: la validazione conserva come il
-        # valore era arrivato, e per conservarlo bisogna averlo letto.
+        # Lo STATO DI PRIMA, letto dal grafo (le due forme dell'autore)
         before = graph_writer.node(unit_id) or {}
         at = _now()
-        marks: Dict[str, Any] = {}
+        todo: List[str] = []
+        holders: List[str] = []
         skipped: List[str] = []
         for field in wanted:
-            said = authorship.read(before, field, _nodes_of_field(graph_writer, unit_id, field))
+            wrote = _nodes_of_field(graph_writer, unit_id, field)
+            said = authorship.read(before, field, wrote)
             if said["by"] != authorship.AI or said["validated"]:
                 # Un campo che nessun modello ha composto non ha bisogno di
                 # essere validato, e dirgli di sì sarebbe mettere una spunta
                 # accanto a un'affermazione che nessuno ha messo in dubbio.
                 skipped.append(field)
                 continue
-            marks[authorship.field_key(field)] = authorship.validated(
-                said, by=author or "", at=at)
+            todo.append(field)
+            # la firma sta sul NODO che la casella ha scritto (la sua
+            # proprietà), o sull'unità se la casella non ha un nodo suo
+            for holder in ([str(n["id"]) for n in wrote] or [unit_id]):
+                if holder not in holders:
+                    holders.append(holder)
 
-        if not marks:
+        # UN NODO, UN CONTROLLO: `validated_by` sta sul nodo, non sulla casella.
+        # Le caselle dell'unità che non hanno un nodo loro stanno tutte sul
+        # nodo dell'unità, e firmarlo le controlla tutte: si dicono.
+        if unit_id in holders:
+            said_fields = ((before.get("data") or {}).get("ai_assisted") or {}).get("fields") or []
+            own = [k.split(".", 1)[1] for k in (before.get("data") or {})
+                   if k.startswith("authorship.")]
+            for other in [*said_fields, *own]:
+                if other not in todo and not _nodes_of_field(graph_writer, unit_id, other) \
+                        and authorship.read(before, other)["by"] == authorship.AI \
+                        and not authorship.read(before, other)["validated"]:
+                    todo.append(other)
+
+        if not todo:
             return ToolResult(
                 ok=True,
                 message=(f"Su US {number} non c'è niente da validare: "
@@ -1524,22 +1547,29 @@ def make_validate_field(graph_writer) -> ToolDescriptor:
                          f"modello."),
                 data={"us": number, "validated": [], "skipped": skipped})
 
-        validated_names = [f for f in wanted if authorship.field_key(f) in marks]
+        from .firma import validation_ops
+        from s3dgraphy import api as _api
+        stamp = _op_now()
+        signed, _by = validation_ops(graph_writer.section(), holders,
+                                     orcid=author or "", ts=stamp)
+        if not _by:
+            return ToolResult(ok=False, message="Una validazione è una firma, con "
+                              "il tuo ORCID iD: questa stanza non sa chi sei.")
         process = _process_node(
             "validate_field", author, unit_id,
-            f"US {number}: {len(marks)} campi validati da una persona")
+            f"US {number}: {len(todo)} campi validati da una persona")
+        signed.append(_api.make_op("add_node", id=process["id"], node=process, ts=stamp))
         try:
-            graph_writer.update(unit_id, marks, author=author, process=process)
+            graph_writer.send(signed, author=author)
             _note_write()
         except Exception as exc:                                 # noqa: BLE001
             return ToolResult(ok=False, message=str(exc))
 
         return ToolResult(
             ok=True,
-            message=f"US {number}: {len(marks)} campi validati.",
+            message=f"US {number}: {len(todo)} campi validati.",
             delta=GraphDelta(process=process, author=author),
-            data={"us": number, "validated": validated_names,
-                  "skipped": skipped})
+            data={"us": number, "validated": todo, "skipped": skipped})
 
     return ToolDescriptor(
         name="validate_field",
