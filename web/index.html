@@ -211,6 +211,31 @@
     <!-- Nobody has signed: this is the whole screen. -->
     <section id="gate" hidden>
       <p class="hint" id="gate-why"></p>
+      <!-- LE QUATTRO FRASI DELL'ACCESSO (E.D., 1 gennaio 2027, MICRO le quattro
+           frasi d'accesso): sul nodo da campo si entra col cognome (o l'iD) e la
+           password, e il nodo risponde con la frase giusta. Le stesse di
+           EMStudio, scelte dal codice `reason`. Una mano sola: campi e bottone da
+           44px, la frase subito sopra il bottone. -->
+      <form class="field-door" id="field-door" hidden novalidate>
+        <p class="hint" id="field-title"></p>
+        <p class="hint" id="field-kind"></p>
+        <label for="field-who" data-t="gate.field.surname">Surname (or iD)</label>
+        <input id="field-who" name="username" type="text" autocomplete="username"
+               autocapitalize="words" autocorrect="off" spellcheck="false"
+               enterkeyhint="next">
+        <label for="field-pwd" data-t="gate.field.password">Password</label>
+        <input id="field-pwd" name="password" type="password"
+               autocomplete="current-password" enterkeyhint="go">
+        <div id="field-new-wrap" hidden>
+          <label for="field-new" data-t="gate.field.newPassword">Your new password</label>
+          <input id="field-new" name="new-password" type="password"
+                 autocomplete="new-password" enterkeyhint="go">
+          <p class="hint" id="field-min"></p>
+        </div>
+        <p class="answer" id="field-said" role="status" aria-live="polite" hidden></p>
+        <p class="hint" id="field-managed" hidden></p>
+        <button class="primary" id="field-go" type="submit">Log in</button>
+      </form>
       <button class="primary" id="signin" hidden>✍️ Sign in to begin</button>
     </section>
 
@@ -433,6 +458,21 @@ const STRINGS = {
     "action.signout": "Sign out",
     "action.signin": "✍️ Sign in to begin",
     "gate.why.canSign": "Sign in with your identity: what you dictate enters the graph under your name.",
+    "gate.field.title": "Log in to {node}",
+    "gate.field.kind.field": "field node",
+    "gate.field.kind.institutional": "institutional node",
+    "gate.field.kind.personal": "personal node",
+    "gate.field.childOf": "child of {parent}",
+    "gate.field.surname": "Surname (or iD)",
+    "gate.field.password": "Password",
+    "gate.field.newPassword": "Your new password",
+    "gate.field.min": "At least {n} characters.",
+    "gate.field.go": "Log in",
+    "gate.field.wait": "Log in ({seconds} s)",
+    "gate.field.managedBy": "Managed by: {who}",
+    "gate.field.empty": "Write your surname (or iD) and the password.",
+    "gate.field.noAnswer": "The node does not answer. Try again in a moment.",
+    "gate.field.other": "The node did not let you in (HTTP {status}). Try again, or ask whoever manages the node.",
     "gate.why.noAuth": "This node does not ask for a signature, so it can attribute nothing you would say: dictations would be refused.",
     "gate.why.missing": "Missing: {what}.",
     "gate.why.unreachable": "I cannot ask the node how to sign in. Without a signature I cannot accept dictation, because nobody could be its author.",
@@ -1229,6 +1269,21 @@ const STRINGS = {
     "action.signout": "Esci",
     "action.signin": "✍️ Firma per iniziare",
     "gate.why.canSign": "Firma con la tua identità: quello che detti entra nel grafo a tuo nome.",
+    "gate.field.title": "Accedi a {node}",
+    "gate.field.kind.field": "nodo da campo",
+    "gate.field.kind.institutional": "nodo istituzionale",
+    "gate.field.kind.personal": "nodo personale",
+    "gate.field.childOf": "figlio di {parent}",
+    "gate.field.surname": "Cognome (o iD)",
+    "gate.field.password": "Password",
+    "gate.field.newPassword": "La tua nuova password",
+    "gate.field.min": "Almeno {n} caratteri.",
+    "gate.field.go": "Accedi",
+    "gate.field.wait": "Accedi ({seconds} s)",
+    "gate.field.managedBy": "Lo gestisce: {who}",
+    "gate.field.empty": "Scrivi cognome (o iD) e password.",
+    "gate.field.noAnswer": "Il nodo non risponde. Riprova fra un momento.",
+    "gate.field.other": "Il nodo non ti ha fatto entrare (HTTP {status}). Riprova, oppure chiedi a chi gestisce il nodo.",
     "gate.why.noAuth": "Questo nodo non chiede la firma, quindi non può attribuire a nessuno quello che diresti: le dettature verrebbero rifiutate.",
     "gate.why.missing": "Manca: {what}.",
     "gate.why.unreachable": "Non riesco a chiedere al nodo come si firma. Senza firma non posso accettare dettature, perché nessuno potrebbe esserne l'autore.",
@@ -4126,9 +4181,11 @@ function subjectOf(claims) {
 }
 
 /** Adopt a token: this is the ONE place TOKEN is assigned from. */
-function adopt(token, refresh) {
+function adopt(token, refresh, via) {
   TOKEN = token || "";
   REFRESH = TOKEN ? (refresh || "") : "";
+  //: una firma data dal nodo col cognome si rinnova dal nodo, non dal realm
+  VIA_NODE = Boolean(TOKEN && via === "node");
   keepShift();
   const claims = TOKEN ? claimsOf(TOKEN) : {};
   WHO = TOKEN
@@ -4150,6 +4207,8 @@ function adopt(token, refresh) {
 // When: a fifth of its life before the end, and never less than 5 s nor more
 // than a minute ahead. A 60 s test token renews at 48 s; a 900 s one at 840 s.
 let REFRESH = "";
+//: vero quando la firma è stata data dal nodo da campo (cognome e password)
+let VIA_NODE = false;
 
 //: IL TURNO SUL DISPOSITIVO: {refresh, id, until, subject, name}. `until` è la
 //: fine della giornata in cui si è firmato; dopo, il turno non riprende più.
@@ -4179,7 +4238,8 @@ function keepShift() {
       const sub = WHO ? WHO.subject : subjectOf(claimsOf(TOKEN));
       const until = before && before.subject === sub ? before.until : endOfDay();
       localStorage.setItem(SHIFT_KEY, JSON.stringify({
-        refresh: REFRESH, id: ID_TOKEN || "", until, subject: sub }));
+        refresh: REFRESH, id: ID_TOKEN || "", until, subject: sub,
+        via: VIA_NODE ? "node" : "" }));
     } else if (!TOKEN && !RESUMING) {
       localStorage.removeItem(SHIFT_KEY);
     }
@@ -4288,16 +4348,20 @@ const SILENT_NO = new Set(["login_required", "interaction_required",
  *  resta, e il controllo riprova). */
 async function resumeShift() {
   const shift = readShift();
-  if (!shift || !AUTHCFG || !AUTHCFG.token_endpoint) return false;
+  const viaNode = Boolean(shift && shift.via === "node");
+  if (!shift || (!viaNode && (!AUTHCFG || !AUTHCFG.token_endpoint))) return false;
   RESUMING = true;
   try {
-    const answer = await fetch(AUTHCFG.token_endpoint, {
+    const answer = viaNode ? await fetchNodeRenewal(shift.refresh)
+      : await fetch(AUTHCFG.token_endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "refresh_token",
                                   client_id: AUTHCFG.client_id,
                                   refresh_token: shift.refresh }).toString(),
     });
+    // il nodo che non risponde (502, 503) non è un rifiuto: il turno resta
+    if (viaNode && answer.status >= 500) return null;
     const payload = await answer.json().catch(() => null);
     if (!answer.ok || !payload || !payload.access_token) {
       try { localStorage.removeItem(SHIFT_KEY); } catch {}
@@ -4305,7 +4369,8 @@ async function resumeShift() {
     }
     ID_TOKEN = payload.id_token || shift.id || "";
     RESUMING = false;
-    adopt(payload.access_token, payload.refresh_token || shift.refresh);
+    adopt(payload.access_token, payload.refresh_token || shift.refresh,
+          viaNode ? "node" : "");
     return Boolean(TOKEN);
   } catch {
     return null;
@@ -4343,22 +4408,28 @@ function scheduleRenewal() {
 async function renew() {
   if (RENEWING) return RENEWING;
   RENEWING = (async () => {
-    if (!REFRESH || !AUTHCFG || !AUTHCFG.token_endpoint) return false;
+    if (!REFRESH) return false;
+    const viaNode = VIA_NODE;
+    if (!viaNode && (!AUTHCFG || !AUTHCFG.token_endpoint)) return false;
     try {
-      const answer = await fetch(AUTHCFG.token_endpoint, {
+      const answer = viaNode ? await fetchNodeRenewal(REFRESH)
+        : await fetch(AUTHCFG.token_endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ grant_type: "refresh_token",
                                     client_id: AUTHCFG.client_id,
                                     refresh_token: REFRESH }).toString(),
       });
+      // il nodo che non risponde non è una firma rifiutata: si riprova
+      if (viaNode && answer.status >= 500) throw new Error("the node does not answer");
       const payload = await answer.json().catch(() => null);
       if (!answer.ok || !payload || !payload.access_token) {
         lapse();
         return false;
       }
       if (payload.id_token) ID_TOKEN = payload.id_token;
-      adopt(payload.access_token, payload.refresh_token || REFRESH);
+      adopt(payload.access_token, payload.refresh_token || REFRESH,
+            viaNode ? "node" : "");
       return true;
     } catch {
       // the REALM is unreachable, not the token wrong: keep what we have and
@@ -4369,6 +4440,16 @@ async function renew() {
     }
   })();
   try { return await RENEWING; } finally { RENEWING = null; }
+}
+
+/** Il rinnovo di una firma data dal nodo col cognome: passa dal nodo, perché il
+ *  cliente con cui il nodo fa entrare è suo (`POST /v1/field-sign-in/refresh`). */
+function fetchNodeRenewal(refreshToken) {
+  return fetch(NODE + "/v1/field-sign-in/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
 }
 
 /** The token, renewed first if it is about to lapse. */
@@ -4830,6 +4911,159 @@ async function signInReturn() {
   if (!TOKEN) return fail(t("signin.noToken"));
 }
 
+// ── la porta del nodo da campo: cognome (o iD) e password ───────────────────
+//
+// E.D., 1 gennaio 2027, MICRO le quattro frasi d'accesso. Il nodo risponde a
+// `POST /v1/field-sign-in` con un codice `reason` e la frase in it e en; qui si
+// sceglie la frase dal codice e si dice nella lingua di chi legge (it, altrimenti
+// en: le frasi sono del nodo, mai tradotte da noi). Un nodo che non manda
+// `reason` resta com'era: si legge il suo `detail`.
+//
+// Il browser parla con StratiField (`/v1/entrance`, `/v1/field-sign-in`), che
+// gira la domanda al nodo: la password non si conserva mai, né qui né là.
+
+//: la carta del nodo, ridotta alla porta: `{kind, parent, managed_by, name,
+//: field_sign_in, min_length}`; `null` se il nodo non risponde
+let ENTRANCE = null;
+let FIELD_BUSY = false;
+let FIELD_WAIT_TIMER = 0;
+
+async function loadEntrance() {
+  try {
+    const answer = await fetch(NODE + "/v1/entrance", { headers: { Accept: "application/json" } });
+    return answer.ok ? await answer.json() : null;
+  } catch { return null; }
+}
+
+/** Quale frase, e con quale tono, per un esito del nodo. Pura: `body` è la
+ *  risposta, `locale` la lingua di chi legge. `tone`: «warn» se la persona deve
+ *  fare qualcosa altrove (chiedere, riprovare), «info» se il passo è qui. */
+function fieldOutcome(status, body, locale) {
+  const said = (body && typeof body === "object") ? body : {};
+  const reason = typeof said.reason === "string" ? said.reason : "";
+  const mine = locale === "it" ? said.it : said.en;
+  const sentence = (typeof mine === "string" && mine) ? mine
+    : (typeof said.en === "string" && said.en) ? said.en
+    : (typeof said.detail === "string" ? said.detail : "");
+  const info = reason === "first_time" || reason === "must_choose";
+  return {
+    reason, status, sentence,
+    tone: info ? "info" : "warn",
+    wait: Number(said.retry_after) > 0 ? Math.ceil(Number(said.retry_after)) : 0,
+    choose: reason === "must_choose",
+    minLength: Number(said.min_length) > 0 ? Number(said.min_length) : 0,
+  };
+}
+
+function paintFieldDoor() {
+  const door = $("field-door");
+  if (!door) return;
+  const on = Boolean(ENTRANCE && ENTRANCE.field_sign_in);
+  door.hidden = !on;
+  if (!on) return;
+  const kind = ENTRANCE.kind ? t("gate.field.kind." + ENTRANCE.kind) : "";
+  $("field-title").textContent = t("gate.field.title", { node: ENTRANCE.name || kind });
+  $("field-kind").textContent = [kind,
+    ENTRANCE.parent ? t("gate.field.childOf", { parent: ENTRANCE.parent }) : ""]
+    .filter(Boolean).join(" · ");
+  $("field-kind").hidden = !$("field-kind").textContent;
+  if (!FIELD_WAIT_TIMER) $("field-go").textContent = t("gate.field.go");
+}
+
+function fieldSay(text, tone) {
+  const box = $("field-said");
+  box.hidden = !text;
+  box.textContent = text || "";
+  box.className = "answer" + (tone === "warn" ? " bad" : "");
+  box.lang = LOCALE;
+  if (text) box.scrollIntoView?.({ block: "nearest" });
+}
+
+/** Chi gestisce il nodo, sotto la frase, se la carta lo dice e la frase non
+ *  l'ha già detto. */
+function fieldManaged(sentence) {
+  const line = $("field-managed");
+  const who = ENTRANCE && ENTRANCE.managed_by;
+  const show = Boolean(who && sentence && !sentence.includes(who));
+  line.hidden = !show;
+  line.textContent = show ? t("gate.field.managedBy", { who }) : "";
+}
+
+/** L'attesa che cresce: il bottone dice i secondi che mancano, e torna da sé. */
+function fieldWait(seconds) {
+  clearInterval(FIELD_WAIT_TIMER);
+  const go = $("field-go");
+  let left = seconds;
+  go.disabled = true;
+  go.textContent = t("gate.field.wait", { seconds: left });
+  FIELD_WAIT_TIMER = setInterval(() => {
+    left -= 1;
+    if (left > 0) { go.textContent = t("gate.field.wait", { seconds: left }); return; }
+    clearInterval(FIELD_WAIT_TIMER);
+    FIELD_WAIT_TIMER = 0;
+    go.disabled = false;
+    go.textContent = t("gate.field.go");
+  }, 1000);
+}
+
+async function fieldSignIn(event) {
+  if (event) event.preventDefault();
+  if (FIELD_BUSY || FIELD_WAIT_TIMER) return;
+  const who = $("field-who").value.trim();
+  const password = $("field-pwd").value;
+  const fresh = $("field-new-wrap").hidden ? "" : $("field-new").value;
+  if (!who || !password || (!$("field-new-wrap").hidden && !fresh)) {
+    fieldSay(t("gate.field.empty"), "warn");
+    fieldManaged("");
+    return;
+  }
+  FIELD_BUSY = true;
+  $("field-go").disabled = true;
+  try {
+    let answer = null;
+    let body = null;
+    try {
+      answer = await fetch(NODE + "/v1/field-sign-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(fresh ? { who, password, new_password: fresh } : { who, password }),
+      });
+      body = await answer.json().catch(() => null);
+    } catch {
+      fieldSay(t("gate.field.noAnswer"), "warn");
+      return;
+    }
+    if (answer.ok && body && body.access_token) {
+      $("field-pwd").value = "";
+      $("field-new").value = "";
+      $("field-new-wrap").hidden = true;
+      fieldSay("", "info");
+      fieldManaged("");
+      ID_TOKEN = "";
+      adopt(body.access_token, body.refresh_token || "", "node");
+      touched(true);
+      return;
+    }
+    const out = fieldOutcome(answer.status, body, LOCALE);
+    const sentence = out.sentence
+      || t(answer.status >= 500 ? "gate.field.noAnswer" : "gate.field.other",
+           { status: answer.status });
+    fieldSay(sentence, out.sentence ? out.tone : "warn");
+    fieldManaged(out.reason === "must_choose" ? "" : sentence);
+    $("field-new-wrap").hidden = !out.choose;
+    if (out.choose) {
+      $("field-min").textContent = out.minLength ? t("gate.field.min", { n: out.minLength }) : "";
+      $("field-min").hidden = !out.minLength;
+      $("field-new").focus();
+    }
+    if (out.wait) fieldWait(out.wait);
+  } finally {
+    FIELD_BUSY = false;
+    if (!FIELD_WAIT_TIMER) $("field-go").disabled = false;
+  }
+}
+$("field-door").addEventListener("submit", (event) => { void fieldSignIn(event); });
+
 /** Sign OUT of the realm, not only of this tab.
  *
  *  THE TRAP THIS CLOSES, and the reason the whole file exists: if "esci" merely
@@ -4839,8 +5073,12 @@ async function signInReturn() {
  *  would see it. So the browser goes through `end_session_endpoint` first, and
  *  the page comes back unsigned because it comes back fresh. */
 function signOut() {
-  TOKEN = ""; WHO = null; REFRESH = ""; clearTimeout(RENEW_TIMER);
+  const viaNode = VIA_NODE || Boolean((readShift() || {}).via === "node");
+  TOKEN = ""; WHO = null; REFRESH = ""; VIA_NODE = false; clearTimeout(RENEW_TIMER);
   try { localStorage.removeItem(SHIFT_KEY); } catch {}
+  // una firma data dal nodo col cognome non ha una sessione del realm da
+  // chiudere: si torna alla porta senza passare dal realm
+  if (viaNode) { ID_TOKEN = ""; render(); return; }
   if (AUTHCFG && AUTHCFG.end_session_endpoint && AUTHCFG.client_id) {
     const url = new URL(AUTHCFG.end_session_endpoint);
     url.searchParams.set("client_id", AUTHCFG.client_id);
@@ -4902,6 +5140,7 @@ function render() {
     $("me-orcid").textContent = WHO?.subject || "";
   } else {
     $("signin").hidden = !canSign();
+    paintFieldDoor();
     $("gate-why").textContent = canSign()
       ? t("gate.why.canSign")
       : (AUTHCFG
@@ -5658,6 +5897,7 @@ async function boot() {
   // language and the voice all follow the node and not the chrome.
   NODE_COMMANDS = await loadNodeCommands();
   AUTHCFG = await loadAuthConfig();
+  ENTRANCE = await loadEntrance();
   //: vero quando la pagina se ne va (al realm): allora le richieste in attesa
   //: della firma restano in attesa, invece di partire senza
   let leaving = false;

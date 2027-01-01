@@ -41,7 +41,16 @@ def _rotte_pubbliche() -> list[str]:
     return rotte
 
 
+#: le rotte che NON possono portare una firma, perché sono quelle che la danno
+#: (1 gennaio 2027, MICRO le quattro frasi d'accesso): l'ingresso col cognome sul
+#: nodo da campo e il suo rinnovo. Sono POST pubblici, e la guardia legge solo i
+#: GET: si nominano qui, una per una, e non si allarga la lettura.
+ANONIME_PER_NATURA = ("/v1/field-sign-in",)
+
+
 def _pubblica(path: str, pubbliche: list[str]) -> bool:
+    if any(path.rstrip("/") == p or path.startswith(p + "/") for p in ANONIME_PER_NATURA):
+        return True
     return any(path.rstrip("/") == p.rstrip("/")
                or path.startswith(p.rstrip("/") + "/") for p in pubbliche)
 

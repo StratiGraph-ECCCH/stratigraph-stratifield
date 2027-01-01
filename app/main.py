@@ -43,7 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import (APIRouter, Body, FastAPI, File, Form, HTTPException,
                      Request, UploadFile, WebSocket, WebSocketDisconnect)
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -63,7 +63,7 @@ from .intent import (accept_external as _accept_external, asking_as,
                      intent_model_from_env, last_call)
 from .speech import describe as stt_describe
 from .speech import stt_from_env, voice_from_env, describe_voice
-from . import carta, frasario, nodo, voce
+from . import carta, frasario, ingresso, nodo, voce
 from .tools import build_registry, is_recording, make_deposit_dictation
 from .scrivani import NotTrusted, Scrivani
 from .writer import AccessRefused, LocalWriter, RoomRefused, RoomWriter
@@ -595,6 +595,61 @@ def auth_config() -> AuthConfig:
         missing=_identity_gaps(),
         idle_minutes=signature_idle_minutes(),
     )
+
+
+# ── the door of a field node: surname (or iD) and password ────────────────────
+#
+# MICRO le quattro frasi d'accesso (E.D., 1 gennaio 2027). La carta e l'ingresso
+# col nome sono del nodo; qui si girano e basta, verso il server che il nodo ha
+# nell'ambiente (`app/ingresso.py`).
+
+class FieldSignInIn(BaseModel):
+    who: str
+    password: str
+    new_password: str = ""
+
+
+class FieldRefreshIn(BaseModel):
+    refresh_token: str
+
+
+@public.get("/v1/entrance", tags=["meta"])
+def entrance_card() -> Dict[str, Any]:
+    """Della carta del nodo, ciò che serve alla porta: tipo, figlio di, chi lo
+    gestisce, e se si entra col cognome."""
+    return ingresso.entrance(_node_server())
+
+
+def _through(path: str, body: Dict[str, Any]) -> Response:
+    server = _node_server()
+    if not server:
+        return JSONResponse(status_code=503, content={"reason": "no_node", "detail": (
+            "StratiField does not know which node to ask: EM_SERVER_URL is not set")})
+    try:
+        status, payload = ingresso.forward(server, path, body)
+    except nodo.NodeError as exc:
+        return JSONResponse(status_code=502, content={"reason": "no_answer", "detail": str(exc)})
+    headers = {}
+    if status == 429 and isinstance(payload, dict) and payload.get("retry_after"):
+        headers["Retry-After"] = str(payload["retry_after"])
+    return JSONResponse(status_code=status, content=payload, headers=headers)
+
+
+@public.post("/v1/field-sign-in", tags=["meta"])
+def field_sign_in(body: FieldSignInIn) -> Response:
+    """`POST /v1/field-sign-in` del nodo, senza toccarlo: stato e corpo tornano
+    com'erano, e la password non si registra."""
+    payload: Dict[str, Any] = {"who": body.who, "password": body.password}
+    if body.new_password:
+        payload["new_password"] = body.new_password
+    return _through("/v1/field-sign-in", payload)
+
+
+@public.post("/v1/field-sign-in/refresh", tags=["meta"])
+def field_sign_in_refresh(body: FieldRefreshIn) -> Response:
+    """Il rinnovo di una sessione aperta col cognome: passa dal nodo, perché il
+    cliente con cui il nodo entra è suo."""
+    return _through("/v1/field-sign-in/refresh", {"refresh_token": body.refresh_token})
 
 
 # ── the tools, declared ───────────────────────────────────────────────────────

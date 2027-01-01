@@ -143,13 +143,28 @@
   .row { display: flex; gap: var(--sg-space-3); }
   .row button { margin-bottom: 0; }
 
-  input[type=text] {
-    font: inherit; width: 100%; padding: 16px;
+  input[type=text], input[type=password] {
+    font: inherit; width: 100%; padding: 16px; min-height: 44px; box-sizing: border-box;
     margin-bottom: var(--sg-space-3);
     background: var(--sg-surface); color: var(--sg-text);
     border: 1px solid var(--sg-line); border-radius: var(--sg-radius);
   }
   input[type=text]::placeholder { color: var(--sg-muted); opacity: .7; }
+
+  /* LA PORTA DEL NODO DA CAMPO (1 gennaio 2027): cognome (o iD) e password, a
+     una mano. Campi e bottone da 44px; la frase del nodo sta subito sopra il
+     bottone, dove cade lo sguardo dopo aver scritto, e `scrollIntoView` la porta
+     in vista se la tastiera l'ha spinta giù. */
+  .field-door { display: flex; flex-direction: column; margin-bottom: var(--sg-space-4); }
+  .field-door label { font-size: var(--sg-text-sm); color: var(--sg-muted);
+                      margin: 0 0 var(--sg-space-1); }
+  /* con `#surface` davanti: alla scrivania `.answer` è più stretta della colonna
+     (scheda.css), e qui la frase deve occupare la larghezza dei campi */
+  #surface[data-sg-mode] .field-door .answer { max-width: 100%; width: auto;
+                                 margin: 0 0 var(--sg-space-3); box-shadow: none; }
+  .field-door #field-title { font-size: var(--sg-text-base, 1rem); font-weight: 600;
+                             color: var(--sg-text); margin-bottom: 0; }
+  .field-door button.primary { min-height: 48px; margin-bottom: 0; }
 
   .hint { font-size: var(--sg-text-sm); color: var(--sg-muted); margin: 0 0 var(--sg-space-2); }
 
