@@ -143,7 +143,8 @@ def test_the_act_itself_is_recorded_as_a_DTC_process(node):
     assert process["data"]["created_by"] == ORCID
     # SF253 (30 dicembre 2026): l'atto in `act_name`, il programma in `software`
     assert process["data"]["act_name"] == "create_su"
-    assert [x["name"] for x in process["data"]["software"]] == ["stratigraph-chatbot"]
+    # SF253c: StratiField si dichiara col suo nome; `source` resta quello di prima
+    assert [x["name"] for x in process["data"]["software"]] == ["StratiField"]
     assert "tool" not in process["data"]
     assert process["data"]["source"] == "stratigraph-chatbot"
     # …and it landed in the graph, not only in the answer

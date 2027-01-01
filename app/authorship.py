@@ -26,6 +26,16 @@ il campo se lo porta scritto.
   stesso grado di finezza, perché una scheda con undici campi di una persona e
   uno del modello è il caso normale, non l'eccezione.
 
+**UN MODELLO È UN SUPPORTO, NON UN AUTORE** (E.D., 30 dicembre 2026, 10:35,
+SF253c). L'arco verso l'`AuthorAINode` resta, senza ruolo, ma `authors_of` di
+s3Dgraphy lo dà in `supported_by` e mai fra gli autori: nelle interfacce si dice
+«supported by». Qui sotto «autore AI» vuol dire solo chi ha composto il testo;
+l'autore del nodo resta la persona che vale per lui, e accanto al modello c'è
+sempre la persona che ha usato lo strumento (SF253d, 1 gennaio 2027, che
+prevale su SF253c). Chi verifica senza cambiare NON diventa autore: la sezione
+qui sotto sul «trasferimento» descrive la forma vecchia, e non vale più per i
+nodi (`app/firma.py`).
+
 ## IL CRITERIO — misurato, non deciso qui
 
 `intent.py` dichiara già la cosa che serve: `Intent.via` vale `"rules"` o

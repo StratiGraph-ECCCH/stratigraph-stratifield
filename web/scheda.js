@@ -678,11 +678,13 @@ function longTools(box, input, field, state) {
   return bar;
 }
 
-/** DI CHI È IL VALORE di un campo, in una parola: `ai` (proposto da un
- *  modello, non ancora validato), `validated` (proposto e poi validato da una
- *  persona), `""` (di una persona). Una funzione e non due letture, perché da
- *  stanotte la domanda la fanno la vista «Campi» e il Foglio, e il bollo AI sul
- *  foglio deve dire la stessa cosa della striscia sotto la casella. */
+/** DI CHI È IL VALORE di un campo, in una parola: `ai` (scritto con il
+ *  supporto di un modello, non ancora validato), `validated` (validato da una
+ *  persona: un atto editoriale, che non la fa autrice), `""` (di una persona).
+ *  Un modello non è mai l'autore: si dice «supportato da» (E.D., SF253c e
+ *  SF253d). Una funzione e non due letture, perché da stanotte la domanda la
+ *  fanno la vista «Campi» e il Foglio, e il bollo AI sul foglio deve dire la
+ *  stessa cosa della striscia sotto la casella. */
 export function authorshipOf(fieldId, state) {
   if (state.validated.has(fieldId)) return "validated";
   return state.authored[fieldId] === "ai" ? "ai" : "";
@@ -694,11 +696,11 @@ function paintAuthorship(box, said, field, state) {
   box.classList.toggle("ai", who === "ai");
   box.classList.toggle("validated", validated);
   if (validated) {
-    said.textContent = "Validato da te — l'aveva proposto un modello";
+    said.textContent = "Validato da te — supportato da un modello";
   } else if (who === "ai") {
     said.textContent = state.model
-      ? `Proposto da ${state.model}, non ancora validato`
-      : "Proposto da un modello, non ancora validato";
+      ? `Supportato da ${state.model}, non ancora validato`
+      : "Supportato da un modello, non ancora validato";
   } else {
     said.textContent = "";
   }

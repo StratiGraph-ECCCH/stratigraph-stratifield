@@ -382,15 +382,16 @@ def _process_node(kind: str, author: Optional[str], about: str,
         # PROVENANCE DATA written into every D7 in people's graphs and into the
         # room's oplog, not a label of this process. Changing it would split one
         # producer's history in two; it moves, if ever, with the namespace.
-        # L'ATTO NEL CAMPO DICHIARATO (s3Dgraphy dev253, MICRO-PYA8): quello che
-        # fino al 29 dicembre 2026 era `tool: <kind>` è `software`, una lista di
-        # `{name}`, come la tabella di `docs/data-to-nodes.md` dice per il
-        # processo della DTC. È la stessa forma che `data_to_nodes.migrate` dà a
-        # un D7 vecchio quando il server converte la stanza: un atto scritto
-        # oggi e uno convertito si leggono uguali (`act_of`).
+        # L'ATTO E IL PROGRAMMA (SF253, SF253c; E.D., 30 dicembre 2026): il
+        # nome dell'atto in `act_name`, il programma che l'ha scritto in
+        # `software`, e StratiField si dichiara col suo nome e la sua versione.
+        # I D7 vecchi (l'atto in `software`, del 29 dicembre; `tool`, prima)
+        # NON si convertono qui: li corregge `data_to_nodes.migrate` quando il
+        # server o EMStudio convertono la stanza, con una versione nuova del
+        # file. `act_of` li legge tutti.
         "data": {"created_by": author, "created_at": _now(),
                  "act_name": kind,
-                 "software": [{"name": "stratigraph-chatbot",
+                 "software": [{"name": SOFTWARE_NAME,
                                **({"version": _app_version()} if _app_version() else {})}],
                  "source": "stratigraph-chatbot",
                  # s3Dgraphy dev28 (decision 12): the language a node is born in
@@ -399,6 +400,15 @@ def _process_node(kind: str, author: Optional[str], about: str,
                  "lang": PROCESS_TEXT_LANG,
                  **_model_provenance()},
     }
+
+
+#: come StratiField si dichiara nel `software` di un D7 (E.D., 30 dicembre 2026,
+#: SF253c). Non è `source`, che resta il nome di prima per non spezzare la storia.
+SOFTWARE_NAME = "StratiField"
+
+#: i nomi che in `software` dicono un programma e mai un atto: StratiField, e il
+#: nome che il `software` dei D7 ebbe per poche ore il 30 dicembre 2026
+_PROGRAMS = frozenset({SOFTWARE_NAME, "stratigraph-chatbot"})
 
 
 def _app_version() -> str:
@@ -413,15 +423,17 @@ def _app_version() -> str:
 
 def act_of(data: Dict[str, Any]) -> str:
     """Il nome dell'atto di un D7 di questo nodo: `act_name` (SF253, 30 dicembre
-    2026), poi `software` (l'atto scritto il 29 dicembre, prima che il
-    programma ci andasse), poi il `tool` di un D7 più vecchio."""
+    2026), e solo dopo le due forme vecchie: `software` (l'atto scritto il 29
+    dicembre, prima che il programma ci andasse) e il `tool` di un D7 più
+    vecchio. In `software` un programma (StratiField) non è mai l'atto: una
+    stanza convertita lo porta lì (SF253c)."""
     named = (data or {}).get("act_name")
     if named:
         return str(named)
     listed = (data or {}).get("software")
     for entry in listed if isinstance(listed, list) else []:
         name = entry.get("name") if isinstance(entry, dict) else entry
-        if name:
+        if name and str(name) not in _PROGRAMS:
             return str(name)
     tool = (data or {}).get("tool")
     return str(tool.get("name") if isinstance(tool, dict) else tool or "")

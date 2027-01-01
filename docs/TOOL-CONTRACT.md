@@ -136,7 +136,7 @@ A room that `api.validate` calls contradictory (from dev252 a cycle in time make
 StratiField does not use the library's validation as a gate. The tests are
 [`tests/test_chiavi_ignote_e_gruppi_di_layout.py`](../tests/test_chiavi_ignote_e_gruppi_di_layout.py).
 
-### Who wrote a node (s3Dgraphy dev254, SF253b)
+### Who wrote a node (s3Dgraphy dev254 and dev255, SF253b, SF253c, SF253d)
 
 The author is tied to nodes, never to boxes (E.D., 30 December 2026). The room
 may hold either form until the server converts it, so StratiField **reads both**
@@ -150,13 +150,27 @@ those functions wrote):
 - `sign_new` for each node a plan creates — `has_author` only when the person is
   not the inherited author, a model always;
 - `add_reviser` for the content (name, description, value) of a node that was
-  there: the author, or who created it, is never a reviser;
+  there: the author, or who created it, stays the author and is never a reviser;
+- **a model is a support, never an author** (E.D., 30 December 2026, 10:35,
+  SF253c): the `has_author` edge to its `AuthorAINode` is always written and has
+  no role, even when it changed a text that was there; `authors_of` gives it in
+  `supported_by`, and the interface says «supported by» (the line under the
+  box, `web/scheda.js`), never author; the Sheet's tags `insp.ai_todo`/`insp.ai_ok`
+  («AI · to confirm») come from the partners' xlsx and stay as they are until it
+  changes. Responsibility is human;
+- **beside a model there is always a person** (E.D., 1 January 2027, 08:15,
+  SF253d, which prevails over SF253c): who used the tool is the author of what
+  it creates, even when a model wrote the text (`sign_new`, and
+  `mark_ai_assisted(used_by=)` on a node the model wrote whole); on some fields
+  of a node that was there, the author of the node stays who it is;
 - `ai_assisted` (`by`, `model`, `fields`) on the node a box of a model wrote: the
   box's property, or the unit with `fields`; a new text of a model clears the
   check of the old one;
-- `validated_by`/`validated_at` on that node for the check of a person. The
-  signature is on the node, so on the unit it closes all the boxes the unit
-  holds; who checks does not become the author (an open question for E.D.);
+- `validated_by`/`validated_at` on that node for the check of a person. **Who
+  checks without changing does not become the author** (SF253d: an editorial
+  act, no `has_author` edge; SF253c's transfer of authorship is not followed).
+  The signature is on the node, so on the unit it closes all the boxes the unit
+  holds;
 - `authorship.<box>` is no longer written. A relation a model proposes is not
   written until a person confirms it, and the edge carries `created_by` of who
   signs the operation (rule 9).
@@ -175,14 +189,16 @@ about it (E.D., 29 December 2026, evening):
 - **where it reads one of the 44 keys, it reads the new form first** and the old
   one only when the new is missing: the program of a DTC step is `software`
   (a list of `{name, version}`), then `tool` (`app/serie.py` `engine_of`); the
-  act of one of its own D7 is `software[0].name`, then `tool`
-  (`app/tools.py` `act_of`);
+  act of one of its own D7 is `act_name`, then the old forms: `software[0].name`
+  unless it names a program (StratiField), then `tool` (`app/tools.py` `act_of`);
 - **what it writes of those keys, it writes only in the new form**: the D7 of
-  every act carries `act_name: <act>` and `software: [{"name":
-  "stratigraph-chatbot", "version"}]` (SF253, 30 December 2026; on 29 December
-  the act was in `software`), never `tool`. `act_of` reads `act_name`, then
-  `software`, then `tool`. Acts already written in the old forms are counted and
-  proposed, never converted;
+  every act carries `act_name: <act>` and `software: [{"name": "StratiField",
+  "version"}]` (SF253 and SF253c, 30 December 2026; on 29 December the act was
+  in `software`, and for a few hours on 30 December the program was named
+  `stratigraph-chatbot`, which stays in `source`), never `tool`. `act_of` reads
+  `act_name`, then `software`, then `tool`. Acts already written in the old
+  forms are counted and proposed, never converted: `data_to_nodes.migrate`
+  corrects them when the server or EMStudio converts the room;
 - **the bag migration writes only the bags' operations**, never the
   conversion — even if a reading converted, the plan would be the same
   ([`tests/test_i_sacchetti_senza_la_conversione.py`](../tests/test_i_sacchetti_senza_la_conversione.py));

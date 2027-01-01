@@ -16,7 +16,13 @@ server decide, non quando decide StratiField.
 * **sostituzione** — l'autore esplicito di un nodo prende il posto di quello
   ereditato;
 * **revisori** — si sommano; non tolgono l'autore e non passano alle proprietà;
-* **una persona, un nodo** — lo stesso ORCID è una persona.
+* **una persona, un nodo** — lo stesso ORCID è una persona;
+* **un modello è un supporto** (E.D., 30 dicembre 2026, 10:35, SF253c) — un
+  `AuthorAINode` non è mai autore né revisore: la libreria lo dà in
+  `supported_by` (gli archi verso un modello, più `ai_assisted.by`), non si
+  eredita, e nelle interfacce si dice «supported by». La responsabilità è
+  umana: accanto al modello c'è sempre la persona che ha usato lo strumento
+  (SF253d, 1 gennaio 2027); chi verifica senza cambiare non diventa autore.
 
 Fino alla dev253 qui c'era una copia di queste regole; dalla dev254 c'è la
 funzione della libreria (fase B, 30 dicembre 2026): `Autori.authors_of` la chiama
@@ -65,8 +71,9 @@ class Autori:
         return self._graph
 
     def authors_of(self, node_id: str) -> Dict[str, Any]:
-        """`{authors, explicit, inherited, revisers, level, origin, chain}`
-        come li dà la libreria: gli id dei nodi autore, uno per persona."""
+        """`{authors, explicit, inherited, revisers, supported_by, level,
+        origin, chain}` come li dà la libreria: gli id dei nodi autore, uno per
+        persona; i modelli solo in `supported_by`."""
         from s3dgraphy.data_to_nodes import authors_of
 
         return authors_of(self.graph, str(node_id))
@@ -86,13 +93,16 @@ class Autori:
         return out
 
     def who(self, node_id: str) -> Dict[str, Any]:
-        """Per una pagina: l'autore giusto e, a parte, i revisori."""
+        """Per una pagina: l'autore giusto e, a parte, i revisori e i modelli
+        che hanno aiutato («supported by», mai autori)."""
         try:
             said = self.authors_of(node_id)
         except KeyError:            # un nodo che la libreria non legge non ha autore da dire
-            return {"authors": [], "revisers": [], "inherited": False, "level": None}
+            return {"authors": [], "revisers": [], "supported_by": [],
+                    "inherited": False, "level": None}
         return {"authors": [self.person(a) for a in said["authors"]],
                 "revisers": [self.person(r) for r in said["revisers"]],
+                "supported_by": [self.person(m) for m in said.get("supported_by") or []],
                 "inherited": not said["explicit"] and bool(said["authors"]),
                 "level": said["level"]}
 

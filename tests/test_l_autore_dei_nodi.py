@@ -121,7 +121,8 @@ def test_D7_NOME_DELL_ATTO_IN_ACT_NAME_E_PROGRAMMA_IN_SOFTWARE(tmp_path):
     assert res.ok
     d7 = res.delta.process["data"]
     assert d7["act_name"] == "create_su"
-    assert d7["software"][0]["name"] == "stratigraph-chatbot"
+    # SF253c: StratiField si dichiara col suo nome; `source` resta quello di prima
+    assert d7["software"][0]["name"] == "StratiField"
     assert d7["source"] == "stratigraph-chatbot"
     assert "tool" not in d7
     assert act_of(d7) == "create_su"
@@ -132,6 +133,9 @@ def test_ACT_OF_LEGGE_ACT_NAME_POI_SOFTWARE_POI_TOOL():
     assert act_of({"software": [{"name": "b"}], "tool": "c"}) == "b"
     assert act_of({"tool": "c"}) == "c"
     assert act_of({"tool": {"name": "d"}}) == "d"
+    # un programma in `software` non è mai l'atto (una stanza convertita, SF253c)
+    assert act_of({"software": [{"name": "StratiField", "version": "1"}]}) == ""
+    assert act_of({"software": [{"name": "stratigraph-chatbot"}], "tool": "c"}) == "c"
 
 
 def test_REGOLA_9_UN_RAPPORTO_DI_UN_MODELLO_NON_SI_SCRIVE_FINCHE_NESSUNO_LO_CONFERMA(tmp_path):
