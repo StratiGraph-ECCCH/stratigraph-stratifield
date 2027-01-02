@@ -48,11 +48,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.111",
-            "connections": "1.6.99",
-            "qualia": "1.6.42",
-            "em_ttl": "1.6.63",
-            "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
           }
         }
       },
@@ -104,11 +104,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.111",
-            "connections": "1.6.99",
-            "qualia": "1.6.42",
-            "em_ttl": "1.6.63",
-            "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
           }
         }
       },
@@ -183,9 +183,26 @@
             "em_ttl": "1.6.63",
             "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
           }
+        },
+        "1.1.2": {
+          "path": "em-reperto-campo-2026/1.1.2.json",
+          "digest": "sha256:0f1d3d4030e3089f7dd524c28f5ff20689f3169f335ed491002b3c419f045f45",
+          "standard": {
+            "authority": "Extended Matrix",
+            "code": "RA-CAMPO",
+            "version": "2026",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
+          }
         }
       },
-      "latest": "1.1.1"
+      "latest": "1.1.2"
     },
     "em-sacchetto-campo-2026": {
       "versions": {
@@ -267,11 +284,11 @@
             "invented": false
           },
           "datamodel": {
-            "nodes": "1.6.111",
-            "connections": "1.6.99",
-            "qualia": "1.6.42",
-            "em_ttl": "1.6.63",
-            "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
           }
         }
       },
@@ -340,11 +357,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.111",
-            "connections": "1.6.99",
-            "qualia": "1.6.42",
-            "em_ttl": "1.6.63",
-            "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
           }
         }
       },
@@ -362,11 +379,11 @@
             "invented": true
           },
           "datamodel": {
-            "nodes": "1.6.111",
-            "connections": "1.6.99",
-            "qualia": "1.6.42",
-            "em_ttl": "1.6.63",
-            "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
           }
         }
       },
@@ -615,9 +632,26 @@
             "em_ttl": "1.6.63",
             "digest": "sha256:9c43542160bfdd030e176beb7d56216c25033be2b8cc2092ea04160740d5cf81"
           }
+        },
+        "6.0.3": {
+          "path": "iccd-us-2021/6.0.3.json",
+          "digest": "sha256:8d13cf041f734bef913538420a4f09b0d7de929858948d1b26407ca443f04154",
+          "standard": {
+            "authority": "ICCD",
+            "code": "US",
+            "version": "2021",
+            "invented": false
+          },
+          "datamodel": {
+            "nodes": "1.6.120",
+            "connections": "1.6.105",
+            "qualia": "1.6.43",
+            "em_ttl": "1.6.67",
+            "digest": "sha256:a4a12d87655da4f83d3105d3ecf811178c1f31966d69ff125b0b5c597aa12592"
+          }
         }
       },
-      "latest": "6.0.2"
+      "latest": "6.0.3"
     }
   }
 }

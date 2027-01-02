@@ -123,11 +123,18 @@ def test_US_3014_strato_di_crollo_round_trip_before_and_after(client, tmp_path):
     assert back["definizione"] == term
 
     store, stats = _triples(tmp_path / "scavo.em.json")
-    (pair,) = _definition_triples(store)
-    assert pair[1] == URIRef(CROLLO)
+    # s3Dgraphy (rdf_exporter.py, MICRO-PT82, «the term of a value is a
+    # relation»): the term types the unit AND the property that carries it, so
+    # there are two P2_has_type to the same term, one on US3014 and one on
+    # US3014::definizione. The library declares both; this is not a doubling.
+    pairs = _definition_triples(store)
+    assert {o for _, o in pairs} == {URIRef(CROLLO)}
+    assert len({s for s, _ in pairs}) == 2, pairs
     assert (URIRef(CROLLO), RDF.type, URIRef(CRM + "E55_Type")) in store
     assert stats["definitions_label_only"] == 0
-    assert len(store) - before == 2, (before, len(store))
+    # two P2_has_type (unit, property; MICRO-PT82) + the E55_Type of the term
+    # + its rdfs:label
+    assert len(store) - before == 4, (before, len(store))
 
 
 def test_a_word_outside_the_list_is_still_accepted_and_still_has_no_triple(client, tmp_path):

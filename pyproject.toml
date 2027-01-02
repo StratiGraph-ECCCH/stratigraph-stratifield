@@ -42,14 +42,14 @@ dependencies = [
     # author of a node is written with them (`app/firma.py`) and no longer as
     # `authorship.<box>`, which is still read.
     #
-    # dev255 (SF253c and SF253d, E.D. 30 December 2026 and 1 January 2027; in
-    # s3Dgraphy up to 2fb1bf56, not yet on PyPI): a model is a support
+    # dev255 (SF253c and SF253d, E.D. 30 December 2026 and 1 January 2027):
+    # a model is a support
     # (`authors_of` answers `supported_by`), a person always stands beside it
     # (`mark_ai_assisted(used_by=)`), who checks without changing is not an
-    # author. This floor names the first release that will carry them:
-    # the commit stays local until it is out (StratiField stays on dev253 until
-    # EMStudio ships PT177).
-    "s3dgraphy>=1.6.0.dev255",
+    # author. The floor is dev259, the release on PyPI
+    # on 2 January 2027 that StratiField was verified against (it carries
+    # them, and the tests run on it with no PYTHONPATH).
+    "s3dgraphy>=1.6.0.dev259",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
     # The room's WIRE. `uvicorn[standard]` already pulls this in, and relying on

@@ -41,12 +41,11 @@ The tests:
 StratiField pins no exact s3Dgraphy of its own. There are three sources, and each
 answers a different question:
 
-- **the floor**, in `pyproject.toml` (`s3dgraphy>=1.6.0.dev255`, the first release
-  that will carry SF253c and SF253d — `supported_by`, `mark_ai_assisted(used_by=)`,
-  in the s3Dgraphy branch since 30 December 2026 and 1 January 2027 and not yet
-  on PyPI; dev254 and dev253 before):
-  the oldest release this code is supported on. Until dev255 is out the suite
-  runs with `PYTHONPATH=../s3Dgraphy/src`. The vendored schede are
+- **the floor**, in `pyproject.toml` (`s3dgraphy>=1.6.0.dev259`; dev255 was the first
+  release to carry SF253c and SF253d — `supported_by`, `mark_ai_assisted(used_by=)`;
+  dev254 and dev253 before):
+  the oldest release this code is supported on. The suite runs on the release
+  installed in `.venv`, with no `PYTHONPATH`. The vendored schede are
   compiled against its datamodel, and three guards of the suite compare them with
   the library that runs. The code still reads what dev247 and dev253 wrote (the 44 keys of
   MICRO-PYA8 in the new form with a fall back to the old, the author in both

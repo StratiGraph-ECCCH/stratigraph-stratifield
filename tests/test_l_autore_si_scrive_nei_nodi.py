@@ -168,9 +168,9 @@ def test_UN_TESTO_NUOVO_DEL_MODELLO_TOGLIE_LA_VERIFICA_DI_PRIMA(tmp_path):
     assert said["validated"] is False, "un testo nuovo aspetta una persona"
 
 
-def test_LA_SOGLIA_DI_S3DGRAPHY_E_LA_DEV255_CON_SF253D():
+def test_LA_SOGLIA_DI_S3DGRAPHY_E_LA_DEV259_CON_SF253D():
     import re
 
     text = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-    assert re.search(r'"s3dgraphy>=1\.6\.0\.dev255"', text)
+    assert re.search(r'"s3dgraphy>=1\.6\.0\.dev259"', text)
     from s3dgraphy.ai_validation import models_without_person  # noqa: F401 — SF253d
