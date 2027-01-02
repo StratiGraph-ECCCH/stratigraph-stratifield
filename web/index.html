@@ -393,6 +393,10 @@
     <div class="me-who">
       <b id="me-name"></b>
       <span class="me-orcid" id="me-orcid"></span>
+      <!-- IL SUGGERIMENTO DI ORCID, a parte dal nome (2 gen 2027, `app/nome.py`):
+           il nome lo decide la persona, ORCID lo suggerisce, chi gestisce il
+           nodo lo accetta o lo lascia. Qui si legge soltanto. -->
+      <p class="me-suggest" id="me-suggest" hidden></p>
     </div>
     <h3 class="me-h" data-t="me.look">Look</h3>
     <div class="me-controls" id="me-controls"></div>
@@ -830,6 +834,7 @@ const STRINGS = {
     "tab.room": "Room",
     "me.look": "Look",
     "me.signout": "Sign out of this device",
+    "me.name.suggest": "ORCID suggests «{name}». Whoever manages this node decides whether to take it; until then you are «{current}» here.",
     "me.title": "You and the look",
     "nav.prev_unit": "Previous unit",
     "nav.next_unit": "Next unit",
@@ -1321,6 +1326,7 @@ const STRINGS = {
     "tab.room": "Stanza",
     "me.look": "Aspetto",
     "me.signout": "Esci da questo dispositivo",
+    "me.name.suggest": "ORCID suggerisce «{name}». Chi gestisce questo nodo decide se adottarlo; fino ad allora qui sei «{current}».",
     "me.title": "Tu e l'aspetto",
     "check.queue": " · {n} in coda",
     "check.title": "Tocca per ricontrollare adesso",
@@ -2263,6 +2269,7 @@ const STRINGS = {
     "map.open_noroom": "הצומת הזה כותב למכל מקומי: אין חדר לפתוח.",
     "map.pyarchinit_file": "קובץ ההחלפה נשמר: עדיין אי אפשר לפתוח את PyArchInit מבחוץ.",
     "act.open_pyarchinit": "פתח ב-PyArchInit",
+    "me.name.suggest": "ORCID מציע «{name}». מי שמנהל את הצומת הזה מחליט אם לאמץ אותו; עד אז אתה כאן «{current}».",
     "nav.prev_unit": "היחידה הקודמת",
     "nav.next_unit": "היחידה הבאה",
     "nav.jump": "עבור ליחידה…",
@@ -2602,6 +2609,7 @@ const STRINGS = {
     "map.open_noroom": "Dieser Knoten schreibt in einen lokalen Container: es gibt keinen Raum zum Öffnen.",
     "map.pyarchinit_file": "Austauschdatei gespeichert: PyArchInit lässt sich noch nicht von außen öffnen.",
     "act.open_pyarchinit": "In PyArchInit öffnen",
+    "me.name.suggest": "ORCID schlägt «{name}» vor. Wer diesen Knoten verwaltet, entscheidet, ob er übernommen wird; bis dahin bist du hier «{current}».",
     "nav.prev_unit": "Vorherige Einheit",
     "nav.next_unit": "Nächste Einheit",
     "nav.jump": "Zu Einheit…",
@@ -2941,6 +2949,7 @@ const STRINGS = {
     "map.open_noroom": "Acest nod scrie într-un container local: nu există o cameră de deschis.",
     "map.pyarchinit_file": "Fișier de schimb salvat: PyArchInit nu poate fi încă deschis din exterior.",
     "act.open_pyarchinit": "Deschide în PyArchInit",
+    "me.name.suggest": "ORCID sugerează «{name}». Persoana care gestionează acest nod decide dacă îl adoptă; până atunci sunteți «{current}» aici.",
     "nav.prev_unit": "Unitatea precedentă",
     "nav.next_unit": "Unitatea următoare",
     "nav.jump": "Mergi la unitatea…",
@@ -3280,6 +3289,7 @@ const STRINGS = {
     "map.open_noroom": "Αυτός ο κόμβος γράφει σε τοπικό container: δεν υπάρχει χώρος για άνοιγμα.",
     "map.pyarchinit_file": "Το αρχείο ανταλλαγής αποθηκεύτηκε: το PyArchInit δεν ανοίγει ακόμη εξωτερικά.",
     "act.open_pyarchinit": "Άνοιγμα στο PyArchInit",
+    "me.name.suggest": "Το ORCID προτείνει «{name}». Όποιος διαχειρίζεται αυτόν τον κόμβο αποφασίζει αν θα το υιοθετήσει· μέχρι τότε εδώ είστε «{current}».",
     "nav.prev_unit": "Προηγούμενη μονάδα",
     "nav.next_unit": "Επόμενη μονάδα",
     "nav.jump": "Μετάβαση στη μονάδα…",
@@ -3619,6 +3629,7 @@ const STRINGS = {
     "map.open_noroom": "Este nodo escribe en un contenedor local: no hay sala que abrir.",
     "map.pyarchinit_file": "Archivo de intercambio guardado: PyArchInit todavía no se abre desde fuera.",
     "act.open_pyarchinit": "Abrir en PyArchInit",
+    "me.name.suggest": "ORCID sugiere «{name}». Quien gestiona este nodo decide si lo adopta; hasta entonces aquí eres «{current}».",
     "nav.prev_unit": "Unidad anterior",
     "nav.next_unit": "Unidad siguiente",
     "nav.jump": "Ir a la unidad…",
@@ -3958,6 +3969,7 @@ const STRINGS = {
     "map.open_noroom": "Ten węzeł zapisuje do lokalnego kontenera: nie ma pokoju do otwarcia.",
     "map.pyarchinit_file": "Zapisano plik wymiany: PyArchInit nie da się jeszcze otworzyć z zewnątrz.",
     "act.open_pyarchinit": "Otwórz w PyArchInit",
+    "me.name.suggest": "ORCID sugeruje «{name}». Osoba zarządzająca tym węzłem decyduje, czy go przyjąć; do tego czasu jesteś tu «{current}».",
     "nav.prev_unit": "Poprzednia jednostka",
     "nav.next_unit": "Następna jednostka",
     "nav.jump": "Przejdź do jednostki…",
@@ -4290,12 +4302,36 @@ function adopt(token, refresh, via) {
   VIA_NODE = Boolean(TOKEN && via === "node");
   keepShift();
   const claims = TOKEN ? claimsOf(TOKEN) : {};
+  //: IL NOME LO DECIDE LA PERSONA, ORCID LO SUGGERISCE (2 gen 2027): il nome è
+  //: quello che il nodo tiene (`/v1/me/name`); quello del gettone, che il realm
+  //: riempie con ORCID, vale solo finché il nodo non ha risposto o tace.
+  const subject = subjectOf(claims);
   WHO = TOKEN
-    ? { subject: subjectOf(claims),
-        name: claims.name || claims.preferred_username || subjectOf(claims) }
+    ? { subject,
+        name: (OWN.subject === subject && OWN.name)
+              || claims.name || claims.preferred_username || subject }
     : null;
   scheduleRenewal();
   render();
+  if (WHO && OWN.subject !== subject) void loadOwnName(true);
+}
+
+//: {subject, name, proposal}: il nome che il nodo tiene per chi firma e, se
+//: aspetta, il suggerimento di ORCID. Per persona, non per gettone.
+let OWN = { subject: "", name: "", proposal: null };
+async function loadOwnName(first) {
+  const subject = WHO ? WHO.subject : "";
+  if (!subject) return;
+  if (first) OWN = { subject, name: "", proposal: null };   // una domanda per persona
+  try {
+    const res = await request("/v1/me/name");
+    if (!res.ok) throw new Error(String(res.status));
+    const got = await res.json();
+    if (!WHO || WHO.subject !== subject) return;
+    OWN = { subject, name: got.name || "", proposal: got.proposal || null };
+    if (OWN.name) WHO.name = OWN.name;
+    render();
+  } catch { if (OWN.subject === subject && !OWN.name) OWN.subject = ""; }  // riprova al prossimo rinnovo
 }
 
 // ── the signature, kept fresh ───────────────────────────────────────────────
@@ -4642,6 +4678,7 @@ function openMe(open) {
   const sheet = $("me-sheet");
   sheet.hidden = !open;
   $("me").setAttribute("aria-expanded", String(open));
+  if (open) void loadOwnName(false);        // il suggerimento di ORCID, com'è adesso
 }
 $("me").addEventListener("click", () => openMe($("me-sheet").hidden));
 $("me-sheet").addEventListener("click", (e) => { if (e.target.id === "me-sheet") openMe(false); });
@@ -5254,6 +5291,10 @@ function render() {
     $("me").setAttribute("aria-label", t("me.title") + " — " + (WHO?.name || ""));
     $("me-name").textContent = WHO?.name || "—";
     $("me-orcid").textContent = WHO?.subject || "";
+    const suggest = OWN.subject === WHO?.subject ? OWN.proposal : null;
+    $("me-suggest").hidden = !suggest;
+    $("me-suggest").textContent = suggest
+      ? t("me.name.suggest", { name: suggest.name, current: suggest.current || WHO?.name || "" }) : "";
   } else {
     $("signin").hidden = !canSign();
     paintFieldDoor();

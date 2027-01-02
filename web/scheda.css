@@ -825,6 +825,7 @@
   padding-bottom: calc(var(--sg-space-5, 24px) + env(safe-area-inset-bottom));
 }
 .me-who { display: grid; gap: 2px; }
+.me-suggest { margin: 6px 0 0; font-size: var(--sg-text-sm, 0.875rem); color: var(--sg-muted); line-height: 1.35; }
 .me-orcid { font-family: var(--sg-font-mono); font-size: var(--sg-text-xs); color: var(--sg-muted); }
 .me-h {
   margin: 0; font-size: var(--sg-text-xs); letter-spacing: .6px;

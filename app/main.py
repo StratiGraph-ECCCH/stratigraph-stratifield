@@ -63,7 +63,7 @@ from .intent import (accept_external as _accept_external, asking_as,
                      intent_model_from_env, last_call)
 from .speech import describe as stt_describe
 from .speech import stt_from_env, voice_from_env, describe_voice
-from . import carta, frasario, ingresso, nodo, voce
+from . import carta, frasario, ingresso, nodo, nome, voce
 from .tools import build_registry, is_recording, make_deposit_dictation
 from .scrivani import NotTrusted, Scrivani
 from .writer import AccessRefused, LocalWriter, RoomRefused, RoomWriter
@@ -2724,14 +2724,27 @@ async def model_card_read(request: Request) -> Dict[str, Any]:
 
 
 def _signer_name(request: Request) -> str:
-    """Il nome di chi firma, come lo dice il token (`name`, o nome e
-    cognome), o "": è una proposta per la carta d'identità, non un'identità."""
+    """Il nome di chi firma: quello che il nodo tiene per la persona, e solo se
+    il nodo tace o non la conosce quello del gettone (`name`, o nome e
+    cognome). È una proposta per la carta d'identità, non un'identità. Il nome di
+    ORCID non scavalca quello scelto (2 gen 2027, `app/nome.py`)."""
+    kept = nome.of_person(_node_server(), _bearer(request))
+    if kept["name"]:
+        return kept["name"]
     try:
         principal = authenticator.require_token(request)
     except Exception:                              # noqa: BLE001
         return ""
     return str(principal.get("name") or " ".join(
         str(principal.get(k) or "") for k in ("given_name", "family_name")).strip())
+
+
+@v1.get("/me/name", tags=["meta"])
+def my_name(request: Request) -> Dict[str, Any]:
+    """Il nome della persona come lo tiene il nodo e, a parte, la proposta di
+    ORCID se aspetta (`app/nome.py`). Sola lettura: accettare o lasciare è di
+    chi gestisce il nodo."""
+    return nome.of_person(_node_server(), _bearer(request))
 
 
 @v1.post("/model/scansione", response_model=Answer, tags=["assistant"])
